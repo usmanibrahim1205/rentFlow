@@ -41,6 +41,14 @@ export function mockApi(handlers = {}) {
     'GET /health': { body: { status: 'ok', database: { state: 'connected', connected: true } } },
     'GET /auth/csrf': { body: { csrfToken: 'test-csrf-token' } },
     'GET /auth/me': UNAUTHENTICATED,
+    'GET /catalog/categories': { body: { items: [] } },
+    'GET /vendor/inventory/summary': {
+      body: {
+        categories: { active: 0, archived: 0 },
+        equipment: { active: 0, archived: 0, activeWithoutAvailableUnits: 0 },
+        units: { available: 0, maintenance: 0, retired: 0 },
+      },
+    },
     ...handlers,
   };
 

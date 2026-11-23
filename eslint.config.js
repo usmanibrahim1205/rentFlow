@@ -52,6 +52,11 @@ export default defineConfig([
     files: ['*.config.js', 'frontend/*.config.js', 'backend/*.config.js', 'e2e/**/*.js'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // Playwright specs also contain callbacks that run inside the browser (page.evaluate).
+    files: ['e2e/**/*.spec.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 
   // Must be last: turns off rules that conflict with Prettier
   prettier,

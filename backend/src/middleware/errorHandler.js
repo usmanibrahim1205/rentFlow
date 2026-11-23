@@ -27,6 +27,14 @@ function normalizeError(err) {
   if (err?.code === 11000) {
     return new ApiError(409, 'CONFLICT', 'A record with the same unique value already exists');
   }
+  // Optimistic concurrency: the document changed since it was loaded.
+  if (err instanceof mongoose.Error.VersionError) {
+    return new ApiError(
+      409,
+      'CONFLICT',
+      'This record was changed by someone else. Reload and try again.',
+    );
+  }
 
   // Errors raised by other middleware may carry a client-error HTTP status.
   const status = err?.status ?? err?.statusCode;

@@ -15,7 +15,7 @@ export default function AppShell() {
   const isNavigating = navigation.state !== 'idle';
   const { status, user } = useAuth();
 
-  const navItems = [{ to: '/', label: 'Rentals', end: true }];
+  const navItems = [{ to: '/equipment', label: 'Rentals' }];
   if (user?.role === 'vendor') {
     navItems.push({ to: '/vendor', label: 'Vendor portal', shortLabel: 'Portal' });
   }

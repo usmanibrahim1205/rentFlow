@@ -1,5 +1,8 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
+const BACKEND_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MONGODB_URI_PATTERN = /^mongodb(\+srv)?:\/\/.+/;
 const PLACEHOLDER_SECRET = /change-me/i;
 
@@ -29,6 +32,7 @@ const envSchema = z
         z.array(z.url({ error: 'CLIENT_ORIGINS must be a comma-separated list of URLs' })).min(1),
       ),
     SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+    API_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300), // requests / 15 min / IP
 
     // Authentication
     JWT_SECRET: secret('JWT_SECRET'),
@@ -36,6 +40,9 @@ const envSchema = z
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10), // failed attempts / 15 min / IP
     REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5), // registrations / hour / IP
+
+    // Product images (local storage adapter). Relative paths resolve from backend/.
+    UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {
@@ -81,5 +88,6 @@ export function loadEnv(source = process.env) {
     isProduction: env.NODE_ENV === 'production',
     isTest: env.NODE_ENV === 'test',
     sessionTtlMs: env.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000,
+    uploadDir: path.resolve(BACKEND_ROOT, env.UPLOAD_DIR),
   });
 }

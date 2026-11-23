@@ -8,6 +8,8 @@ import RouteErrorPage, { RootErrorPage } from '../pages/RouteErrorPage.jsx';
 const lazyPage = (load) => async () => ({ Component: (await load()).default });
 
 const ProfilePage = lazyPage(() => import('../features/account/ProfilePage.jsx'));
+const EquipmentFormPage = lazyPage(() => import('../features/inventory/EquipmentFormPage.jsx'));
+const UnitFormPage = lazyPage(() => import('../features/inventory/UnitFormPage.jsx'));
 
 export const routes = [
   {
@@ -35,6 +37,14 @@ export const routes = [
             path: 'register',
             lazy: lazyPage(() => import('../features/auth/RegisterPage.jsx')),
           },
+          {
+            path: 'equipment',
+            lazy: lazyPage(() => import('../features/catalog/CatalogPage.jsx')),
+          },
+          {
+            path: 'equipment/:slug',
+            lazy: lazyPage(() => import('../features/catalog/EquipmentPage.jsx')),
+          },
 
           // Customer portal (signed-in customers only)
           {
@@ -57,6 +67,26 @@ export const routes = [
                   {
                     index: true,
                     lazy: lazyPage(() => import('../portals/vendor/VendorOverviewPage.jsx')),
+                  },
+                  {
+                    path: 'inventory',
+                    lazy: lazyPage(() => import('../features/inventory/InventoryListPage.jsx')),
+                  },
+                  { path: 'inventory/new', lazy: EquipmentFormPage },
+                  {
+                    path: 'inventory/:equipmentId',
+                    lazy: lazyPage(() => import('../features/inventory/EquipmentDetailPage.jsx')),
+                  },
+                  { path: 'inventory/:equipmentId/edit', lazy: EquipmentFormPage },
+                  { path: 'inventory/:equipmentId/units/new', lazy: UnitFormPage },
+                  {
+                    path: 'units/:unitId',
+                    lazy: lazyPage(() => import('../features/inventory/UnitDetailPage.jsx')),
+                  },
+                  { path: 'units/:unitId/edit', lazy: UnitFormPage },
+                  {
+                    path: 'categories',
+                    lazy: lazyPage(() => import('../features/inventory/CategoriesPage.jsx')),
                   },
                   { path: 'account', lazy: ProfilePage },
                 ],

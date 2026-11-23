@@ -4,10 +4,11 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 2 — authentication and role-based access.** Customers can register, sign
-> in, restore their session, edit their profile and sign out; business staff (vendors) sign in
-> through a separate portal. No business features (equipment, reservations, rentals,
-> payments, automation, AI) are implemented yet.
+> **Status: Phase 3 — inventory and equipment management.** Vendors manage categories,
+> equipment (pricing, specifications, accessories, photos) and individual physical units.
+> Customers browse a public catalogue with search, filters, prices and stock indication.
+> Reservations, checkout/returns, maintenance history, payments, automation and AI are not
+> implemented yet.
 
 ## Tech stack
 
@@ -30,12 +31,14 @@ on the MERN stack.
 │   ├── src/
 │   │   ├── api/v1/              Versioned router — feature modules mount here
 │   │   ├── config/              Environment validation, MongoDB connection
-│   │   ├── middleware/          Request id, validation, auth, CSRF, 404, error handler
+│   │   ├── middleware/          Request id, validation, auth, CSRF, uploads, 404, errors
 │   │   ├── modules/auth/        Login/logout/session, cookies, password hashing
 │   │   ├── modules/users/       User model, schemas, profile endpoints
+│   │   ├── modules/inventory/   Category/Equipment/Unit models, services, vendor + catalogue routes
 │   │   ├── modules/portals/     Role-guarded /customer and /vendor API areas
 │   │   ├── modules/health/      Health / readiness endpoints
-│   │   ├── utils/               ApiError
+│   │   ├── storage/             Image storage adapter (local disk; swappable)
+│   │   ├── utils/               ApiError, query helpers
 │   │   ├── app.js               Express app factory (no port, no DB — testable)
 │   │   └── server.js            Entry point: env, DB connect, listen, graceful shutdown
 │   ├── tests/                   Vitest + Supertest tests (in-memory MongoDB)
@@ -43,18 +46,21 @@ on the MERN stack.
 ├── frontend/                    React + Vite SPA (npm workspace)
 │   ├── src/
 │   │   ├── app/                 Route table and router
-│   │   ├── components/          Layout, form controls, feedback, status
+│   │   ├── components/          Layout, form controls, UI primitives, feedback, status
 │   │   ├── features/auth/       Auth context/provider, route guard, sign-in/registration
 │   │   ├── features/account/    Profile page
-│   │   ├── lib/                 API client (with CSRF handling), form helpers
+│   │   ├── features/inventory/  Vendor inventory: list, forms, detail, units, images, categories
+│   │   ├── features/catalog/    Public catalogue: listing and equipment detail
+│   │   ├── lib/                 API client (CSRF, uploads), formatting, forms, useResource
 │   │   ├── pages/               Not-found, access-denied and route error pages
-│   │   ├── portals/customer/    Customer portal (placeholder home)
-│   │   ├── portals/vendor/      Vendor / staff portal (placeholder overview)
+│   │   ├── portals/customer/    Customer home page
+│   │   ├── portals/vendor/      Vendor portal layout and overview
 │   │   └── styles/              Tailwind entry and design tokens
 │   ├── tests/                   Vitest + Testing Library tests
 │   └── .env.example
 ├── e2e/                         Playwright tests and the isolated e2e backend
 ├── docs/AUTH.md                 Authentication and security design
+├── docs/INVENTORY.md            Inventory model, rules, images and catalogue API
 ├── eslint.config.js
 ├── playwright.config.js
 └── package.json                 Workspace root and shared scripts
@@ -113,7 +119,11 @@ on the MERN stack.
    npm run vendor:create -w backend -- --email owner@example.com --name "Shop Owner"
    ```
 
-   Staff then sign in at http://localhost:5173/vendor/login.
+   Staff then sign in at http://localhost:5173/vendor/login and manage inventory under
+   **Vendor portal → Inventory / Categories**. Customers browse the catalogue at
+   http://localhost:5173/equipment (no sign-in needed).
+
+   Uploaded product photos are stored in `backend/uploads/equipment/` (git-ignored).
 
 The backend validates its environment on startup and exits with a readable message if a
 variable is missing or invalid. It also exits if it cannot reach MongoDB within 5 seconds.
@@ -134,6 +144,8 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 | `LOGIN_RATE_LIMIT_MAX`    | no       | `10`                    | Failed sign-ins allowed per IP per 15 minutes      |
 | `REGISTER_RATE_LIMIT_MAX` | no       | `5`                     | Registrations allowed per IP per hour              |
 | `SHUTDOWN_TIMEOUT_MS`     | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
+| `API_RATE_LIMIT_MAX`      | no       | `300`                   | API requests allowed per IP per 15 minutes         |
+| `UPLOAD_DIR`              | no       | `uploads`               | Product image directory (relative to `backend/`)   |
 
 In production the server refuses to start while either secret still contains the example
 placeholder text.
@@ -216,6 +228,11 @@ Run from the repository root.
 | PATCH  | `/api/v1/users/me`        | signed in | `{ fullName }` → `{ user }`                                 |
 | GET    | `/api/v1/customer/access` | customer  | Access check for the customer API area                      |
 | GET    | `/api/v1/vendor/access`   | vendor    | Access check for the vendor API area                        |
+| GET    | `/api/v1/catalog/...`     | —         | Public catalogue: categories, equipment list and detail     |
+| \*     | `/api/v1/vendor/...`      | vendor    | Inventory: categories, equipment, images, units, summary    |
+
+The inventory and catalogue endpoints are listed in full in
+[docs/INVENTORY.md](docs/INVENTORY.md#api).
 
 `portal` is `customer` (default) or `vendor` and only selects which kind of account may sign
 in through that form. Error codes used: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` (401),

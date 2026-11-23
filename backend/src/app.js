@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -8,13 +9,25 @@ import { createApiV1Router } from './api/v1/index.js';
 import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
+import { createLocalImageStorage } from './storage/localImageStorage.js';
 import { ApiError } from './utils/ApiError.js';
 
 /**
  * Builds the Express application. It neither opens a port nor connects to
  * MongoDB, so tests can exercise it directly with Supertest.
+ *
+ * `imageStorage` can be replaced by any adapter implementing the interface
+ * documented in storage/localImageStorage.js (e.g. object storage in production).
  */
-export function createApp(env) {
+export function createApp(
+  env,
+  {
+    imageStorage = createLocalImageStorage({
+      directory: path.join(env.uploadDir, 'equipment'),
+      publicPath: '/uploads/equipment',
+    }),
+  } = {},
+) {
   const app = express();
 
   app.set('env', env.NODE_ENV);
@@ -46,7 +59,7 @@ export function createApp(env) {
     '/api',
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      limit: 300,
+      limit: env.API_RATE_LIMIT_MAX,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       skip: () => env.isTest,
@@ -55,7 +68,22 @@ export function createApp(env) {
     }),
   );
 
-  app.use('/api/v1', createApiV1Router(env));
+  app.use('/api/v1', createApiV1Router(env, { imageStorage }));
+
+  // Uploaded product images (local storage adapter only). Files are served
+  // read-only with generated names; no directory listings or dotfiles.
+  if (imageStorage.directory) {
+    app.use(
+      imageStorage.publicPath,
+      (req, res, next) => {
+        // Let the frontend (a different origin on the same site) display images.
+        res.set('Cross-Origin-Resource-Policy', 'same-site');
+        res.set('Cache-Control', 'public, max-age=31536000, immutable');
+        next();
+      },
+      express.static(imageStorage.directory, { index: false, dotfiles: 'deny', redirect: false }),
+    );
+  }
 
   app.use(notFound);
   app.use(createErrorHandler({ isProduction: env.isProduction }));
