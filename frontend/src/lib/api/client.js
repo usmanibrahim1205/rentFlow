@@ -104,6 +104,9 @@ async function send(
 ) {
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+  // FormData (file uploads) is sent as multipart; the browser sets the boundary header.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  const isJson = body !== undefined && !isForm;
 
   let response;
   try {
@@ -112,10 +115,10 @@ async function send(
       credentials: 'include',
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(isJson && { 'Content-Type': 'application/json' }),
         ...headers,
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isJson ? JSON.stringify(body) : body,
       signal: combinedSignal,
     });
   } catch (error) {
@@ -147,4 +150,10 @@ export const api = {
   put: (path, body, options) => apiRequest(path, { ...options, method: 'PUT', body }),
   patch: (path, body, options) => apiRequest(path, { ...options, method: 'PATCH', body }),
   delete: (path, options) => apiRequest(path, { ...options, method: 'DELETE' }),
+  /** Multipart upload of a single file under `field`. */
+  upload: (path, file, { field = 'file', ...options } = {}) => {
+    const form = new FormData();
+    form.append(field, file);
+    return apiRequest(path, { timeoutMs: 60_000, ...options, method: 'POST', body: form });
+  },
 };

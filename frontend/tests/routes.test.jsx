@@ -6,12 +6,24 @@ import { renderApp } from './renderApp.jsx';
 const signedInAs = (user) => ({ 'GET /auth/me': { body: { user } } });
 
 describe('application routes', () => {
-  it('renders the customer portal placeholder at /', async () => {
-    mockApi();
+  it('renders the customer home page with catalogue categories at /', async () => {
+    mockApi({
+      'GET /catalog/categories': {
+        body: {
+          items: [{ name: 'Cameras', slug: 'cameras', description: '', equipmentCount: 4 }],
+        },
+      },
+    });
     renderApp('/');
 
-    expect(await screen.findByText('Customer portal')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/equipment rentals/i);
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(
+      /equipment rentals/i,
+    );
+    expect(screen.getByRole('link', { name: 'Browse all equipment' }).getAttribute('href')).toBe(
+      '/equipment',
+    );
+    const category = await screen.findByRole('link', { name: /Cameras/ });
+    expect(category.getAttribute('href')).toBe('/equipment?category=cameras');
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeTruthy();
   });
 

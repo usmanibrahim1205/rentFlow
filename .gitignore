@@ -31,3 +31,6 @@ Thumbs.db
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# Uploaded product images (local image storage adapter)
+backend/uploads/
