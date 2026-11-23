@@ -1,0 +1,58 @@
+import js from '@eslint/js';
+import prettier from 'eslint-config-prettier';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
+
+export default defineConfig([
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    '**/coverage/',
+    'playwright-report/',
+    'test-results/',
+    'blob-report/',
+  ]),
+
+  js.configs.recommended,
+
+  {
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+      eqeqeq: ['error', 'smart'],
+      'prefer-const': 'error',
+    },
+  },
+
+  // Backend (Node.js)
+  {
+    files: ['backend/**/*.js'],
+    languageOptions: { globals: globals.node },
+  },
+
+  // Frontend (browser, React)
+  {
+    files: ['frontend/**/*.{js,jsx}'],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
+  },
+  {
+    // Route modules intentionally export both components and route config.
+    files: ['frontend/src/app/**/*.jsx', 'frontend/src/pages/RouteErrorPage.jsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+
+  // Tooling config files and end-to-end tests run in Node
+  {
+    files: ['*.config.js', 'frontend/*.config.js', 'backend/*.config.js', 'e2e/**/*.js'],
+    languageOptions: { globals: globals.node },
+  },
+
+  // Must be last: turns off rules that conflict with Prettier
+  prettier,
+]);
