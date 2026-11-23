@@ -1,14 +1,11 @@
 import { Link, NavLink, Outlet, ScrollRestoration, useNavigation } from 'react-router';
+import { useAuth } from '../../features/auth/AuthContext.js';
 import ApiStatus from '../status/ApiStatus.jsx';
-
-const NAV_ITEMS = [
-  { to: '/', label: 'Rentals', end: true },
-  { to: '/vendor', label: 'Vendor portal' },
-];
+import AccountMenu from './AccountMenu.jsx';
 
 function navClass({ isActive }) {
   return [
-    'border-b-2 py-5 text-sm transition-colors',
+    'border-b-2 py-5 text-sm whitespace-nowrap transition-colors',
     isActive ? 'border-ink font-medium text-ink' : 'border-transparent text-muted hover:text-ink',
   ].join(' ');
 }
@@ -16,6 +13,12 @@ function navClass({ isActive }) {
 export default function AppShell() {
   const navigation = useNavigation();
   const isNavigating = navigation.state !== 'idle';
+  const { status, user } = useAuth();
+
+  const navItems = [{ to: '/', label: 'Rentals', end: true }];
+  if (user?.role === 'vendor') {
+    navItems.push({ to: '/vendor', label: 'Vendor portal', shortLabel: 'Portal' });
+  }
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -26,17 +29,33 @@ export default function AppShell() {
       />
 
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6">
-          <Link to="/" className="py-4 text-base font-semibold tracking-tight">
-            RentFlow
-          </Link>
-          <nav aria-label="Primary" className="flex gap-6">
-            {NAV_ITEMS.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 sm:gap-6">
+          <div className="flex items-center gap-4 sm:gap-8">
+            <Link to="/" className="py-4 text-base font-semibold tracking-tight">
+              RentFlow
+            </Link>
+            <nav aria-label="Primary" className="flex gap-3 sm:gap-6">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  aria-label={item.label}
+                  className={navClass}
+                >
+                  {item.shortLabel ? (
+                    <>
+                      <span className="sm:hidden">{item.shortLabel}</span>
+                      <span className="hidden sm:inline">{item.label}</span>
+                    </>
+                  ) : (
+                    item.label
+                  )}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+          <AccountMenu />
         </div>
       </header>
 
@@ -46,7 +65,20 @@ export default function AppShell() {
 
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <p className="text-xs text-muted">RentFlow · Equipment rental management</p>
+          <p className="text-xs text-muted">
+            RentFlow · Equipment rental management
+            {status === 'unauthenticated' && (
+              <>
+                {' · '}
+                <Link
+                  to="/vendor/login"
+                  className="underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Staff sign in
+                </Link>
+              </>
+            )}
+          </p>
           <ApiStatus />
         </div>
       </footer>

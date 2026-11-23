@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router';
+import FormMessage from '../../components/form/FormMessage.jsx';
+import SubmitButton from '../../components/form/SubmitButton.jsx';
+import TextField from '../../components/form/TextField.jsx';
+import LoadingState from '../../components/feedback/LoadingState.jsx';
+import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
+import { homePathFor, useAuth } from './AuthContext.js';
+
+/**
+ * Email + password form shared by the customer and vendor sign-in pages.
+ * `portal` tells the API which kind of account may sign in here; the server
+ * decides the outcome from the account's stored role.
+ */
+export default function LoginForm({ portal }) {
+  const { status, user, login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [values, setValues] = useState({ email: '', password: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
+
+  if (status === 'loading') return <LoadingState label="Checking your session" />;
+  if (status === 'authenticated' && !pending) return <Navigate to={homePathFor(user)} replace />;
+
+  const update = (field) => (event) => setValues((v) => ({ ...v, [field]: event.target.value }));
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const errors = validateFields(values, {
+      email: checks.email,
+      password: checks.required('Password'),
+    });
+    setFieldErrors(errors);
+    setMessage('');
+    if (Object.keys(errors).length > 0) return;
+
+    setPending(true);
+    try {
+      const signedIn = await login({ ...values, portal });
+      navigate(safeRedirectPath(location.state?.from) ?? homePathFor(signedIn), { replace: true });
+    } catch (error) {
+      const result = formErrorsFrom(error);
+      setFieldErrors(result.fieldErrors);
+      setMessage(result.message);
+      setPending(false);
+    }
+  }
+
+  return (
+    <form noValidate onSubmit={handleSubmit} className="space-y-5">
+      <FormMessage>{message}</FormMessage>
+      <TextField
+        label="Email"
+        type="email"
+        name="email"
+        autoComplete="email"
+        value={values.email}
+        onChange={update('email')}
+        error={fieldErrors.email}
+        required
+      />
+      <TextField
+        label="Password"
+        type="password"
+        name="password"
+        autoComplete="current-password"
+        value={values.password}
+        onChange={update('password')}
+        error={fieldErrors.password}
+        required
+      />
+      <SubmitButton pending={pending} pendingLabel="Signing in…">
+        Sign in
+      </SubmitButton>
+    </form>
+  );
+}
