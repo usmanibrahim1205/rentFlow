@@ -1,0 +1,77 @@
+import { createApp } from './app.js';
+import { loadEnv } from './config/env.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
+
+let env;
+try {
+  env = loadEnv();
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
+let server;
+let shuttingDown = false;
+
+async function shutdown(reason, exitCode = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${reason} received - shutting down gracefully...`);
+
+  const forceExit = setTimeout(() => {
+    console.error(`Shutdown timed out after ${env.SHUTDOWN_TIMEOUT_MS}ms; forcing exit.`);
+    process.exit(1);
+  }, env.SHUTDOWN_TIMEOUT_MS);
+  forceExit.unref();
+
+  try {
+    if (server?.listening) {
+      // Stop accepting new connections and let in-flight requests finish.
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+        server.closeIdleConnections();
+      });
+      console.log('HTTP server closed.');
+    }
+    await disconnectDatabase();
+    console.log('MongoDB connection closed.');
+  } catch (error) {
+    console.error('Error during shutdown:', error);
+    exitCode = 1;
+  }
+
+  process.exit(exitCode);
+}
+
+async function start() {
+  try {
+    const connection = await connectDatabase(env.MONGODB_URI);
+    console.log(`MongoDB connected (database: ${connection.name}).`);
+  } catch (error) {
+    console.error(`Could not connect to MongoDB: ${error.message}`);
+    process.exit(1);
+  }
+
+  const app = createApp(env);
+  server = app.listen(env.PORT, (error) => {
+    if (error) {
+      console.error(`Could not start HTTP server: ${error.message}`);
+      shutdown('Startup failure', 1);
+      return;
+    }
+    console.log(`RentFlow API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+  });
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
+  shutdown('unhandledRejection', 1);
+});
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception:', error);
+  shutdown('uncaughtException', 1);
+});
+
+start();
