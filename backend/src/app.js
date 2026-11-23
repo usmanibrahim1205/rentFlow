@@ -1,9 +1,10 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { rateLimit } from 'express-rate-limit';
-import apiV1 from './api/v1/index.js';
+import { createApiV1Router } from './api/v1/index.js';
 import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
@@ -39,6 +40,7 @@ export function createApp(env) {
 
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use(cookieParser());
 
   app.use(
     '/api',
@@ -53,7 +55,7 @@ export function createApp(env) {
     }),
   );
 
-  app.use('/api/v1', apiV1);
+  app.use('/api/v1', createApiV1Router(env));
 
   app.use(notFound);
   app.use(createErrorHandler({ isProduction: env.isProduction }));

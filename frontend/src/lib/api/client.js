@@ -32,12 +32,65 @@ async function parseBody(response) {
   return text || null;
 }
 
+// ---- CSRF ------------------------------------------------------------------
+// State-changing requests must carry the token from GET /auth/csrf in the
+// X-CSRF-Token header. The token is kept in memory only (never in storage);
+// the session itself lives in an HTTP-only cookie this code cannot read.
+
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+let csrfToken = null;
+let csrfRequest = null;
+
+/** Forget the cached token. The server rotates it on sign-in and sign-out. */
+export function resetCsrfToken() {
+  csrfToken = null;
+  csrfRequest = null;
+}
+
+async function getCsrfToken(baseUrl) {
+  if (csrfToken) return csrfToken;
+  csrfRequest ??= send('/auth/csrf', { baseUrl })
+    .then((payload) => {
+      csrfToken = payload?.csrfToken ?? null;
+      return csrfToken;
+    })
+    .finally(() => {
+      csrfRequest = null;
+    });
+  return csrfRequest;
+}
+
 /**
  * Sends a request to the RentFlow API.
  * Resolves with the parsed response body, or rejects with an ApiError.
  * Aborts made through the caller's `signal` are re-thrown unchanged.
  */
-export async function apiRequest(
+export async function apiRequest(path, options = {}) {
+  const baseUrl = options.baseUrl ?? config.apiBaseUrl;
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (!UNSAFE_METHODS.has(method)) return send(path, { ...options, baseUrl, method });
+
+  const withToken = async () =>
+    send(path, {
+      ...options,
+      baseUrl,
+      method,
+      headers: { ...options.headers, 'X-CSRF-Token': await getCsrfToken(baseUrl) },
+    });
+
+  try {
+    return await withToken();
+  } catch (error) {
+    // The token may be stale (rotated or its cookie expired): fetch a new one and retry once.
+    if (error instanceof ApiError && error.code === 'CSRF_INVALID') {
+      resetCsrfToken();
+      return withToken();
+    }
+    throw error;
+  }
+}
+
+async function send(
   path,
   {
     method = 'GET',

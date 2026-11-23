@@ -1,49 +1,23 @@
-import { render, screen } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import { routes } from '../src/app/routes.jsx';
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { callsTo, customerUser, mockApi, vendorUser } from './mockApi.js';
+import { renderApp } from './renderApp.jsx';
 
-function renderAt(path) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  return render(<RouterProvider router={router} />);
-}
-
-function stubHealth(response) {
-  const fetchMock = vi.fn().mockImplementation(async () =>
-    response instanceof Error
-      ? Promise.reject(response)
-      : new Response(JSON.stringify(response), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-  );
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-const HEALTHY = { status: 'ok', database: { state: 'connected', connected: true } };
+const signedInAs = (user) => ({ 'GET /auth/me': { body: { user } } });
 
 describe('application routes', () => {
   it('renders the customer portal placeholder at /', async () => {
-    stubHealth(HEALTHY);
-    renderAt('/');
+    mockApi();
+    renderApp('/');
 
     expect(await screen.findByText('Customer portal')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/equipment rentals/i);
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeTruthy();
   });
 
-  it('renders the vendor portal placeholder at /vendor', async () => {
-    stubHealth(HEALTHY);
-    renderAt('/vendor');
-
-    expect(await screen.findByText('Vendor portal', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Business overview' })).toBeTruthy();
-  });
-
   it('renders the not-found page inside the shell for unknown paths', async () => {
-    stubHealth(HEALTHY);
-    renderAt('/no/such/page');
+    mockApi();
+    renderApp('/no/such/page');
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
     expect(screen.getByText('/no/such/page')).toBeTruthy();
@@ -51,20 +25,82 @@ describe('application routes', () => {
   });
 
   it('shows backend connectivity in the footer', async () => {
-    const fetchMock = stubHealth(HEALTHY);
-    renderAt('/');
+    const fetchMock = mockApi();
+    renderApp('/');
 
     expect((await screen.findByText(/API online/)).textContent).toBe(
       'API online · Database connected',
     );
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/v1\/health$/);
+    expect(callsTo(fetchMock, 'GET /health')).toHaveLength(1);
   });
 
   it('reports an unreachable backend', async () => {
-    stubHealth(new TypeError('Failed to fetch'));
-    renderAt('/');
+    mockApi({ 'GET /health': new TypeError('Failed to fetch') });
+    renderApp('/');
 
     expect(await screen.findByText('API unreachable')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+});
+
+describe('protected routes', () => {
+  it('sends signed-out visitors of the vendor portal to the staff sign-in page', async () => {
+    mockApi();
+    const { router } = renderApp('/vendor');
+
+    expect(await screen.findByRole('heading', { name: 'Staff sign in' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/vendor/login');
+    expect(router.state.location.state.from.pathname).toBe('/vendor');
+    expect(screen.queryByText('Business overview')).toBeNull();
+  });
+
+  it('sends signed-out visitors of the customer account to customer sign-in', async () => {
+    mockApi();
+    const { router } = renderApp('/account');
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('shows the vendor portal placeholder to vendors', async () => {
+    mockApi(signedInAs(vendorUser));
+    renderApp('/vendor');
+
+    expect(await screen.findByRole('heading', { name: 'Business overview' })).toBeTruthy();
+    expect(screen.getByText('Vendor portal', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Vendor portal' })).toBeTruthy();
+  });
+
+  it('denies customers access to the vendor portal', async () => {
+    mockApi(signedInAs(customerUser));
+    renderApp('/vendor');
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeTruthy();
+    expect(screen.queryByText('Business overview')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to your account' }).getAttribute('href')).toBe(
+      '/account',
+    );
+  });
+
+  it('denies vendors access to customer-only pages', async () => {
+    mockApi(signedInAs(vendorUser));
+    renderApp('/account');
+
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeTruthy();
+  });
+
+  it('shows a loading state while the session is being restored', async () => {
+    let release;
+    mockApi({
+      'GET /auth/me': () =>
+        new Promise((resolve) => {
+          release = () => resolve({ body: { user: customerUser } });
+        }),
+    });
+    renderApp('/account');
+
+    expect(await screen.findByText(/Checking your session/)).toBeTruthy();
+    release();
+    expect(await screen.findByRole('heading', { name: 'Your profile' })).toBeTruthy();
   });
 });

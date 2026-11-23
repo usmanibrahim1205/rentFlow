@@ -4,9 +4,10 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 1 — project foundation.** The repository contains the application shell,
-> backend infrastructure and tooling only. No business features (equipment, reservations,
-> rentals, payments, automation, AI) are implemented yet.
+> **Status: Phase 2 — authentication and role-based access.** Customers can register, sign
+> in, restore their session, edit their profile and sign out; business staff (vendors) sign in
+> through a separate portal. No business features (equipment, reservations, rentals,
+> payments, automation, AI) are implemented yet.
 
 ## Tech stack
 
@@ -15,7 +16,8 @@ on the MERN stack.
 | Frontend | React 19, Vite 8, React Router 8, Tailwind CSS 4                                         |
 | Backend  | Node.js, Express 5, Mongoose 9, Zod 4 (env + request validation)                         |
 | Database | MongoDB (system of record)                                                               |
-| Security | Helmet, CORS allow-list, express-rate-limit, body size limits, Mongoose `sanitizeFilter` |
+| Auth     | Argon2id (`argon2`), signed JWT (`jsonwebtoken`) in an HTTP-only cookie, server sessions |
+| Security | Helmet, CORS allow-list, CSRF tokens, rate limiting, body limits, `sanitizeFilter`       |
 | Testing  | Vitest, Supertest, mongodb-memory-server, Testing Library, Playwright                    |
 | Tooling  | ESLint 10 (flat config), Prettier, npm workspaces, concurrently                          |
 
@@ -23,32 +25,39 @@ on the MERN stack.
 
 ```
 .
-├── backend/                  Express REST API (npm workspace)
+├── backend/                     Express REST API (npm workspace)
+│   ├── scripts/create-vendor.js Development-only vendor account bootstrap
 │   ├── src/
-│   │   ├── api/v1/           Versioned router — feature modules mount here
-│   │   ├── config/           Environment validation, MongoDB connection
-│   │   ├── middleware/       Request id, validation, 404, central error handler
-│   │   ├── modules/health/   Health / readiness endpoints
-│   │   ├── utils/            ApiError
-│   │   ├── app.js            Express app factory (no port, no DB — testable)
-│   │   └── server.js         Entry point: env, DB connect, listen, graceful shutdown
-│   ├── tests/                Vitest + Supertest tests
+│   │   ├── api/v1/              Versioned router — feature modules mount here
+│   │   ├── config/              Environment validation, MongoDB connection
+│   │   ├── middleware/          Request id, validation, auth, CSRF, 404, error handler
+│   │   ├── modules/auth/        Login/logout/session, cookies, password hashing
+│   │   ├── modules/users/       User model, schemas, profile endpoints
+│   │   ├── modules/portals/     Role-guarded /customer and /vendor API areas
+│   │   ├── modules/health/      Health / readiness endpoints
+│   │   ├── utils/               ApiError
+│   │   ├── app.js               Express app factory (no port, no DB — testable)
+│   │   └── server.js            Entry point: env, DB connect, listen, graceful shutdown
+│   ├── tests/                   Vitest + Supertest tests (in-memory MongoDB)
 │   └── .env.example
-├── frontend/                 React + Vite SPA (npm workspace)
+├── frontend/                    React + Vite SPA (npm workspace)
 │   ├── src/
-│   │   ├── app/              Route table and router
-│   │   ├── components/       Layout, feedback (loading/error), status
-│   │   ├── lib/api/          Fetch-based API client
-│   │   ├── pages/            Not-found and route error pages
-│   │   ├── portals/customer/ Customer portal (placeholder)
-│   │   ├── portals/vendor/   Vendor / staff portal (placeholder)
-│   │   └── styles/           Tailwind entry and design tokens
-│   ├── tests/                Vitest + Testing Library tests
+│   │   ├── app/                 Route table and router
+│   │   ├── components/          Layout, form controls, feedback, status
+│   │   ├── features/auth/       Auth context/provider, route guard, sign-in/registration
+│   │   ├── features/account/    Profile page
+│   │   ├── lib/                 API client (with CSRF handling), form helpers
+│   │   ├── pages/               Not-found, access-denied and route error pages
+│   │   ├── portals/customer/    Customer portal (placeholder home)
+│   │   ├── portals/vendor/      Vendor / staff portal (placeholder overview)
+│   │   └── styles/              Tailwind entry and design tokens
+│   ├── tests/                   Vitest + Testing Library tests
 │   └── .env.example
-├── e2e/                      Playwright end-to-end tests
+├── e2e/                         Playwright tests and the isolated e2e backend
+├── docs/AUTH.md                 Authentication and security design
 ├── eslint.config.js
 ├── playwright.config.js
-└── package.json              Workspace root and shared scripts
+└── package.json                 Workspace root and shared scripts
 ```
 
 ## Prerequisites
@@ -77,11 +86,17 @@ on the MERN stack.
    Copy-Item frontend/.env.example frontend/.env
    ```
 
-   Edit `backend/.env` and set `MONGODB_URI` if your MongoDB is not at
-   `mongodb://127.0.0.1:27017/rentflow`. The frontend file is optional; it defaults to
-   `http://localhost:5000/api/v1`.
+3. Put two different random secrets into `backend/.env` (`JWT_SECRET` and `CSRF_SECRET`).
+   Generate each one with:
 
-3. Start the backend and frontend together:
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
+   ```
+
+   Set `MONGODB_URI` too if your MongoDB is not at `mongodb://127.0.0.1:27017/rentflow`. The
+   frontend file is optional; it defaults to `http://localhost:5000/api/v1`.
+
+4. Start the backend and frontend together:
 
    ```powershell
    npm run dev
@@ -90,8 +105,15 @@ on the MERN stack.
    - Frontend: http://localhost:5173
    - API health: http://localhost:5000/api/v1/health
 
-   The footer of the web app shows whether the frontend can reach the API and whether the API
-   is connected to MongoDB.
+5. Create a vendor (staff) account, if you need one. Public sign-up only ever creates
+   customers; vendors are created with this development-only script, which prompts for the
+   password without echoing it:
+
+   ```powershell
+   npm run vendor:create -w backend -- --email owner@example.com --name "Shop Owner"
+   ```
+
+   Staff then sign in at http://localhost:5173/vendor/login.
 
 The backend validates its environment on startup and exits with a readable message if a
 variable is missing or invalid. It also exits if it cannot reach MongoDB within 5 seconds.
@@ -100,13 +122,21 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 
 ### Backend (`backend/.env`)
 
-| Variable              | Required | Default                 | Description                                        |
-| --------------------- | -------- | ----------------------- | -------------------------------------------------- |
-| `MONGODB_URI`         | yes      | —                       | `mongodb://` or `mongodb+srv://` connection string |
-| `NODE_ENV`            | no       | `development`           | `development`, `test` or `production`              |
-| `PORT`                | no       | `5000`                  | API port                                           |
-| `CLIENT_ORIGINS`      | no       | `http://localhost:5173` | Comma-separated origins allowed by CORS            |
-| `SHUTDOWN_TIMEOUT_MS` | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
+| Variable                  | Required | Default                 | Description                                        |
+| ------------------------- | -------- | ----------------------- | -------------------------------------------------- |
+| `MONGODB_URI`             | yes      | —                       | `mongodb://` or `mongodb+srv://` connection string |
+| `JWT_SECRET`              | yes      | —                       | ≥ 32 chars; signs session JWTs                     |
+| `CSRF_SECRET`             | yes      | —                       | ≥ 32 chars, different from `JWT_SECRET`            |
+| `NODE_ENV`                | no       | `development`           | `development`, `test` or `production`              |
+| `PORT`                    | no       | `5000`                  | API port                                           |
+| `CLIENT_ORIGINS`          | no       | `http://localhost:5173` | Comma-separated origins allowed by CORS            |
+| `SESSION_TTL_DAYS`        | no       | `7`                     | Session lifetime (1–30 days)                       |
+| `LOGIN_RATE_LIMIT_MAX`    | no       | `10`                    | Failed sign-ins allowed per IP per 15 minutes      |
+| `REGISTER_RATE_LIMIT_MAX` | no       | `5`                     | Registrations allowed per IP per hour              |
+| `SHUTDOWN_TIMEOUT_MS`     | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
+
+In production the server refuses to start while either secret still contains the example
+placeholder text.
 
 ### Frontend (`frontend/.env`)
 
@@ -120,31 +150,34 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 
 Run from the repository root.
 
-| Command                 | Description                                        |
-| ----------------------- | -------------------------------------------------- |
-| `npm run dev`           | Backend (with `--watch`) and frontend dev servers  |
-| `npm run dev:backend`   | Backend only                                       |
-| `npm run dev:frontend`  | Frontend only                                      |
-| `npm run build`         | Production build of the frontend (`frontend/dist`) |
-| `npm start`             | Start the backend without file watching            |
-| `npm run lint`          | ESLint across the whole repository                 |
-| `npm run lint:fix`      | ESLint with automatic fixes                        |
-| `npm run format`        | Format all files with Prettier                     |
-| `npm run format:check`  | Check formatting without writing                   |
-| `npm test`              | Backend and frontend unit/integration tests        |
-| `npm run test:backend`  | Backend tests only                                 |
-| `npm run test:frontend` | Frontend tests only                                |
-| `npm run test:e2e`      | Playwright end-to-end tests                        |
+| Command                            | Description                                        |
+| ---------------------------------- | -------------------------------------------------- |
+| `npm run dev`                      | Backend (with `--watch`) and frontend dev servers  |
+| `npm run dev:backend`              | Backend only                                       |
+| `npm run dev:frontend`             | Frontend only                                      |
+| `npm run build`                    | Production build of the frontend (`frontend/dist`) |
+| `npm start`                        | Start the backend without file watching            |
+| `npm run vendor:create -w backend` | Create a vendor account (development only)         |
+| `npm run lint`                     | ESLint across the whole repository                 |
+| `npm run lint:fix`                 | ESLint with automatic fixes                        |
+| `npm run format`                   | Format all files with Prettier                     |
+| `npm run format:check`             | Check formatting without writing                   |
+| `npm test`                         | Backend and frontend unit/integration tests        |
+| `npm run test:backend`             | Backend tests only                                 |
+| `npm run test:frontend`            | Frontend tests only                                |
+| `npm run test:e2e`                 | Playwright end-to-end tests (isolated stack)       |
 
 ## Testing
 
 - **Backend** (`backend/tests`): Supertest drives the Express app created by `createApp()`.
-  `database.test.js` starts a throwaway MongoDB server with `mongodb-memory-server`, so
-  connectivity is tested against a real `mongod` without touching your development database.
-  The first run downloads a MongoDB binary (~75 MB) into `node_modules/.cache`.
-- **Frontend** (`frontend/tests`): Vitest with jsdom and Testing Library; `fetch` is stubbed.
-- **End-to-end** (`e2e/`): Playwright starts the Vite dev server automatically. Install a
-  browser once before the first run:
+  A global setup starts one throwaway MongoDB server (`mongodb-memory-server`) and each test
+  file uses its own database on it, so tests never touch a development or production
+  database. The first run downloads a MongoDB binary (~75 MB) into `node_modules/.cache`.
+- **Frontend** (`frontend/tests`): Vitest with jsdom and Testing Library; `fetch` is stubbed
+  with a small route table (`tests/mockApi.js`).
+- **End-to-end** (`e2e/`): Playwright starts an isolated stack — the real API on port 5100
+  backed by an in-memory MongoDB (with a seeded test vendor), and Vite on port 5174 — so it
+  never collides with `npm run dev`. Install the browser once:
 
   ```powershell
   npx playwright install chromium
@@ -165,17 +198,36 @@ Run from the repository root.
 - Every response carries an `X-Request-Id` header for log correlation.
 - Request validation uses Zod schemas through `validate({ params, query, body })`
   (`backend/src/middleware/validate.js`); parsed values are available on `req.validated`.
+- Every `POST`/`PUT`/`PATCH`/`DELETE` must send the `X-CSRF-Token` header (see below). The
+  frontend API client does this automatically.
 
-### Endpoints (Phase 1)
+### Endpoints
 
-| Method | Path                   | Description                                            |
-| ------ | ---------------------- | ------------------------------------------------------ |
-| GET    | `/api/v1/health`       | Liveness: service info and MongoDB connection state    |
-| GET    | `/api/v1/health/ready` | Readiness: `200` when MongoDB is connected, else `503` |
+| Method | Path                      | Auth      | Description                                                 |
+| ------ | ------------------------- | --------- | ----------------------------------------------------------- |
+| GET    | `/api/v1/health`          | —         | Liveness: service info and MongoDB connection state         |
+| GET    | `/api/v1/health/ready`    | —         | Readiness: `200` when MongoDB is connected, else `503`      |
+| GET    | `/api/v1/auth/csrf`       | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
+| POST   | `/api/v1/auth/register`   | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
+| POST   | `/api/v1/auth/login`      | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
+| POST   | `/api/v1/auth/logout`     | —         | Revokes the current session → `204`                         |
+| GET    | `/api/v1/auth/me`         | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
+| GET    | `/api/v1/users/me`        | signed in | Own profile → `{ user }`                                    |
+| PATCH  | `/api/v1/users/me`        | signed in | `{ fullName }` → `{ user }`                                 |
+| GET    | `/api/v1/customer/access` | customer  | Access check for the customer API area                      |
+| GET    | `/api/v1/vendor/access`   | vendor    | Access check for the vendor API area                        |
+
+`portal` is `customer` (default) or `vendor` and only selects which kind of account may sign
+in through that form. Error codes used: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` (401),
+`UNAUTHENTICATED` (401), `FORBIDDEN` (403), `CSRF_INVALID` (403), `EMAIL_IN_USE` (409),
+`RATE_LIMITED` (429).
+
+See [docs/AUTH.md](docs/AUTH.md) for the session, cookie, CSRF and authorization design.
 
 ## Architecture rules
 
 - The Express backend owns all booking, inventory, availability, authorization and financial
   business logic. The frontend only presents data and calls the API.
+- Route guards in the frontend are a convenience; the API enforces every access rule.
 - MongoDB is the system of record.
 - External services (n8n, Resend, WAHA, AI APIs) are out of scope until later phases.
