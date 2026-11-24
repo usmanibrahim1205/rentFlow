@@ -18,6 +18,9 @@ export default function AppShell() {
   const navItems = [{ to: '/equipment', label: 'Rentals' }];
   if (user?.role === 'vendor') {
     navItems.push({ to: '/vendor', label: 'Vendor portal', shortLabel: 'Portal' });
+  } else {
+    // Hidden on phones to keep the header on one line; the catalogue links to packages too.
+    navItems.push({ to: '/packages', label: 'Packages', desktopOnly: true });
   }
 
   return (
@@ -41,7 +44,9 @@ export default function AppShell() {
                   to={item.to}
                   end={item.end}
                   aria-label={item.label}
-                  className={navClass}
+                  className={(state) =>
+                    `${navClass(state)} ${item.desktopOnly ? 'hidden sm:block' : ''}`
+                  }
                 >
                   {item.shortLabel ? (
                     <>

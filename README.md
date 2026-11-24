@@ -4,11 +4,12 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 3 — inventory and equipment management.** Vendors manage categories,
-> equipment (pricing, specifications, accessories, photos) and individual physical units.
-> Customers browse a public catalogue with search, filters, prices and stock indication.
-> Reservations, checkout/returns, maintenance history, payments, automation and AI are not
-> implemented yet.
+> **Status: Phase 4 — reservations and availability.** Customers pick a rental period,
+> check date-specific availability, get an itemised quotation and submit reservations for
+> equipment and rental packages; vendors confirm, reject or cancel them and see a unit-level
+> availability calendar. Allocation is transactional and cannot double-book a unit.
+> Checkout/returns, inspections, maintenance history, payments, notifications, automation
+> and AI are not implemented yet.
 
 ## Tech stack
 
@@ -28,13 +29,16 @@ on the MERN stack.
 .
 ├── backend/                     Express REST API (npm workspace)
 │   ├── scripts/create-vendor.js Development-only vendor account bootstrap
+│   ├── scripts/dev-mongo.js     Persistent local MongoDB replica set (npm run db:dev)
 │   ├── src/
 │   │   ├── api/v1/              Versioned router — feature modules mount here
-│   │   ├── config/              Environment validation, MongoDB connection
+│   │   ├── config/              Environment validation, MongoDB connection, transactions
 │   │   ├── middleware/          Request id, validation, auth, CSRF, uploads, 404, errors
 │   │   ├── modules/auth/        Login/logout/session, cookies, password hashing
 │   │   ├── modules/users/       User model, schemas, profile endpoints
 │   │   ├── modules/inventory/   Category/Equipment/Unit models, services, vendor + catalogue routes
+│   │   ├── modules/reservations/ Reservation model, pricing, availability, allocation, expiry
+│   │   ├── modules/packages/    Rental packages (model, service, routes)
 │   │   ├── modules/portals/     Role-guarded /customer and /vendor API areas
 │   │   ├── modules/health/      Health / readiness endpoints
 │   │   ├── storage/             Image storage adapter (local disk; swappable)
@@ -51,6 +55,8 @@ on the MERN stack.
 │   │   ├── features/account/    Profile page
 │   │   ├── features/inventory/  Vendor inventory: list, forms, detail, units, images, categories
 │   │   ├── features/catalog/    Public catalogue: listing and equipment detail
+│   │   ├── features/rental/     Cart, quotation, packages, customer reservations
+│   │   ├── features/vendor-reservations/ Vendor reservations, calendar, package management
 │   │   ├── lib/                 API client (CSRF, uploads), formatting, forms, useResource
 │   │   ├── pages/               Not-found, access-denied and route error pages
 │   │   ├── portals/customer/    Customer home page
@@ -61,6 +67,7 @@ on the MERN stack.
 ├── e2e/                         Playwright tests and the isolated e2e backend
 ├── docs/AUTH.md                 Authentication and security design
 ├── docs/INVENTORY.md            Inventory model, rules, images and catalogue API
+├── docs/RESERVATIONS.md         Availability, pricing, concurrency strategy, reservation API
 ├── eslint.config.js
 ├── playwright.config.js
 └── package.json                 Workspace root and shared scripts
@@ -69,10 +76,18 @@ on the MERN stack.
 ## Prerequisites
 
 - **Node.js 22.22 or newer** (developed on Node 26) and npm 10+
-- **MongoDB 7+** running locally, or a MongoDB Atlas connection string
+- **MongoDB 7+ as a replica set** — reservations use multi-document transactions, which
+  need a replica set. Any of these works:
+  - `npm run db:dev -w backend` (recommended locally): starts a persistent single-node
+    replica set on `127.0.0.1:27017` using the `mongod` binary bundled for tests — no
+    separate install. Data is kept in `backend/.mongodb-data`.
+  - Your own MongoDB: `mongod --replSet rs0 --dbpath C:\data\rs0`, then once:
+    `mongosh --eval "rs.initiate()"`.
+  - MongoDB Atlas (clusters are replica sets).
 
-  On Windows, install MongoDB Community Server and let it run as a service, or start it
-  manually: `mongod --dbpath C:\data\db`.
+  On a standalone (non-replica-set) MongoDB the app still starts, but reservations and
+  booking-sensitive inventory changes are refused with `503 TRANSACTIONS_UNAVAILABLE`.
+  See [docs/RESERVATIONS.md](docs/RESERVATIONS.md#database-requirement-a-replica-set).
 
 ## Getting started
 
@@ -99,10 +114,15 @@ on the MERN stack.
    node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
    ```
 
-   Set `MONGODB_URI` too if your MongoDB is not at `mongodb://127.0.0.1:27017/rentflow`. The
-   frontend file is optional; it defaults to `http://localhost:5000/api/v1`.
+   The default `MONGODB_URI` (`mongodb://127.0.0.1:27017/rentflow?replicaSet=rs0`) matches
+   `npm run db:dev`; change it for your own replica set or Atlas. The frontend file is
+   optional; it defaults to `http://localhost:5000/api/v1`.
 
-4. Start the backend and frontend together:
+4. Start the database (in its own terminal), then the backend and frontend together:
+
+   ```powershell
+   npm run db:dev -w backend
+   ```
 
    ```powershell
    npm run dev
@@ -119,9 +139,10 @@ on the MERN stack.
    npm run vendor:create -w backend -- --email owner@example.com --name "Shop Owner"
    ```
 
-   Staff then sign in at http://localhost:5173/vendor/login and manage inventory under
-   **Vendor portal → Inventory / Categories**. Customers browse the catalogue at
-   http://localhost:5173/equipment (no sign-in needed).
+   Staff then sign in at http://localhost:5173/vendor/login and manage inventory,
+   packages and reservations in the **Vendor portal**. Customers browse the catalogue at
+   http://localhost:5173/equipment and build a rental without signing in; submitting a
+   reservation requires a customer account.
 
    Uploaded product photos are stored in `backend/uploads/equipment/` (git-ignored).
 
@@ -132,20 +153,22 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 
 ### Backend (`backend/.env`)
 
-| Variable                  | Required | Default                 | Description                                        |
-| ------------------------- | -------- | ----------------------- | -------------------------------------------------- |
-| `MONGODB_URI`             | yes      | —                       | `mongodb://` or `mongodb+srv://` connection string |
-| `JWT_SECRET`              | yes      | —                       | ≥ 32 chars; signs session JWTs                     |
-| `CSRF_SECRET`             | yes      | —                       | ≥ 32 chars, different from `JWT_SECRET`            |
-| `NODE_ENV`                | no       | `development`           | `development`, `test` or `production`              |
-| `PORT`                    | no       | `5000`                  | API port                                           |
-| `CLIENT_ORIGINS`          | no       | `http://localhost:5173` | Comma-separated origins allowed by CORS            |
-| `SESSION_TTL_DAYS`        | no       | `7`                     | Session lifetime (1–30 days)                       |
-| `LOGIN_RATE_LIMIT_MAX`    | no       | `10`                    | Failed sign-ins allowed per IP per 15 minutes      |
-| `REGISTER_RATE_LIMIT_MAX` | no       | `5`                     | Registrations allowed per IP per hour              |
-| `SHUTDOWN_TIMEOUT_MS`     | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
-| `API_RATE_LIMIT_MAX`      | no       | `300`                   | API requests allowed per IP per 15 minutes         |
-| `UPLOAD_DIR`              | no       | `uploads`               | Product image directory (relative to `backend/`)   |
+| Variable                    | Required | Default                 | Description                                        |
+| --------------------------- | -------- | ----------------------- | -------------------------------------------------- |
+| `MONGODB_URI`               | yes      | —                       | `mongodb://` or `mongodb+srv://` connection string |
+| `JWT_SECRET`                | yes      | —                       | ≥ 32 chars; signs session JWTs                     |
+| `CSRF_SECRET`               | yes      | —                       | ≥ 32 chars, different from `JWT_SECRET`            |
+| `NODE_ENV`                  | no       | `development`           | `development`, `test` or `production`              |
+| `PORT`                      | no       | `5000`                  | API port                                           |
+| `CLIENT_ORIGINS`            | no       | `http://localhost:5173` | Comma-separated origins allowed by CORS            |
+| `SESSION_TTL_DAYS`          | no       | `7`                     | Session lifetime (1–30 days)                       |
+| `LOGIN_RATE_LIMIT_MAX`      | no       | `10`                    | Failed sign-ins allowed per IP per 15 minutes      |
+| `REGISTER_RATE_LIMIT_MAX`   | no       | `5`                     | Registrations allowed per IP per hour              |
+| `SHUTDOWN_TIMEOUT_MS`       | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
+| `API_RATE_LIMIT_MAX`        | no       | `300`                   | API requests allowed per IP per 15 minutes         |
+| `UPLOAD_DIR`                | no       | `uploads`               | Product image directory (relative to `backend/`)   |
+| `RESERVATION_HOLD_MINUTES`  | no       | `30`                    | How long a pending reservation holds its units     |
+| `RESERVATION_SWEEP_SECONDS` | no       | `60`                    | How often elapsed holds are marked expired         |
 
 In production the server refuses to start while either secret still contains the example
 placeholder text.
@@ -169,6 +192,7 @@ Run from the repository root.
 | `npm run dev:frontend`             | Frontend only                                      |
 | `npm run build`                    | Production build of the frontend (`frontend/dist`) |
 | `npm start`                        | Start the backend without file watching            |
+| `npm run db:dev -w backend`        | Persistent local MongoDB replica set               |
 | `npm run vendor:create -w backend` | Create a vendor account (development only)         |
 | `npm run lint`                     | ESLint across the whole repository                 |
 | `npm run lint:fix`                 | ESLint with automatic fixes                        |
@@ -182,7 +206,7 @@ Run from the repository root.
 ## Testing
 
 - **Backend** (`backend/tests`): Supertest drives the Express app created by `createApp()`.
-  A global setup starts one throwaway MongoDB server (`mongodb-memory-server`) and each test
+  A global setup starts one throwaway MongoDB replica set (`MongoMemoryReplSet`) and each test
   file uses its own database on it, so tests never touch a development or production
   database. The first run downloads a MongoDB binary (~75 MB) into `node_modules/.cache`.
 - **Frontend** (`frontend/tests`): Vitest with jsdom and Testing Library; `fetch` is stubbed
@@ -215,24 +239,29 @@ Run from the repository root.
 
 ### Endpoints
 
-| Method | Path                      | Auth      | Description                                                 |
-| ------ | ------------------------- | --------- | ----------------------------------------------------------- |
-| GET    | `/api/v1/health`          | —         | Liveness: service info and MongoDB connection state         |
-| GET    | `/api/v1/health/ready`    | —         | Readiness: `200` when MongoDB is connected, else `503`      |
-| GET    | `/api/v1/auth/csrf`       | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
-| POST   | `/api/v1/auth/register`   | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
-| POST   | `/api/v1/auth/login`      | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
-| POST   | `/api/v1/auth/logout`     | —         | Revokes the current session → `204`                         |
-| GET    | `/api/v1/auth/me`         | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
-| GET    | `/api/v1/users/me`        | signed in | Own profile → `{ user }`                                    |
-| PATCH  | `/api/v1/users/me`        | signed in | `{ fullName }` → `{ user }`                                 |
-| GET    | `/api/v1/customer/access` | customer  | Access check for the customer API area                      |
-| GET    | `/api/v1/vendor/access`   | vendor    | Access check for the vendor API area                        |
-| GET    | `/api/v1/catalog/...`     | —         | Public catalogue: categories, equipment list and detail     |
-| \*     | `/api/v1/vendor/...`      | vendor    | Inventory: categories, equipment, images, units, summary    |
+| Method | Path                            | Auth      | Description                                                 |
+| ------ | ------------------------------- | --------- | ----------------------------------------------------------- |
+| GET    | `/api/v1/health`                | —         | Liveness: service info and MongoDB connection state         |
+| GET    | `/api/v1/health/ready`          | —         | Readiness: `200` when MongoDB is connected, else `503`      |
+| GET    | `/api/v1/auth/csrf`             | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
+| POST   | `/api/v1/auth/register`         | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
+| POST   | `/api/v1/auth/login`            | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
+| POST   | `/api/v1/auth/logout`           | —         | Revokes the current session → `204`                         |
+| GET    | `/api/v1/auth/me`               | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
+| GET    | `/api/v1/users/me`              | signed in | Own profile → `{ user }`                                    |
+| PATCH  | `/api/v1/users/me`              | signed in | `{ fullName }` → `{ user }`                                 |
+| GET    | `/api/v1/customer/access`       | customer  | Access check for the customer API area                      |
+| GET    | `/api/v1/vendor/access`         | vendor    | Access check for the vendor API area                        |
+| GET    | `/api/v1/catalog/...`           | —         | Public catalogue: categories, equipment list and detail     |
+| POST   | `/api/v1/catalog/quotes`        | —         | Quotation + aggregate availability for a selection          |
+| \*     | `/api/v1/customer/reservations` | customer  | Own reservations: create, list, view, cancel                |
+| \*     | `/api/v1/vendor/reservations`   | vendor    | Reservations, summary, confirm/reject/cancel; calendar      |
+| \*     | `/api/v1/vendor/packages`       | vendor    | Rental package management                                   |
+| \*     | `/api/v1/vendor/...`            | vendor    | Inventory: categories, equipment, images, units, summary    |
 
 The inventory and catalogue endpoints are listed in full in
-[docs/INVENTORY.md](docs/INVENTORY.md#api).
+[docs/INVENTORY.md](docs/INVENTORY.md#api), and the reservation, quotation and package
+endpoints in [docs/RESERVATIONS.md](docs/RESERVATIONS.md#api).
 
 `portal` is `customer` (default) or `vendor` and only selects which kind of account may sign
 in through that form. Error codes used: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` (401),

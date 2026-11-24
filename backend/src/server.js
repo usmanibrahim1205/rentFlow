@@ -1,6 +1,9 @@
+import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { supportsTransactions } from './config/transactions.js';
+import { startExpirySweeper } from './modules/reservations/expiry.js';
 
 let env;
 try {
@@ -11,6 +14,7 @@ try {
 }
 
 let server;
+let stopExpirySweeper = () => {};
 let shuttingDown = false;
 
 async function shutdown(reason, exitCode = 0) {
@@ -25,6 +29,7 @@ async function shutdown(reason, exitCode = 0) {
   forceExit.unref();
 
   try {
+    stopExpirySweeper();
     if (server?.listening) {
       // Stop accepting new connections and let in-flight requests finish.
       await new Promise((resolve, reject) => {
@@ -52,7 +57,23 @@ async function start() {
     process.exit(1);
   }
 
-  const app = createApp(env);
+  const app = createApp(env); // also registers every Mongoose model
+
+  // Create collections and indexes up front: transactions should not have to
+  // create collections implicitly.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+
+  if (await supportsTransactions()) {
+    console.log('MongoDB transactions available (replica set).');
+  } else {
+    console.warn(
+      'WARNING: MongoDB is not running as a replica set. Reservations and archive/status ' +
+        'changes that affect bookings will be refused with 503 TRANSACTIONS_UNAVAILABLE. ' +
+        'See "Database setup" in the README.',
+    );
+  }
+  stopExpirySweeper = startExpirySweeper({ intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000 });
+
   server = app.listen(env.PORT, (error) => {
     if (error) {
       console.error(`Could not start HTTP server: ${error.message}`);

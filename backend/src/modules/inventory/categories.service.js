@@ -1,5 +1,7 @@
+import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
+import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
 import { Category } from './category.model.js';
 import { Equipment } from './equipment.model.js';
 import { chooseSlug, slugInUse } from './slug.js';
@@ -70,12 +72,43 @@ export const categoriesService = {
    * catalogue. Equipment records, units and images are left untouched.
    */
   async archive(id) {
-    const category = await findOrThrow(id);
-    if (category.status === 'archived') {
-      throw new ApiError(409, 'INVALID_STATE', 'Category is already archived');
-    }
-    category.set({ status: 'archived', archivedAt: new Date() });
-    return category.save();
+    await runTransaction(async (session) => {
+      const now = new Date();
+      const category = await Category.findById(id).session(session);
+      if (!category) throw notFound();
+      if (category.status === 'archived') {
+        throw new ApiError(409, 'INVALID_STATE', 'Category is already archived');
+      }
+      const equipmentIds = (
+        await Equipment.find({ category: category._id }, { _id: 1 }).session(session).lean()
+      ).map((doc) => doc._id);
+
+      const affected = await activeReservationsFor({ equipmentIds }, { session, now });
+      if (affected.length > 0) {
+        throw blockedByReservations(
+          'CATEGORY_HAS_RESERVATIONS',
+          `Equipment in “${category.name}” has upcoming reservations. Resolve them before archiving.`,
+          affected,
+        );
+      }
+      // Write every equipment document's allocation token so a reservation
+      // allocating any of them concurrently hits a write conflict.
+      if (equipmentIds.length > 0) {
+        await Equipment.updateMany(
+          {
+            _id: op({ $in: [...equipmentIds].sort((a, b) => String(a).localeCompare(String(b))) }),
+          },
+          { $inc: { allocationRevision: 1 } },
+          { session },
+        );
+      }
+      await Category.updateOne(
+        { _id: category._id },
+        { $set: { status: 'archived', archivedAt: now }, $inc: { __v: 1 } },
+        { session },
+      );
+    });
+    return findOrThrow(id);
   },
 
   async restore(id) {

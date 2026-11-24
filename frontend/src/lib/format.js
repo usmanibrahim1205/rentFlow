@@ -31,3 +31,20 @@ export const CONDITION_LABELS = {
 };
 
 export const RECORD_STATUS_LABELS = { active: 'Active', archived: 'Archived' };
+
+export const RESERVATION_STATUS_LABELS = {
+  pending_confirmation: 'Awaiting confirmation',
+  confirmed: 'Confirmed',
+  rejected: 'Rejected',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+};
+
+/** Tone for StatusBadge per reservation status. */
+export const RESERVATION_STATUS_TONES = {
+  pending_confirmation: 'warning',
+  confirmed: 'positive',
+  rejected: 'negative',
+  cancelled: 'neutral',
+  expired: 'neutral',
+};

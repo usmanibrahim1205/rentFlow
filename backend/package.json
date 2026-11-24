@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "vendor:create": "node --env-file-if-exists=.env scripts/create-vendor.js"
+    "vendor:create": "node --env-file-if-exists=.env scripts/create-vendor.js",
+    "db:dev": "node scripts/dev-mongo.js"
   },
   "dependencies": {
     "argon2": "^0.45.2",

@@ -5,13 +5,24 @@ import { createAuthRoutes } from '../../modules/auth/auth.routes.js';
 import healthRoutes from '../../modules/health/health.routes.js';
 import { createCatalogRoutes } from '../../modules/inventory/catalog.routes.js';
 import { createVendorInventoryRoutes } from '../../modules/inventory/vendor.routes.js';
+import {
+  createPublicPackageRoutes,
+  createVendorPackageRoutes,
+} from '../../modules/packages/packages.js';
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
+import {
+  createCustomerReservationRoutes,
+  createPublicReservationRoutes,
+  createVendorReservationRoutes,
+} from '../../modules/reservations/reservation.routes.js';
+import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 
 export function createApiV1Router(env, { imageStorage }) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
+  const reservations = createReservationService({ holdMinutes: env.RESERVATION_HOLD_MINUTES });
 
   // Every state-changing request (POST/PUT/PATCH/DELETE) must carry a valid CSRF token.
   router.use(csrf.protect);
@@ -20,14 +31,20 @@ export function createApiV1Router(env, { imageStorage }) {
   router.use('/auth', createAuthRoutes({ env, csrf, authenticate }));
   router.use('/users', createUserRoutes({ authenticate }));
 
-  // Public, read-only equipment catalogue.
+  // Public, read-only catalogue, packages, quotations and aggregate availability.
   router.use('/catalog', createCatalogRoutes({ imageStorage }));
+  router.use('/catalog', createPublicPackageRoutes({ imageStorage }));
+  router.use('/catalog', createPublicReservationRoutes({ reservations }));
 
   // Role-restricted areas. The role guard covers every route mounted inside them.
-  router.use('/customer', createPortalRoutes('customer', { authenticate }));
+  const customer = createPortalRoutes('customer', { authenticate });
+  customer.use(createCustomerReservationRoutes({ reservations }));
+  router.use('/customer', customer);
 
   const vendor = createPortalRoutes('vendor', { authenticate });
   vendor.use(createVendorInventoryRoutes({ imageStorage }));
+  vendor.use(createVendorPackageRoutes());
+  vendor.use(createVendorReservationRoutes({ reservations }));
   router.use('/vendor', vendor);
 
   return router;

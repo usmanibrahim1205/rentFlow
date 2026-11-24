@@ -45,11 +45,40 @@ export const routes = [
             path: 'equipment/:slug',
             lazy: lazyPage(() => import('../features/catalog/EquipmentPage.jsx')),
           },
+          {
+            path: 'packages',
+            lazy: lazyPage(() => import('../features/rental/PackagesPage.jsx')),
+          },
+          {
+            path: 'packages/:slug',
+            lazy: lazyPage(() => import('../features/rental/PackagePage.jsx')),
+          },
+          // Rental selection and quotation (browsing needs no sign-in).
+          {
+            path: 'rental',
+            lazy: lazyPage(() => import('../features/rental/RentalPage.jsx')),
+          },
 
           // Customer portal (signed-in customers only)
           {
             element: <RequireAuth role="customer" loginPath="/login" />,
-            children: [{ path: 'account', lazy: ProfilePage }],
+            children: [
+              {
+                path: 'account',
+                lazy: lazyPage(() => import('../features/account/AccountLayout.jsx')),
+                children: [
+                  { index: true, lazy: ProfilePage },
+                  {
+                    path: 'reservations',
+                    lazy: lazyPage(() => import('../features/rental/MyReservationsPage.jsx')),
+                  },
+                  {
+                    path: 'reservations/:reference',
+                    lazy: lazyPage(() => import('../features/rental/ReservationDetailPage.jsx')),
+                  },
+                ],
+              },
+            ],
           },
 
           // Vendor (business staff) portal
@@ -67,6 +96,31 @@ export const routes = [
                   {
                     index: true,
                     lazy: lazyPage(() => import('../portals/vendor/VendorOverviewPage.jsx')),
+                  },
+                  {
+                    path: 'reservations',
+                    lazy: lazyPage(
+                      () => import('../features/vendor-reservations/VendorReservationsPage.jsx'),
+                    ),
+                  },
+                  {
+                    path: 'reservations/:reservationId',
+                    lazy: lazyPage(
+                      () =>
+                        import('../features/vendor-reservations/VendorReservationDetailPage.jsx'),
+                    ),
+                  },
+                  {
+                    path: 'calendar',
+                    lazy: lazyPage(
+                      () => import('../features/vendor-reservations/VendorCalendarPage.jsx'),
+                    ),
+                  },
+                  {
+                    path: 'packages',
+                    lazy: lazyPage(
+                      () => import('../features/vendor-reservations/PackagesManagePage.jsx'),
+                    ),
                   },
                   {
                     path: 'inventory',

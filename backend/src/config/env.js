@@ -43,6 +43,10 @@ const envSchema = z
 
     // Product images (local storage adapter). Relative paths resolve from backend/.
     UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
+
+    // Reservations
+    RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
+    RESERVATION_SWEEP_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {

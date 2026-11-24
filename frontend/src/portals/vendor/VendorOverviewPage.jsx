@@ -4,6 +4,7 @@ import PlaceholderNotice from '../../components/layout/PlaceholderNotice.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonStyles } from '../../components/ui/styles.js';
 import { inventoryApi } from '../../features/inventory/inventory.api.js';
+import { vendorReservationsApi } from '../../features/vendor-reservations/vendorReservations.api.js';
 import { useResource } from '../../lib/useResource.js';
 
 function Stat({ label, value, to, tone }) {
@@ -26,6 +27,45 @@ function Stat({ label, value, to, tone }) {
   );
 }
 
+function ReservationSummary() {
+  const summary = useResource(
+    (signal) => vendorReservationsApi.summary({ signal }),
+    'reservation-summary',
+  );
+  return (
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold">Reservations</h2>
+        <Link to="/vendor/reservations" className={buttonStyles.secondary}>
+          View reservations
+        </Link>
+      </div>
+      {summary.status === 'error' ? (
+        <div className="mt-4">
+          <LoadError error={summary.error} onRetry={summary.reload} what="reservations" />
+        </div>
+      ) : !summary.data ? (
+        <LoadingState label="Loading reservations" />
+      ) : (
+        <dl className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <Stat
+            label="Awaiting confirmation"
+            value={summary.data.pending}
+            to="/vendor/reservations?status=pending_confirmation"
+            tone={summary.data.pending ? 'text-accent-strong' : undefined}
+          />
+          <Stat
+            label="Upcoming confirmed"
+            value={summary.data.upcomingConfirmed}
+            to="/vendor/reservations?status=confirmed"
+          />
+          <Stat label="Pickups today" value={summary.data.startingToday} />
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export default function VendorOverviewPage() {
   const summary = useResource((signal) => inventoryApi.summary({ signal }), 'inventory-summary');
 
@@ -33,7 +73,9 @@ export default function VendorOverviewPage() {
     <section className="py-12">
       <h1 className="text-3xl font-semibold tracking-tight">Business overview</h1>
 
-      <div className="mt-8">
+      <ReservationSummary />
+
+      <div className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Inventory</h2>
           <div className="flex gap-2">
@@ -82,7 +124,7 @@ export default function VendorOverviewPage() {
       </div>
 
       <PlaceholderNotice>
-        Reservations, checkout and returns, inspections and maintenance history will be added in
+        Checkout and returns, inspections, maintenance history and notifications will be added in
         later phases.
       </PlaceholderNotice>
     </section>

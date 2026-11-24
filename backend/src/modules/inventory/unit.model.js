@@ -30,6 +30,11 @@ const unitSchema = new mongoose.Schema(
     internalNotes: { type: String, trim: true, maxlength: 2000, default: '' },
     statusChangedAt: { type: Date, default: null },
     retiredAt: { type: Date, default: null },
+    // Concurrency token for reservation allocation. Every transaction that
+    // allocates this unit, confirms a booking of it, or changes its status
+    // increments it, so concurrent transactions touching the same unit hit a
+    // write conflict and one of them retries with fresh data.
+    allocationRevision: { type: Number, default: 0 },
   },
   { timestamps: true, optimisticConcurrency: true },
 );

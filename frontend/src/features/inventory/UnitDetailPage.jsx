@@ -1,7 +1,7 @@
+import ActionError from '../../components/ui/ActionError.jsx';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
-import FormMessage from '../../components/form/FormMessage.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
@@ -28,7 +28,7 @@ function Detail({ label, children }) {
 
 export default function UnitDetailPage() {
   const { unitId } = useParams();
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState(null);
   const resource = useResource(async (signal) => {
     const { unit } = await inventoryApi.unit(unitId, { signal });
     const { equipment } = await inventoryApi.equipment(unit.equipment, { signal });
@@ -47,12 +47,12 @@ export default function UnitDetailPage() {
   const { unit, equipment } = resource.data;
 
   async function changeStatus(status) {
-    setActionError('');
+    setActionError(null);
     try {
       const { unit: updated } = await inventoryApi.changeUnitStatus(unit.id, status);
       resource.setData({ unit: updated, equipment });
     } catch (error) {
-      setActionError(error.message);
+      setActionError(error);
     }
   }
 
@@ -82,7 +82,7 @@ export default function UnitDetailPage() {
             : 'Units in maintenance are not offered to customers. Retiring is permanent.'}
         </p>
         <div className="mt-4 space-y-3">
-          <FormMessage>{actionError}</FormMessage>
+          <ActionError error={actionError} />
           <div className="flex flex-wrap gap-3">
             {unit.allowedTransitions.map((status) =>
               status === 'retired' ? (

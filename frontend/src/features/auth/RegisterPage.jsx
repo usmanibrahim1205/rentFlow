@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
 import TextField from '../../components/form/TextField.jsx';
-import { checks, formErrorsFrom, validateFields } from '../../lib/forms.js';
+import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
 import AuthCard from './AuthCard.jsx';
 import { homePathFor, useAuth } from './AuthContext.js';
 
 export default function RegisterPage() {
   const { status, user, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [values, setValues] = useState({ fullName: '', email: '', password: '' });
   const [fieldErrors, setFieldErrors] = useState({});
@@ -36,7 +37,7 @@ export default function RegisterPage() {
     setPending(true);
     try {
       const created = await register(values);
-      navigate(homePathFor(created), { replace: true });
+      navigate(safeRedirectPath(location.state?.from) ?? homePathFor(created), { replace: true });
     } catch (error) {
       const result = formErrorsFrom(error);
       setFieldErrors(result.fieldErrors);

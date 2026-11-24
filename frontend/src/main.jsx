@@ -3,12 +3,15 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { router } from './app/router.jsx';
 import AuthProvider from './features/auth/AuthProvider.jsx';
+import RentalCartProvider from './features/rental/RentalCartProvider.jsx';
 import './styles/index.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <AuthProvider>
-      <RouterProvider router={router} />
+      <RentalCartProvider>
+        <RouterProvider router={router} />
+      </RentalCartProvider>
     </AuthProvider>
   </StrictMode>,
 );

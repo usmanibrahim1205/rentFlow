@@ -1,3 +1,4 @@
+import ActionError from '../../components/ui/ActionError.jsx';
 import { useState } from 'react';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -122,7 +123,7 @@ export default function CategoriesPage() {
       setNotice({ tone: 'success', text: successText });
       list.reload();
     } catch (error) {
-      setNotice({ tone: 'error', text: error.message });
+      setNotice({ tone: 'error', text: '', error });
     }
   }
 
@@ -197,6 +198,7 @@ export default function CategoriesPage() {
       </div>
       <div className="mb-4">
         <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
+        <ActionError error={notice.error} />
       </div>
 
       {list.status === 'error' ? (

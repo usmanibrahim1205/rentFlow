@@ -25,13 +25,19 @@ export function testEnv(overrides = {}) {
   });
 }
 
+/** URI of a database named `name` on the shared test replica set (keeps `?replicaSet=`). */
+export function testDatabaseUri(name = `rf_test_${randomUUID().slice(0, 8)}`) {
+  const url = new URL(inject('mongoUri'));
+  url.pathname = `/${name}`;
+  return url.toString();
+}
+
 /**
  * Connects Mongoose to a fresh, uniquely named database on the shared
- * in-memory MongoDB server started by tests/globalSetup.js.
+ * in-memory MongoDB replica set started by tests/globalSetup.js.
  */
 export async function connectTestDatabase() {
-  const base = inject('mongoUri').replace(/\/$/, '');
-  await connectDatabase(`${base}/rf_test_${randomUUID().slice(0, 8)}`);
+  await connectDatabase(testDatabaseUri());
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 }
 

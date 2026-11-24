@@ -1,7 +1,7 @@
+import ActionError from '../../components/ui/ActionError.jsx';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
-import FormMessage from '../../components/form/FormMessage.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
@@ -98,7 +98,7 @@ function UnitsTable({ equipmentId }) {
 
 export default function EquipmentDetailPage() {
   const { equipmentId } = useParams();
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState(null);
   const resource = useResource(
     (signal) => inventoryApi.equipment(equipmentId, { signal }).then((r) => r.equipment),
     `equipment:${equipmentId}`,
@@ -126,12 +126,12 @@ export default function EquipmentDetailPage() {
   const categoryArchived = equipment.category.status === 'archived';
 
   async function runAction(action) {
-    setActionError('');
+    setActionError(null);
     try {
       const { equipment: updated } = await action();
       resource.setData(updated);
     } catch (error) {
-      setActionError(error.message);
+      setActionError(error);
     }
   }
 
@@ -177,7 +177,7 @@ export default function EquipmentDetailPage() {
       />
 
       <div className="space-y-3 pb-6">
-        <FormMessage>{actionError}</FormMessage>
+        <ActionError error={actionError} />
         {isArchived && (
           <p className="border-l-2 border-line pl-3 text-sm text-ink-soft">
             Archived equipment is hidden from customers. Its units and photos are kept.
