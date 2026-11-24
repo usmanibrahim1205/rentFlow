@@ -27,10 +27,14 @@ export function client(app) {
   const token = async () => (await agent.get('/api/v1/auth/csrf')).body.csrfToken;
   // The token must be fetched BEFORE the request is created: the agent attaches
   // its cookies (including the CSRF nonce cookie) at creation time.
-  const unsafe = (method) => async (url, body) => {
-    const csrf = await token();
-    return agent[method](`/api/v1${url}`).set('X-CSRF-Token', csrf).send(body);
-  };
+  const unsafe =
+    (method) =>
+    async (url, body, headers = {}) => {
+      const csrf = await token();
+      return agent[method](`/api/v1${url}`)
+        .set({ ...headers, 'X-CSRF-Token': csrf })
+        .send(body);
+    };
 
   return {
     agent,

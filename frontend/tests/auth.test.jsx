@@ -18,9 +18,12 @@ describe('session restoration', () => {
     expect(await screen.findByRole('link', { name: /Casey Customer/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     // The session is identified by the cookie only: no token in storage.
+    // (sessionStorage only holds the anonymous rental selection.)
     expect(callsTo(fetchMock, 'GET /auth/me')[0][1].credentials).toBe('include');
     expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
+    const stored = Object.keys(sessionStorage);
+    expect(stored.filter((key) => key !== 'rentflow.rental')).toEqual([]);
+    expect(sessionStorage.getItem('rentflow.rental') ?? '').not.toMatch(/token|jwt|session|csrf/i);
   });
 
   it('treats a 401 as signed out', async () => {

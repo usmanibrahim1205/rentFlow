@@ -104,6 +104,10 @@ rentable.
 
 ### Archiving
 
+> **Since Phase 4:** archiving equipment or a category, and moving a unit to maintenance or
+> retired, are refused (409) while active reservations depend on them. See
+> [RESERVATIONS.md](RESERVATIONS.md#inventory-integrity).
+
 - **Category archived:** the category and all of its equipment disappear from the public
   catalogue. Equipment, units and images are untouched and remain fully manageable by
   vendors, who see an "archived category" warning. Restoring the category makes everything

@@ -6,11 +6,20 @@ const tabClass = (active) =>
     active ? 'border-ink font-medium text-ink' : 'border-transparent text-muted hover:text-ink',
   ].join(' ');
 
-/** Layout for the business staff portal. Sections are added to the sub-navigation as they are built. */
+const TABS = [
+  { to: '/vendor', label: 'Overview', end: true },
+  { to: '/vendor/reservations', label: 'Reservations' },
+  { to: '/vendor/calendar', label: 'Calendar' },
+  // Unit pages live under /vendor/units but belong to the Inventory section.
+  { to: '/vendor/inventory', label: 'Inventory', alsoActive: '/vendor/units' },
+  { to: '/vendor/packages', label: 'Packages' },
+  { to: '/vendor/categories', label: 'Categories' },
+  { to: '/vendor/account', label: 'Profile' },
+];
+
+/** Layout for the business staff portal. */
 export default function VendorLayout() {
   const { pathname } = useLocation();
-  // Unit pages live under /vendor/units but belong to the Inventory section.
-  const inUnits = pathname.startsWith('/vendor/units');
 
   return (
     <div className="pt-8">
@@ -19,18 +28,18 @@ export default function VendorLayout() {
         aria-label="Vendor portal"
         className="mt-4 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line"
       >
-        <NavLink to="/vendor" end className={({ isActive }) => tabClass(isActive)}>
-          Overview
-        </NavLink>
-        <NavLink to="/vendor/inventory" className={({ isActive }) => tabClass(isActive || inUnits)}>
-          Inventory
-        </NavLink>
-        <NavLink to="/vendor/categories" className={({ isActive }) => tabClass(isActive)}>
-          Categories
-        </NavLink>
-        <NavLink to="/vendor/account" className={({ isActive }) => tabClass(isActive)}>
-          Profile
-        </NavLink>
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
+            className={({ isActive }) =>
+              tabClass(isActive || (tab.alsoActive && pathname.startsWith(tab.alsoActive)))
+            }
+          >
+            {tab.label}
+          </NavLink>
+        ))}
       </nav>
       <Outlet />
     </div>

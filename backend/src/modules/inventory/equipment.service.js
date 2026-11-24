@@ -1,5 +1,7 @@
+import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { containsAny, op, paginate } from '../../utils/query.js';
+import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
 import { Category } from './category.model.js';
 import { Equipment } from './equipment.model.js';
 import { chooseSlug, slugInUse } from './slug.js';
@@ -20,8 +22,8 @@ const categoryProblem = (message) =>
   ApiError.validation([{ location: 'body', path: 'category', message }]);
 
 /** Equipment may only be placed in an existing, active category. */
-async function assignableCategory(categoryId) {
-  const category = await Category.findById(categoryId, CATEGORY_FIELDS).lean();
+async function assignableCategory(categoryId, session = null) {
+  const category = await Category.findById(categoryId, CATEGORY_FIELDS).session(session).lean();
   if (!category) throw categoryProblem('Category not found');
   if (category.status !== 'active') throw categoryProblem('Category is archived');
   return category;
@@ -70,33 +72,82 @@ export const equipmentService = {
     await assignableCategory(fields.category);
     const chosen = await chooseSlug(Equipment, {
       explicit: slug,
-      source: [fields.brand, fields.name].filter(Boolean).join(' '),
+      // Prefix the brand unless the name already starts with it ("Sony A7 IV").
+      source:
+        fields.brand && !fields.name.toLowerCase().startsWith(fields.brand.toLowerCase())
+          ? `${fields.brand} ${fields.name}`
+          : fields.name,
       maxLength: 80,
     });
     return save(new Equipment({ ...fields, slug: chosen }));
   },
 
-  /** Partial update. The slug never changes, so renames keep existing links working. */
+  /**
+   * Partial update. The slug never changes, so renames keep existing links
+   * working. Price changes never affect existing reservations (they keep
+   * pricing snapshots); open quotations see the change on submission.
+   */
   async update(id, { pricing, ...fields }) {
     const equipment = await findOrThrow(id);
+    const applyChanges = () => {
+      equipment.set(fields);
+      for (const [key, value] of Object.entries(pricing ?? {})) {
+        equipment.set(`pricing.${key}`, value);
+      }
+    };
 
     if (fields.category && fields.category !== equipment.category._id.toString()) {
-      await assignableCategory(fields.category);
+      // Moving equipment keeps it bookable (the target must be active), so
+      // reservations stay valid. The move writes the target category so it
+      // serialises against a concurrent archive of that category.
+      await runTransaction(async (session) => {
+        await assignableCategory(fields.category, session);
+        await Category.updateOne(
+          { _id: fields.category, status: 'active' },
+          { $inc: { __v: 1 } },
+          { session },
+        );
+        applyChanges();
+        await equipment.save({ session });
+      });
+      return findOrThrow(id);
     }
-    equipment.set(fields);
-    for (const [key, value] of Object.entries(pricing ?? {})) {
-      equipment.set(`pricing.${key}`, value);
-    }
+
+    applyChanges();
     return save(equipment);
   },
 
+  /**
+   * Archiving is refused while reservations still hold this equipment. Runs
+   * in a transaction that writes the equipment document's allocation token,
+   * so it cannot interleave with a reservation allocating the same equipment.
+   */
   async archive(id) {
-    const equipment = await findOrThrow(id);
-    if (equipment.status === 'archived') {
-      throw new ApiError(409, 'INVALID_STATE', 'Equipment is already archived');
-    }
-    equipment.set({ status: 'archived', archivedAt: new Date() });
-    return save(equipment);
+    await runTransaction(async (session) => {
+      const now = new Date();
+      const equipment = await Equipment.findById(id).session(session);
+      if (!equipment) throw notFound();
+      if (equipment.status === 'archived') {
+        throw new ApiError(409, 'INVALID_STATE', 'Equipment is already archived');
+      }
+      const affected = await activeReservationsFor(
+        { equipmentIds: [equipment._id] },
+        { session, now },
+      );
+      if (affected.length > 0) {
+        throw blockedByReservations(
+          'EQUIPMENT_HAS_RESERVATIONS',
+          `${equipment.name} has upcoming reservations. Cancel or complete them before archiving.`,
+          affected,
+        );
+      }
+      await Equipment.updateOne(
+        { _id: equipment._id, status: 'active' },
+        { $set: { status: 'archived', archivedAt: now }, $inc: { allocationRevision: 1, __v: 1 } },
+        { session },
+      );
+    });
+    return findOrThrow(id);
   },
 
   async restore(id) {

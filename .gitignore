@@ -34,3 +34,6 @@ Thumbs.db
 
 # Uploaded product images (local image storage adapter)
 backend/uploads/
+
+# Local development MongoDB data (npm run db:dev)
+backend/.mongodb-data/

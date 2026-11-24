@@ -1,6 +1,7 @@
 // Ports used only by the end-to-end stack, so it never collides with `npm run dev`.
 export const E2E_API_PORT = 5100;
 export const E2E_WEB_PORT = 5174;
+export const E2E_CONTROL_PORT = 5101; // test-only control server (hold expiry)
 export const E2E_API_URL = `http://localhost:${E2E_API_PORT}/api/v1`;
 export const E2E_WEB_URL = `http://localhost:${E2E_WEB_PORT}`;
 

@@ -2,14 +2,14 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { User } from '../src/modules/users/user.model.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
-import { TEST_SECRETS } from './helpers.js';
+import { TEST_SECRETS, testDatabaseUri } from './helpers.js';
 
 const run = promisify(execFile);
 const SCRIPT = fileURLToPath(new URL('../scripts/create-vendor.js', import.meta.url));
-const dbUri = `${inject('mongoUri').replace(/\/$/, '')}/rf_bootstrap_${randomUUID().slice(0, 8)}`;
+const dbUri = testDatabaseUri(`rf_bootstrap_${randomUUID().slice(0, 8)}`);
 
 /** Runs the bootstrap script in a child process; resolves with { code, stdout, stderr }. */
 async function createVendor(args, envOverrides = {}) {

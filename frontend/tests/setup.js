@@ -8,4 +8,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  // The rental cart persists in sessionStorage; never leak it between tests.
+  sessionStorage.clear();
+  localStorage.clear();
 });

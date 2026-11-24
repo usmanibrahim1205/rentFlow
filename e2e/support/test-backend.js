@@ -1,25 +1,38 @@
 /**
- * Starts the real RentFlow API against a throwaway in-memory MongoDB for
- * Playwright. Never connects to a development or production database, and
- * uploads go to a temporary directory that is removed afterwards.
+ * Starts the real RentFlow API against a throwaway in-memory MongoDB replica
+ * set for Playwright. Never connects to a development or production database,
+ * and uploads go to a temporary directory that is removed afterwards.
+ *
+ * Also starts a small TEST-ONLY control server (127.0.0.1, separate port) so
+ * the hold-expiration scenario does not have to wait 30 real minutes. It is
+ * part of the e2e harness, not of the application.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import mongoose from 'mongoose';
 import { createApp } from '../../backend/src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../backend/src/config/database.js';
 import { loadEnv } from '../../backend/src/config/env.js';
+import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
+import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
 import { createUser } from '../../backend/src/modules/users/users.service.js';
-import { E2E_API_PORT, E2E_VENDOR, E2E_WEB_URL } from './constants.js';
+import { E2E_API_PORT, E2E_CONTROL_PORT, E2E_VENDOR, E2E_WEB_URL } from './constants.js';
 
-const mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60_000 } });
+const replSet = await MongoMemoryReplSet.create({
+  replSet: { count: 1, storageEngine: 'wiredTiger' },
+  instanceOpts: [{ launchTimeout: 60_000 }],
+});
 const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'rentflow-e2e-uploads-'));
+const uri = new URL(replSet.getUri());
+uri.pathname = '/rentflow_e2e';
 
 const env = loadEnv({
   NODE_ENV: 'development',
   PORT: String(E2E_API_PORT),
-  MONGODB_URI: mongod.getUri('rentflow_e2e'),
+  MONGODB_URI: uri.toString(),
   CLIENT_ORIGINS: E2E_WEB_URL,
   JWT_SECRET: 'e2e-only-jwt-secret-0123456789abcdef0123456789',
   CSRF_SECRET: 'e2e-only-csrf-secret-0123456789abcdef012345678',
@@ -30,16 +43,38 @@ const env = loadEnv({
 });
 
 await connectDatabase(env.MONGODB_URI);
+const app = createApp(env);
+await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 await createUser(E2E_VENDOR, 'vendor');
 
-const server = createApp(env).listen(env.PORT, () => {
+const server = app.listen(env.PORT, () => {
   console.log(`E2E API listening on http://localhost:${env.PORT}`);
 });
 
+// Test-only: make a pending reservation's hold elapse now, then run the sweep.
+const control = http
+  .createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'POST' && url.pathname === '/expire-hold') {
+      await Reservation.updateOne(
+        { reference: url.searchParams.get('reference'), status: 'pending_confirmation' },
+        { $set: { holdExpiresAt: new Date(Date.now() - 1000) } },
+      );
+      const expired = await expireStaleHolds();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ expired }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  })
+  .listen(E2E_CONTROL_PORT, '127.0.0.1');
+
 async function stop() {
   server.close();
+  control.close();
   await disconnectDatabase();
-  await mongod.stop();
+  await replSet.stop();
   await rm(uploadDir, { recursive: true, force: true });
   process.exit(0);
 }

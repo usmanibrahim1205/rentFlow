@@ -88,6 +88,11 @@ export default function CatalogPage() {
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">
           {activeCategory ? activeCategory.name : 'All equipment'}
         </h1>
+        <p className="mt-2 text-sm">
+          <Link to="/packages" className="text-accent underline-offset-4 hover:underline">
+            Browse ready-made rental packages →
+          </Link>
+        </p>
         {activeCategory?.description && (
           <p className="mt-2 text-ink-soft">{activeCategory.description}</p>
         )}

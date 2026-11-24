@@ -6,6 +6,8 @@ import NotFoundPage from '../../pages/NotFoundPage.jsx';
 import { assetUrl } from '../../lib/config.js';
 import { formatPKR } from '../../lib/format.js';
 import { useResource } from '../../lib/useResource.js';
+import AvailabilityCalendar from '../rental/AvailabilityCalendar.jsx';
+import RentPanel from '../rental/RentPanel.jsx';
 import { catalogApi } from './catalog.api.js';
 import StockIndicator from './StockIndicator.jsx';
 
@@ -113,11 +115,8 @@ export default function EquipmentPage() {
             </div>
           </dl>
 
-          <div role="note" className="mt-6 border-l-2 border-accent bg-surface px-4 py-3 text-sm">
-            <p className="font-medium">Online reservations are coming soon</p>
-            <p className="mt-1 text-ink-soft">
-              Booking will open in Phase 4 of RentFlow. Rental dates cannot be reserved online yet.
-            </p>
+          <div className="mt-6">
+            <RentPanel equipment={item} />
           </div>
 
           {item.includedAccessories.length > 0 && (
@@ -131,6 +130,10 @@ export default function EquipmentPage() {
             </section>
           )}
         </div>
+      </div>
+
+      <div className="mt-12 border-t border-line pt-8 lg:max-w-md">
+        <AvailabilityCalendar slug={item.slug} />
       </div>
 
       <div className="mt-12 grid gap-10 border-t border-line pt-8 lg:grid-cols-2">

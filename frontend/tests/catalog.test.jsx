@@ -142,14 +142,25 @@ describe('public equipment page', () => {
     expect(screen.getByAltText('Sony A7 IV').getAttribute('src')).toMatch(/b\.png$/);
   });
 
-  it('explains that reservations are not available yet instead of offering a booking button', async () => {
-    mockApi({ 'GET /catalog/equipment/sony-a7-iv': { body: { equipment: detail } } });
+  it('offers the real reservation flow instead of the old placeholder', async () => {
+    mockApi({
+      'GET /catalog/equipment/sony-a7-iv': { body: { equipment: detail } },
+      'GET /catalog/equipment/sony-a7-iv/calendar': {
+        body: {
+          equipment: { slug: 'sony-a7-iv', name: 'Sony A7 IV' },
+          month: '2099-01',
+          timeZone: 'Asia/Karachi',
+          days: [],
+        },
+      },
+    });
     renderApp('/equipment/sony-a7-iv');
 
-    const note = await screen.findByRole('note');
-    expect(note.textContent).toMatch(/Online reservations are coming soon/);
-    expect(note.textContent).toMatch(/Phase 4/);
-    expect(screen.queryByRole('button', { name: /reserve|book|rent now/i })).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Rent this equipment' })).toBeTruthy();
+    expect(screen.getByLabelText('Pickup')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check availability' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Availability' })).toBeTruthy();
+    expect(screen.queryByText(/coming soon|Phase 4/)).toBeNull();
   });
 
   it('shows the not-found page for unknown or hidden equipment', async () => {

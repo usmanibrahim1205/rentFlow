@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
+import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
 import { Equipment } from './equipment.model.js';
 import { EquipmentUnit, UNIT_STATUS_TRANSITIONS } from './unit.model.js';
 
@@ -94,36 +96,57 @@ export const unitsService = {
     return save(unit);
   },
 
+  /**
+   * Taking a unit out of service (maintenance/retired) is refused while a
+   * reservation still holds it. The check and the status write happen in one
+   * transaction that also bumps the unit's allocation token, so a reservation
+   * allocating this unit at the same moment conflicts and retries.
+   */
   async changeStatus(id, { status }) {
-    const unit = await findOrThrow(id);
-    const allowed = UNIT_STATUS_TRANSITIONS[unit.status];
-    if (!allowed.includes(status)) {
-      throw new ApiError(
-        409,
-        'INVALID_STATUS_TRANSITION',
-        unit.status === 'retired'
-          ? 'Retired units cannot return to service'
-          : `A unit cannot change from ${unit.status} to ${status}`,
-      );
-    }
+    const updated = await runTransaction(async (session) => {
+      const now = new Date();
+      const unit = await EquipmentUnit.findById(id).session(session);
+      if (!unit) throw notFound();
+      const allowed = UNIT_STATUS_TRANSITIONS[unit.status];
+      if (!allowed.includes(status)) {
+        throw new ApiError(
+          409,
+          'INVALID_STATUS_TRANSITION',
+          unit.status === 'retired'
+            ? 'Retired units cannot return to service'
+            : `A unit cannot change from ${unit.status} to ${status}`,
+        );
+      }
 
-    const now = new Date();
-    // Conditional update: fails if another request changed the status meanwhile.
-    const updated = await EquipmentUnit.findOneAndUpdate(
-      { _id: unit._id, status: unit.status },
-      {
-        $set: { status, statusChangedAt: now, ...(status === 'retired' && { retiredAt: now }) },
-        $inc: { __v: 1 },
-      },
-      { returnDocument: 'after' },
-    );
-    if (!updated) {
-      throw new ApiError(
-        409,
-        'CONFLICT',
-        'The unit was changed by someone else. Reload and try again.',
+      if (status !== 'available') {
+        const affected = await activeReservationsFor({ unitIds: [unit._id] }, { session, now });
+        if (affected.length > 0) {
+          throw blockedByReservations(
+            'UNIT_HAS_RESERVATIONS',
+            `Unit ${unit.assetCode} is allocated to upcoming reservations. Resolve them first.`,
+            affected,
+          );
+        }
+      }
+
+      // Conditional update: fails if another request changed the status meanwhile.
+      const doc = await EquipmentUnit.findOneAndUpdate(
+        { _id: unit._id, status: unit.status },
+        {
+          $set: { status, statusChangedAt: now, ...(status === 'retired' && { retiredAt: now }) },
+          $inc: { __v: 1, allocationRevision: 1 },
+        },
+        { session, returnDocument: 'after' },
       );
-    }
+      if (!doc) {
+        throw new ApiError(
+          409,
+          'CONFLICT',
+          'The unit was changed by someone else. Reload and try again.',
+        );
+      }
+      return doc;
+    });
     await recountUnits(updated.equipment);
     return updated;
   },

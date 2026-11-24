@@ -149,7 +149,7 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await expect(page.getByText(/50,000/)).toBeVisible();
     await expect(page.getByText('33 MP full-frame')).toBeVisible();
     await expect(page.getByText('Spare battery')).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('Online reservations are coming soon');
+    await expect(page.getByRole('heading', { name: 'Rent this equipment' })).toBeVisible();
     await expect(page.getByAltText(RENAMED)).toBeVisible();
 
     const html = await page.content();

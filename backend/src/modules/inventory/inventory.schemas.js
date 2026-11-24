@@ -224,3 +224,6 @@ export const unitListQuery = z.object({
 export const idParams = z.object({ id: objectId() });
 export const imageParams = z.object({ id: objectId(), imageId: objectId('image id') });
 export const slugParams = z.object({ slug: z.string().trim().toLowerCase().max(80) });
+
+// Shared primitives for other modules (packages).
+export { line as textLine, paragraph as textParagraph, slug as slugSchema };

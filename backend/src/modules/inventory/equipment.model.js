@@ -76,6 +76,9 @@ const equipmentSchema = new mongoose.Schema(
     },
     status: { type: String, enum: RECORD_STATUSES, default: 'active', required: true },
     archivedAt: { type: Date, default: null },
+    // Concurrency token shared by reservation allocation and archiving (of the
+    // equipment or its category) — see docs/RESERVATIONS.md.
+    allocationRevision: { type: Number, default: 0 },
   },
   { timestamps: true, optimisticConcurrency: true },
 );
