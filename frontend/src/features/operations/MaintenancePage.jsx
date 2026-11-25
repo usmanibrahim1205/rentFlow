@@ -15,6 +15,7 @@ import { useResource } from '../../lib/useResource.js';
 import { operationsApi } from './operations.api.js';
 import { OperationError } from './shared.jsx';
 import { CONDITION_OPTIONS, useOperation } from './operations.utils.js';
+import MaintenanceHealth from '../vendor-ai/MaintenanceHealth.jsx';
 
 const TONES = { open: 'warning', in_progress: 'warning', completed: 'neutral' };
 
@@ -234,84 +235,118 @@ export default function MaintenancePage() {
   );
   const [overrides, setOverrides] = useState({});
   const items = (list.data?.items ?? []).map((item) => overrides[item.id] ?? item);
+  const tab = params.get('tab') === 'health' ? 'health' : 'records';
+  const tabClass = (active) =>
+    `-mb-px border-b-2 pb-2 text-sm ${active ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`;
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Maintenance"
-        meta={<span>Units out of service and their repair history.</span>}
+        meta={<span>Units out of service, their repair history and equipment health.</span>}
       />
-      <OpenMaintenanceForm onDone={list.reload} />
-      <div className="py-4">
-        <select
-          aria-label="Maintenance status"
-          className={filterSelectStyles}
-          value={status}
-          onChange={(e) => setParams({ status: e.target.value })}
+      <div
+        role="tablist"
+        aria-label="Maintenance views"
+        className="mb-4 flex gap-6 border-b border-line"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'records'}
+          className={tabClass(tab === 'records')}
+          onClick={() => setParams({})}
         >
-          <option value="active">Open + in progress</option>
-          <option value="completed">Completed</option>
-          <option value="all">All</option>
-        </select>
+          Records
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'health'}
+          className={tabClass(tab === 'health')}
+          onClick={() => setParams({ tab: 'health' })}
+        >
+          Equipment health
+        </button>
       </div>
-      {list.status === 'error' ? (
-        <LoadError error={list.error} onRetry={list.reload} what="maintenance records" />
-      ) : !list.data ? (
-        <LoadingState label="Loading maintenance" />
-      ) : items.length === 0 ? (
-        <EmptyState title="No maintenance records" />
+      {tab === 'health' ? (
+        <MaintenanceHealth />
       ) : (
-        <ul className="divide-y divide-line">
-          {items.map((record) => (
-            <li
-              key={record.id}
-              className="py-4 text-sm"
-              data-testid={`maintenance-${record.unit.assetCode}`}
+        <>
+          <OpenMaintenanceForm onDone={list.reload} />
+          <div className="py-4">
+            <select
+              aria-label="Maintenance status"
+              className={filterSelectStyles}
+              value={status}
+              onChange={(e) => setParams({ status: e.target.value })}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <Link
-                    to={`/vendor/units/${record.unit.id}`}
-                    className="font-mono font-medium underline"
-                  >
-                    {record.unit.assetCode}
-                  </Link>{' '}
-                  <span className="text-ink-soft">{record.equipment.name}</span>
-                </div>
-                <StatusBadge tone={TONES[record.status]}>
-                  {MAINTENANCE_STATUS_LABELS[record.status]}
-                </StatusBadge>
-              </div>
-              <p className="mt-1">{record.fault}</p>
-              <p className="text-xs text-muted">
-                Opened {formatDateTime(record.openedAt)} · source{' '}
-                {record.source.type.replace('_', ' ')}
-                {record.estimatedCost !== null && ` · estimate ${formatPKR(record.estimatedCost)}`}
-                {record.actualCost !== null && ` · cost ${formatPKR(record.actualCost)}`}
-                {record.outcome && ` · ${record.outcome.replaceAll('_', ' ')}`}
-              </p>
-              {record.notes.length > 0 && (
-                <ul className="mt-1 list-disc pl-5 text-xs text-ink-soft">
-                  {record.notes.map((n, i) => (
-                    <li key={i}>
-                      {n.text} <span className="text-muted">({formatDateTime(n.at)})</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <RecordActions
-                record={record}
-                onChange={(updated) => setOverrides((o) => ({ ...o, [updated.id]: updated }))}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-      {list.data && (
-        <Pagination
-          pagination={list.data.pagination}
-          onPageChange={(p) => setParams({ status, page: String(p) })}
-        />
+              <option value="active">Open + in progress</option>
+              <option value="completed">Completed</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+          {list.status === 'error' ? (
+            <LoadError error={list.error} onRetry={list.reload} what="maintenance records" />
+          ) : !list.data ? (
+            <LoadingState label="Loading maintenance" />
+          ) : items.length === 0 ? (
+            <EmptyState title="No maintenance records" />
+          ) : (
+            <ul className="divide-y divide-line">
+              {items.map((record) => (
+                <li
+                  key={record.id}
+                  className="py-4 text-sm"
+                  data-testid={`maintenance-${record.unit.assetCode}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <Link
+                        to={`/vendor/units/${record.unit.id}`}
+                        className="font-mono font-medium underline"
+                      >
+                        {record.unit.assetCode}
+                      </Link>{' '}
+                      <span className="text-ink-soft">{record.equipment.name}</span>
+                    </div>
+                    <StatusBadge tone={TONES[record.status]}>
+                      {MAINTENANCE_STATUS_LABELS[record.status]}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-1">{record.fault}</p>
+                  <p className="text-xs text-muted">
+                    Opened {formatDateTime(record.openedAt)} · source{' '}
+                    {record.source.type.replace('_', ' ')}
+                    {record.estimatedCost !== null &&
+                      ` · estimate ${formatPKR(record.estimatedCost)}`}
+                    {record.actualCost !== null && ` · cost ${formatPKR(record.actualCost)}`}
+                    {record.outcome && ` · ${record.outcome.replaceAll('_', ' ')}`}
+                  </p>
+                  {record.notes.length > 0 && (
+                    <ul className="mt-1 list-disc pl-5 text-xs text-ink-soft">
+                      {record.notes.map((n, i) => (
+                        <li key={i}>
+                          {n.text} <span className="text-muted">({formatDateTime(n.at)})</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <RecordActions
+                    record={record}
+                    onChange={(updated) => setOverrides((o) => ({ ...o, [updated.id]: updated }))}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          {list.data && (
+            <Pagination
+              pagination={list.data.pagination}
+              onPageChange={(p) => setParams({ status, page: String(p) })}
+            />
+          )}
+        </>
       )}
     </div>
   );

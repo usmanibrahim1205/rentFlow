@@ -124,6 +124,10 @@ export const routes = [
                   },
                   { path: 'notifications', lazy: NotificationsPage },
                   { path: 'support', lazy: VendorSupportPage },
+                  {
+                    path: 'analytics',
+                    lazy: lazyPage(() => import('../features/vendor-ai/AnalyticsPage.jsx')),
+                  },
                   { path: 'support/:reference', lazy: VendorSupportPage },
                   {
                     path: 'automation',

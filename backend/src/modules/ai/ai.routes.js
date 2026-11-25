@@ -243,6 +243,23 @@ export function createVendorAiRoutes({ env, assistant }) {
         outputTokens: row?.outputTokens ?? 0,
         avgDurationMs: Math.round(row?.avgDurationMs ?? 0),
         errors: errors.map((e) => ({ code: e._id ?? 'UNKNOWN', count: e.count })),
+        // Phase 8: per feature (customer assistant, inspection, maintenance, insights, questions).
+        byFeature: await AiRequestLog.aggregate([
+          { $match: { createdAt: op({ $gte: new Date(now - ms) }) } },
+          {
+            $group: {
+              _id: { $ifNull: ['$feature', 'customer_assistant'] },
+              requests: { $sum: 1 },
+              failures: { $sum: { $cond: ['$ok', 0, 1] } },
+              providerCalls: { $sum: '$providerCalls' },
+              httpAttempts: { $sum: '$httpAttempts' },
+              images: { $sum: '$images' },
+              inputTokens: { $sum: { $ifNull: ['$inputTokens', 0] } },
+              outputTokens: { $sum: { $ifNull: ['$outputTokens', 0] } },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ]).then((rows) => rows.map(({ _id, ...rest }) => ({ feature: _id, ...rest }))),
       };
     }
     res.json({

@@ -1,5 +1,6 @@
 import { op } from '../../utils/query.js';
 import { SupportIssue } from '../support/support.js';
+import { reviewCounts } from '../maintenanceIntelligence/intelligence.service.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { businessMidnight, nextDay } from '../reservations/time.js';
 import { ACTIVE_MAINTENANCE, MaintenanceRecord } from './maintenance.model.js';
@@ -131,6 +132,11 @@ export async function vendorDashboard(now = new Date(), previewSize = 5) {
     })(),
     (async () => {
       counts.automationFailures = await BusinessEvent.countDocuments({ status: 'failed' });
+    })(),
+    // Phase 8: units meeting the high-priority maintenance review rules.
+    (async () => {
+      const review = await reviewCounts(now);
+      counts.highPriorityMaintenanceReviews = review.high_priority_review ?? 0;
     })(),
     // Phase 7: customer support requests waiting for the shop.
     (async () => {

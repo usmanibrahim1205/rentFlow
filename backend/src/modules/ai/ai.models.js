@@ -36,6 +36,9 @@ const toolCallSchema = new mongoose.Schema(
     ok: { type: Boolean, required: true },
     errorCode: { type: String, default: null },
     durationMs: { type: Number, default: 0 },
+    // Fetched by the orchestrator itself (mandatory data), not requested by the model.
+    auto: { type: Boolean, default: false },
+    cached: { type: Boolean, default: false },
   },
   { _id: false },
 );
@@ -77,13 +80,18 @@ export const AiMessage = mongoose.models.AiMessage ?? mongoose.model('AiMessage'
 const requestLogSchema = new mongoose.Schema(
   {
     user: { type: ObjectId, ref: 'User', required: true },
+    // customer_assistant | inspection_analysis | maintenance_analysis | business_insights | analytics_question
+    feature: { type: String, default: 'customer_assistant' },
     provider: { type: String, required: true },
     model: { type: String, default: null },
     ok: { type: Boolean, required: true },
     errorCode: { type: String, default: null },
     durationMs: { type: Number, default: 0 },
     toolCalls: { type: Number, default: 0 },
-    providerCalls: { type: Number, default: 0 },
+    providerCalls: { type: Number, default: 0 }, // model rounds
+    httpAttempts: { type: Number, default: 0 }, // provider HTTP requests incl. retries
+    images: { type: Number, default: 0 },
+    imageBytes: { type: Number, default: 0 },
     inputTokens: { type: Number, default: null },
     outputTokens: { type: Number, default: null },
     totalTokens: { type: Number, default: null },
@@ -93,6 +101,7 @@ const requestLogSchema = new mongoose.Schema(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 requestLogSchema.index({ user: 1, createdAt: -1 });
+requestLogSchema.index({ feature: 1, createdAt: -1 });
 requestLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 
 export const AiRequestLog =

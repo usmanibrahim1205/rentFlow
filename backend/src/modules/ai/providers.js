@@ -99,7 +99,19 @@ const MALFORMED_FINISH = new Set([
 /** Neutral turns → Gemini `contents`. Model turns are echoed back exactly as received. */
 export function toGeminiContents(turns) {
   return turns.map((turn) => {
-    if (turn.role === 'user') return { role: 'user', parts: [{ text: turn.text }] };
+    if (turn.role === 'user') {
+      // Images (multimodal) travel as inline data parts, already validated,
+      // size-bounded and stripped of metadata by the caller (see images.js).
+      return {
+        role: 'user',
+        parts: [
+          ...(turn.images ?? []).map((img) => ({
+            inlineData: { mimeType: img.mimeType, data: img.data },
+          })),
+          { text: turn.text },
+        ],
+      };
+    }
     if (turn.role === 'model') {
       return (
         turn.raw ?? {
@@ -230,11 +242,11 @@ export function createGeminiProvider({
   const root = String(baseUrl).replace(/\/+$/, '');
   const url = `${root}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
-  async function once(body, signal) {
+  async function once(body, signal, attemptTimeoutMs) {
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
     let response;
     try {
       response = await fetchImpl(url, {
@@ -246,7 +258,7 @@ export function createGeminiProvider({
     } catch {
       if (signal?.aborted) throw new AiProviderError('CANCELLED', 'The request was cancelled');
       if (controller.signal.aborted) {
-        throw new AiProviderError('TIMEOUT', `No response within ${timeoutMs} ms`, {
+        throw new AiProviderError('TIMEOUT', `No response within ${attemptTimeoutMs} ms`, {
           retryable: true,
         });
       }
@@ -279,7 +291,22 @@ export function createGeminiProvider({
           ? `Google Gemini (${model}). Configured — RentFlow reports live status only from real requests.`
           : 'GEMINI_API_KEY or GEMINI_MODEL is missing.',
     }),
-    async generate({ system, turns, tools, allowedTools, maxOutputTokens, signal }) {
+    /**
+     * Per-call overrides: `maxRetries` (the orchestrator's remaining provider-call
+     * budget) and `deadlineAt` (epoch ms; no attempt or backoff runs past it).
+     * The result and any thrown error carry `attempts` (HTTP requests made).
+     */
+    async generate({
+      system,
+      turns,
+      tools,
+      allowedTools,
+      maxOutputTokens,
+      signal,
+      maxRetries: retriesOverride,
+      deadlineAt = null,
+    }) {
+      const retryLimit = Math.max(0, Math.min(maxRetries, retriesOverride ?? maxRetries));
       const body = {
         systemInstruction: { parts: [{ text: system }] },
         contents: toGeminiContents(turns),
@@ -302,21 +329,30 @@ export function createGeminiProvider({
       };
       let attempt = 0;
       for (;;) {
+        const left = deadlineAt ? deadlineAt - Date.now() : timeoutMs;
+        if (left <= 0) {
+          throw Object.assign(new AiProviderError('TIMEOUT', 'The request deadline was reached'), {
+            attempts: attempt,
+          });
+        }
         try {
-          return await once(body, signal);
+          const result = await once(body, signal, Math.min(timeoutMs, left));
+          return { ...result, attempts: attempt + 1 };
         } catch (error) {
+          error.attempts = attempt + 1;
+          const wait =
+            error.retryAfterMs ?? Math.round(2000 * 2 ** attempt * (0.8 + random() * 0.4));
           const retry =
             error instanceof AiProviderError &&
             error.retryable &&
-            attempt < maxRetries &&
-            !signal?.aborted;
+            attempt < retryLimit &&
+            !signal?.aborted &&
+            (!deadlineAt || Date.now() + wait < deadlineAt);
           if (!retry) throw error;
           attempt += 1;
-          // Bounded exponential backoff with jitter (~2 s, ~4 s, ~8 s), or the
-          // provider's Retry-After (capped at 10 s). Overload (503) and rate
-          // limits (429) are usually brief spikes on Gemini.
-          const backoff = Math.round(2000 * 2 ** (attempt - 1) * (0.8 + random() * 0.4));
-          await sleep(error.retryAfterMs ?? backoff, signal);
+          // Bounded exponential backoff with jitter (~2 s, ~4 s), or the
+          // provider's Retry-After (capped at 10 s); never past the deadline.
+          await sleep(wait, signal);
         }
       }
     },
@@ -349,6 +385,7 @@ export function createScriptedAiProvider(steps, { model = 'scripted-test-model' 
         raw: null,
         finishReason: 'STOP',
         model,
+        attempts: 1,
         usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
         ...value,
       };

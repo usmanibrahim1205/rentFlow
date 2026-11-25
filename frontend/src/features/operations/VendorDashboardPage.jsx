@@ -180,6 +180,12 @@ export default function VendorDashboardPage() {
                 urgent
               />
               <Stat
+                label="High-priority maintenance reviews"
+                value={dashboard.data.counts.highPriorityMaintenanceReviews ?? 0}
+                to="/vendor/maintenance?tab=health&classification=high_priority_review"
+                urgent
+              />
+              <Stat
                 label="Open support requests"
                 value={dashboard.data.counts.openSupportIssues ?? 0}
                 to="/vendor/support"

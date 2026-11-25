@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Reservation } from '../reservations/reservation.model.js';
+import { budgetFact, evaluateBudget, WITHIN_BUDGET_CLAIM } from './budget.js';
 
 /**
  * Validation and grounding of the model's final `respond` call.
@@ -115,6 +116,13 @@ const respondSchema = z.object({
       reference: loose(str(20)),
     }),
     6,
+  ),
+  budget: loose(
+    z.object({
+      amount: z.number().int().min(1).max(100_000_000),
+      per: z.enum(['day', 'total']).default('total'),
+      basis: z.enum(['rental', 'upfront', 'unclear']).default('unclear'),
+    }),
   ),
   supportEscalation: loose(
     z.object({
@@ -271,7 +279,11 @@ const ACTION_LABELS = {
  * { problems: [...] } describing why it was rejected (sent back to the model
  * once so it can correct itself).
  */
-export async function groundResponse(args, ctx, { selection = null } = {}) {
+export async function groundResponse(
+  args,
+  ctx,
+  { selection = null, budget: parsedBudget = null, subjects = [], userText = '' } = {},
+) {
   const parsed = respondSchema.safeParse(args ?? {});
   if (!parsed.success) {
     return {
@@ -294,17 +306,6 @@ export async function groundResponse(args, ctx, { selection = null } = {}) {
   };
 
   const message = sanitizeText(a.message);
-  // Money in text must be a verified amount.
-  const numbers = verified.numbers;
-  for (const amount of moneyMentions(message)) {
-    if (!numbers.has(amount))
-      problems.push(`message: the amount ${amount} does not match any verified price or charge`);
-  }
-  if (AVAILABILITY_CLAIM.test(message) && verified.periods.size === 0 && !verified.rentals.size) {
-    problems.push(
-      'message: availability was claimed without checking availability for specific dates',
-    );
-  }
 
   const recommendations = a.recommendations
     .map((r) => {
@@ -420,6 +421,17 @@ export async function groundResponse(args, ctx, { selection = null } = {}) {
     };
   }
 
+  // Budget from the customer's message (authoritative); the model's only if none was parsed.
+  const budget = parsedBudget ?? (a.budget ? { ...a.budget, source: 'model' } : null);
+  const budgetCheck = budget
+    ? evaluateBudget(budget, {
+        quote: bundle?.quote ?? null,
+        items: bundle
+          ? bundle.items.map((i) => ({ pricing: i.equipment.pricing, quantity: i.quantity }))
+          : [],
+      })
+    : null;
+
   const selectedViews = (selection?.items ?? []).map((i) => known(i.equipment)).filter(Boolean);
   const selectedSlugs = new Set((selection?.items ?? []).map((i) => i.equipment));
   const missingEssentials = a.missingEssentials
@@ -526,7 +538,130 @@ export async function groundResponse(args, ctx, { selection = null } = {}) {
     };
   }
 
+  // ---- entity-bound factual validation ---------------------------------------------
+  // Facts in the text must belong to what THIS answer cites: its equipment
+  // (with quantities), its bundle quote, the cited customer's reservations,
+  // the extension quote or the policies it looked up. A number that merely
+  // appeared somewhere in a tool result is not enough. (This narrows, but
+  // cannot eliminate, natural-language hallucination — see AI-CUSTOMER.md.)
+  // The equipment the customer is asking about (page context) is also cited.
+  const subjectViews = [...new Set(subjects.map((x) => String(x).toLowerCase()))]
+    .map((slug) => ({ view: known(slug), quantity: 1 }))
+    .filter((c) => c.view);
+  const citedViews = [
+    ...subjectViews,
+    ...recommendations.map((r) => ({
+      view: known(r.equipment.slug),
+      quantity: r.equipment.quantity ?? 1,
+    })),
+    ...(bundle?.items ?? []).map((i) => ({ view: known(i.equipment.slug), quantity: i.quantity })),
+    ...(comparison?.items ?? []).map((i) => ({ view: known(i.slug), quantity: 1 })),
+    ...alternatives.map((x) => ({ view: known(x.equipment.slug), quantity: 1 })),
+    ...missingEssentials
+      .filter((m) => m.equipment)
+      .map((m) => ({ view: known(m.equipment.slug), quantity: 1 })),
+  ].filter((c) => c.view);
+  const textRefs = [...message.matchAll(/\bRF-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}\b/gi)].map((m) =>
+    m[0].toUpperCase(),
+  );
+  for (const ref of textRefs) {
+    // A reference the customer typed may be echoed (e.g. "I could not find RF-…");
+    // any other reference must be one of their own.
+    const typedByCustomer = String(userText).toUpperCase().includes(ref);
+    if (!typedByCustomer && !verified.rentals.has(ref) && !(await ownsReference(ref))) {
+      problems.push(
+        `message: ${ref} is not one of the customer's reservations — do not mention it`,
+      );
+    }
+  }
+  const citedRefs = new Set([
+    ...actions.map((x) => x.params.reference).filter(Boolean),
+    ...(supportEscalation?.reference ? [supportEscalation.reference] : []),
+    ...textRefs.filter((ref) => verified.rentals.has(ref)),
+  ]);
+
+  const allowed = new Set();
+  for (const { view, quantity } of citedViews) {
+    const p = view.pricing;
+    for (const v of [p.dailyRate, p.hourlyRate, p.securityDeposit]) if (v !== null) allowed.add(v);
+    if (quantity > 1) {
+      allowed.add(p.dailyRate * quantity);
+      allowed.add(p.securityDeposit * quantity);
+    }
+  }
+  const citedSlugs = new Set(citedViews.map((c) => c.view.equipment));
+  const citedQuotes = [
+    ...(bundle?.quote ? [bundle.quote] : []),
+    ...verified.quotes.filter(
+      (q) => q.lines.length > 0 && q.lines.every((l) => citedSlugs.has(l.equipment)),
+    ),
+  ];
+  for (const q of citedQuotes) collectNumbers({ totals: q.totals, lines: q.lines }, allowed);
+  for (const ref of citedRefs) {
+    const rental = verified.rentals.get(ref);
+    if (rental?.data) collectNumbers(rental.data, allowed);
+  }
+  const extensionQuote =
+    [...verified.extensionQuotes].reverse().find((e) => citedRefs.has(e.reference)) ?? null;
+  if (extensionQuote) collectNumbers(extensionQuote, allowed);
+  if (verified.policy) collectNumbers(verified.policy, allowed);
+  if (budget) allowed.add(budget.amount);
+  if (budgetCheck?.compared) collectNumbers(budgetCheck.compared, allowed);
+  for (const amount of moneyMentions(message)) {
+    if (!allowed.has(amount)) {
+      problems.push(
+        `message: the amount ${amount} is not a verified figure of the items, quote or reservation this answer cites`,
+      );
+    }
+  }
+
+  // Availability claims must be backed by checks of the cited items (or a cited own rental).
+  if (AVAILABILITY_CLAIM.test(message)) {
+    const statuses = citedViews.map((c) => availabilityFor(verified, c.view.equipment).status);
+    const backed =
+      (statuses.length > 0 &&
+        statuses.every((s) => s !== 'unchecked') &&
+        statuses.some((s) => s === 'available')) ||
+      citedRefs.size > 0;
+    if (!backed) {
+      problems.push(
+        'message: availability was claimed for items whose availability was not checked for specific dates',
+      );
+    }
+  }
+
+  // Budget: never "within budget" unless the verified (or labelled preliminary) figure is.
+  if (WITHIN_BUDGET_CLAIM.test(message)) {
+    const perItemOk =
+      !bundle &&
+      budget?.per === 'day' &&
+      recommendations.length > 0 &&
+      recommendations.every(
+        (r) => r.equipment.pricing.dailyRate * (r.equipment.quantity ?? 1) <= budget.amount,
+      );
+    const ok = budgetCheck?.status === 'within' || (!budgetCheck?.compared && perItemOk);
+    if (!ok) {
+      problems.push(
+        budgetCheck?.status === 'exceeds'
+          ? 'message: the verified combined total exceeds the budget — do not call it within budget'
+          : 'message: "within budget" was claimed without a verified comparison of the combined total',
+      );
+    }
+  }
+
   if (problems.length) return { problems: problems.slice(0, 8) };
+
+  const followUps = a.followUpQuestions.map(sanitizeText).filter(Boolean);
+  if (budgetCheck?.needsBasis) {
+    followUps.unshift(
+      'Is your budget for the rental charge only, or for the total upfront payment including the refundable deposit?',
+    );
+  }
+  if (budgetCheck?.status === 'insufficient_information' && followUps.length === 0) {
+    followUps.push(
+      'What are your rental dates? Then I can check the exact total against your budget.',
+    );
+  }
 
   return {
     response: {
@@ -537,13 +672,53 @@ export async function groundResponse(args, ctx, { selection = null } = {}) {
       comparison,
       missingEssentials,
       alternatives,
-      followUpQuestions: a.followUpQuestions.map(sanitizeText).filter(Boolean),
+      followUpQuestions: followUps.slice(0, 4),
       actions,
       supportEscalation,
-      quote: verified.quotes.at(-1) ?? null,
-      extensionQuote: verified.extensionQuotes.at(-1) ?? null,
+      budget: budgetCheck,
+      // Backend-written facts: the authoritative statements shown with the answer.
+      facts: buildFacts({ bundle, budgetCheck, citedRefs, verified, extensionQuote }),
+      quote: bundle?.quote ?? citedQuotes.at(-1) ?? null,
+      extensionQuote,
     },
   };
+}
+
+const rsFmt = (n) => `Rs ${Number(n).toLocaleString('en-US')}`;
+
+/** Customer-facing statements generated from verified data only. */
+function buildFacts({ bundle, budgetCheck, citedRefs, verified, extensionQuote }) {
+  const facts = [];
+  if (bundle?.quote) {
+    const t = bundle.quote.totals;
+    facts.push({
+      kind: 'quote',
+      text: `Quote for ${bundle.quote.period ?? 'the selected period'}: rental ${rsFmt(t.rentalSubtotal)}, refundable deposit ${rsFmt(t.depositTotal)}, total upfront ${rsFmt(t.totalPayable)}.`,
+    });
+  } else if (bundle) {
+    facts.push({
+      kind: 'quote',
+      text: 'No rental dates yet — this bundle has not been quoted; prices shown are daily rates.',
+    });
+  }
+  const budgetText = budgetFact(budgetCheck);
+  if (budgetText) facts.push({ kind: 'budget', text: budgetText });
+  for (const ref of citedRefs) {
+    const d = verified.rentals.get(ref)?.data;
+    if (!d) continue;
+    facts.push({
+      kind: 'reservation',
+      reference: ref,
+      text: `${ref}: ${d.status.replaceAll('_', ' ')}; pickup ${d.pickupTime}; return by ${d.returnTime}; balance ${rsFmt(d.balance)}; deposit held ${rsFmt(d.deposit.held)} of ${rsFmt(d.deposit.required)} required.`,
+    });
+  }
+  if (extensionQuote) {
+    facts.push({
+      kind: 'extension',
+      text: `Extension quote for ${extensionQuote.reference} to ${extensionQuote.newReturnTime}: ${rsFmt(extensionQuote.totalCharge)} extra${extensionQuote.available ? '' : ' — not available for that time'}. Not requested yet.`,
+    });
+  }
+  return facts;
 }
 
 /** Fallback when the model could not produce a verifiable answer. */

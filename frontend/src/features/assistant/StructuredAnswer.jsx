@@ -509,6 +509,23 @@ export default function StructuredAnswer({ answer, onFollowUp }) {
   if (!s) return null;
   return (
     <div className="mt-3 space-y-4">
+      {s.facts?.length > 0 && (
+        <ul
+          aria-label="Verified facts"
+          className="space-y-1 border-l-2 border-success pl-3 text-sm"
+        >
+          {s.facts.map((f) => (
+            <li key={f.text} data-kind={f.kind}>
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.verification?.incomplete?.includes('availability_not_checked_no_dates') && (
+        <p className="text-xs text-muted">
+          Availability was not checked because no rental dates were given.
+        </p>
+      )}
       {s.recommendations?.length > 0 && <Recommendations list={s.recommendations} />}
       {s.bundle && <Bundle bundle={s.bundle} />}
       {s.comparison && <Comparison comparison={s.comparison} />}

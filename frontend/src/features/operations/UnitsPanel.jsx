@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import InspectionAiPanel from '../vendor-ai/InspectionAiPanel.jsx';
 import { Link } from 'react-router';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
@@ -93,14 +94,15 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
   );
 }
 
-function InspectionForm({ reservation, allocation, onDone }) {
+function InspectionForm({ reservation, allocation, onDone, draft }) {
   const [form, setForm] = useState({
     result: 'pass',
     conditionGrade: allocation.outgoingCondition?.grade ?? 'good',
-    damageDescription: '',
+    damageDescription: draft?.damageDescription ?? '',
     faultDescription: '',
-    notes: '',
+    notes: draft?.notes ?? '',
     recommendedAction: 'none',
+    checklist: draft?.checklist ?? [],
   });
   const op = useOperation((doc, result) => onDone(doc, result.affectedReservations ?? []));
   const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
@@ -122,6 +124,12 @@ function InspectionForm({ reservation, allocation, onDone }) {
         {allocation.customerReportedIssues &&
           ` Customer reported: ${allocation.customerReportedIssues}.`}
       </p>
+      {draft && (
+        <p role="status" className="text-xs text-accent-strong">
+          Pre-filled from accepted AI suggestions. Check the unit yourself, then choose the result —
+          nothing is recorded until you press “Record inspection”.
+        </p>
+      )}
       <OperationError error={op.error} />
       <div className="grid gap-3 sm:grid-cols-3">
         <SelectField
@@ -161,6 +169,28 @@ function InspectionForm({ reservation, allocation, onDone }) {
           onChange={set('faultDescription')}
           required
         />
+      )}
+      {form.checklist.length > 0 && (
+        <fieldset className="space-y-1 text-sm">
+          <legend className="text-xs font-medium">Checklist</legend>
+          {form.checklist.map((c, i) => (
+            <label key={c.item} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={c.passed}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    checklist: f.checklist.map((x, j) =>
+                      j === i ? { ...x, passed: e.target.checked } : x,
+                    ),
+                  }))
+                }
+              />
+              {c.item}
+            </label>
+          ))}
+        </fieldset>
       )}
       <TextAreaField
         label="Internal notes"
@@ -207,6 +237,8 @@ function EvidenceUpload({ reservation, allocation, stage, onDone }) {
 /** Every allocated unit with its physical state and the actions its state allows. */
 export default function UnitsPanel({ reservation, onChange }) {
   const [inspecting, setInspecting] = useState(null);
+  const [assisting, setAssisting] = useState(null);
+  const [drafts, setDrafts] = useState({});
   const [notice, setNotice] = useState(null);
   const prep = useOperation(onChange);
   const r = reservation;
@@ -270,6 +302,16 @@ export default function UnitsPanel({ reservation, onChange }) {
                     Inspect
                   </button>
                 )}
+                {a.state === 'returned' && a.id && (
+                  <button
+                    type="button"
+                    className={buttonStyles.small}
+                    aria-expanded={assisting === a.unit.id}
+                    onClick={() => setAssisting(assisting === a.unit.id ? null : a.unit.id)}
+                  >
+                    AI inspection assist
+                  </button>
+                )}
                 {r.allowedActions.reassign && (
                   <ReplaceUnit reservation={r} allocation={a} onDone={onChange} />
                 )}
@@ -296,8 +338,20 @@ export default function UnitsPanel({ reservation, onChange }) {
                 ))}
               </div>
             )}
+            {assisting === a.unit.id && a.state === 'returned' && (
+              <InspectionAiPanel
+                reservation={r}
+                allocation={a}
+                onUseDraft={(draft) => {
+                  setDrafts((d) => ({ ...d, [a.unit.id]: draft }));
+                  setInspecting(a.unit.id);
+                }}
+              />
+            )}
             {inspecting === a.unit.id && a.state === 'returned' && (
               <InspectionForm
+                key={JSON.stringify(drafts[a.unit.id] ?? null)}
+                draft={drafts[a.unit.id]}
                 reservation={r}
                 allocation={a}
                 onDone={(doc, affected) => {
