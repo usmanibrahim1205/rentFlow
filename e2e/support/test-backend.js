@@ -20,6 +20,7 @@ import { loadEnv } from '../../backend/src/config/env.js';
 import { startAutomationWorker } from '../../backend/src/modules/automation/runner.js';
 import { createMockAiProvider } from '../../backend/src/modules/ai/mockProvider.js';
 import { AiProviderError } from '../../backend/src/modules/ai/providers.js';
+import { createMockVendorAiProvider } from '../../backend/src/modules/vendorAi/vendorMock.js';
 import { runOperationsSweep } from '../../backend/src/modules/operations/overdue.js';
 import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
 import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
@@ -76,7 +77,23 @@ const aiProvider = {
     return mockAi.generate(request);
   },
 };
-const app = createApp(env, { aiProvider });
+// The same one-time outage token works for vendor AI (e.g. an analytics question).
+const vendorMock = createMockVendorAiProvider();
+const vendorAi = {
+  ...vendorMock,
+  async generate(request) {
+    const first = request.turns.find((t) => t.role === 'user');
+    const token = first?.text?.match(/e2e-provider-outage-[a-z0-9]+/)?.[0];
+    if (token && !outages.has(token)) {
+      outages.add(token);
+      throw new AiProviderError('PROVIDER_ERROR', 'Simulated outage (e2e harness)', {
+        retryable: true,
+      });
+    }
+    return vendorMock.generate(request);
+  },
+};
+const app = createApp(env, { aiProvider, vendorAiProviders: { text: vendorAi, image: vendorAi } });
 await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 await createUser(E2E_VENDOR, 'vendor');
 

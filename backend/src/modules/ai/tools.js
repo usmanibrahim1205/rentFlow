@@ -82,11 +82,11 @@ function equipmentView(doc, storage) {
     brand: text(doc.brand, 60),
     model: text(doc.model, 80),
     category: doc.category?.name ? { name: doc.category.name, slug: doc.category.slug } : null,
-    description: text(doc.description, 400),
+    description: text(doc.description, 220),
     specifications: (doc.specifications ?? [])
-      .slice(0, 16)
+      .slice(0, 8)
       .map(({ key, value }) => ({ key: text(key, 60), value: text(value, 120) })),
-    includedAccessories: (doc.includedAccessories ?? []).slice(0, 15).map((a) => text(a, 80)),
+    includedAccessories: (doc.includedAccessories ?? []).slice(0, 8).map((a) => text(a, 60)),
     pricing: {
       currency: 'PKR',
       dailyRate: doc.pricing.dailyRate,
@@ -237,7 +237,7 @@ const TOOLS = [
       query: z.string().trim().min(1).max(120),
       category: slugSchema.optional(),
       maxDailyRate: z.number().int().min(1).max(10_000_000).optional(),
-      limit: z.number().int().min(1).max(8).default(6),
+      limit: z.number().int().min(1).max(8).default(5),
     }),
     async run({ query, category, maxDailyRate, limit }, ctx) {
       const categories = await activeCategoryIds();
@@ -550,6 +550,7 @@ const TOOLS = [
     async run(_args, ctx) {
       const settings = await getOperationalSettings();
       const automation = await getAutomationSettings();
+      ctx.verified.policyCalled = true;
       return {
         ok: true,
         data: {
@@ -651,48 +652,47 @@ const TOOLS = [
         const r = customerReservation(view.reservation, ctx.now);
         const summary = customerSummary(view.summary);
         ctx.verified.references.add(r.reference);
-        ctx.verified.rentals.set(r.reference, { canExtend: r.canExtend, status: r.status });
-        return {
-          ok: true,
-          data: {
-            reference: r.reference,
-            status: r.status,
-            startAt: r.startAt,
-            endAt: r.endAt,
-            pickupTime: pkt(r.startAt),
-            returnTime: pkt(r.endAt),
-            originalReturnTime: pkt(r.originalEndAt),
-            holdExpiresTime: pkt(r.holdExpiresAt),
-            statusReason: text(r.statusReason, 200),
-            items: r.items.map((i) => ({
-              name: text(i.equipment.name, 80),
-              equipment: i.equipment.slug,
-              quantity: i.quantity,
-            })),
-            pickedUpAt: r.lifecycle.checkedOutAt,
-            returnProgress: r.lifecycle.lines.map((l) => ({
-              name: text(l.equipment.name, 80),
-              quantity: l.quantity,
-              withCustomer: l.withCustomer,
-              returned: l.returned,
-            })),
-            extensions: r.extensions.map((e) => ({ toEndAt: e.toEndAt, charge: e.charge })),
-            charges: summary.charges,
-            paid: summary.paid,
-            balance: summary.balance,
-            deposit: summary.deposit,
-            lateFees: {
-              finalized: view.lateFees.finalized,
-              estimatedIfReturnedNow: view.lateFees.estimated,
-              overdueMinutes: view.lateFees.overdueMinutes,
-            },
-            completion: r.completion,
-            permittedActions: {
-              cancelOnline: r.canCancel,
-              requestExtension: r.canExtend,
-            },
+        const data = {
+          reference: r.reference,
+          status: r.status,
+          startAt: r.startAt,
+          endAt: r.endAt,
+          pickupTime: pkt(r.startAt),
+          returnTime: pkt(r.endAt),
+          originalReturnTime: pkt(r.originalEndAt),
+          holdExpiresTime: pkt(r.holdExpiresAt),
+          statusReason: text(r.statusReason, 200),
+          items: r.items.map((i) => ({
+            name: text(i.equipment.name, 80),
+            equipment: i.equipment.slug,
+            quantity: i.quantity,
+          })),
+          pickedUpAt: r.lifecycle.checkedOutAt,
+          returnProgress: r.lifecycle.lines.map((l) => ({
+            name: text(l.equipment.name, 80),
+            quantity: l.quantity,
+            withCustomer: l.withCustomer,
+            returned: l.returned,
+          })),
+          extensions: r.extensions.map((e) => ({ toEndAt: e.toEndAt, charge: e.charge })),
+          charges: summary.charges,
+          paid: summary.paid,
+          balance: summary.balance,
+          deposit: summary.deposit,
+          lateFees: {
+            finalized: view.lateFees.finalized,
+            estimatedIfReturnedNow: view.lateFees.estimated,
+            overdueMinutes: view.lateFees.overdueMinutes,
+          },
+          completion: r.completion,
+          permittedActions: {
+            cancelOnline: r.canCancel,
+            requestExtension: r.canExtend,
           },
         };
+        // Facts about THIS reservation: amounts in an answer that cites it must come from here.
+        ctx.verified.rentals.set(r.reference, { canExtend: r.canExtend, status: r.status, data });
+        return { ok: true, data };
       } catch (error) {
         return toolError(error);
       }
@@ -904,6 +904,16 @@ export const RESPOND_TOOL = {
         },
         required: ['category', 'summary'],
       },
+      budget: {
+        type: 'object',
+        description: 'Only if the customer stated a budget you could not otherwise express',
+        properties: {
+          amount: { type: 'integer' },
+          per: { type: 'string', enum: ['day', 'total'] },
+          basis: { type: 'string', enum: ['rental', 'upfront', 'unclear'] },
+        },
+        required: ['amount'],
+      },
     },
     required: ['message'],
   },
@@ -913,11 +923,47 @@ export const AI_TOOLS = Object.freeze(TOOLS);
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Declarations sent to the provider (no executable code, no schemas with secrets). */
+/** Short descriptions sent to the provider (every round re-sends them: keep them small). */
+const COMPACT = {
+  searchEquipment:
+    'Search the catalogue (≤8 results: slug, specs, included accessories, PKR prices).',
+  listCategories: 'Active categories (name, slug, count).',
+  getEquipmentDetails: 'Public details of one item by slug.',
+  compareEquipment: '2-4 items side by side; with dates also availability and period prices.',
+  checkAvailability: 'Aggregate availability for items and real customer dates.',
+  calculateQuote: 'Authoritative rental charges, deposits and totals for items and dates.',
+  searchPackages: 'Vendor-defined packages.',
+  getRentalPolicies:
+    'Late fee, turnaround, hold, cancellation, extension, deposit, waitlist rules.',
+  getMyReservations: "The customer's own reservations.",
+  getMyRentalDetails: "One of the customer's own reservations: status, times, charges, deposit.",
+  getExtensionQuote: 'Quote (only) for extending an own active rental.',
+  getMyWaitlist: "The customer's own waitlist entries.",
+  respond:
+    'Final answer, called once. Cite only slugs/references from tool results; RentFlow adds verified prices, quotes and availability itself.',
+};
+
+/** Drops nested property descriptions (the top-level description carries the meaning). */
+function compactSchema(schema) {
+  if (!schema || typeof schema !== 'object') return schema;
+  const out = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'description') continue;
+    if (key === 'properties') {
+      out.properties = Object.fromEntries(
+        Object.entries(value).map(([k, v]) => [k, compactSchema(v)]),
+      );
+    } else if (key === 'items') out.items = compactSchema(value);
+    else out[key] = value;
+  }
+  return out;
+}
+
 export function toolDeclarations() {
   return [...TOOLS, RESPOND_TOOL].map(({ name, description, parameters }) => ({
     name,
-    description,
-    parameters,
+    description: COMPACT[name] ?? description,
+    parameters: compactSchema(parameters),
   }));
 }
 
@@ -975,7 +1021,9 @@ export async function executeTool(call, ctx) {
       },
     };
   }
-  return tool.run(parsed.data, ctx);
+  const result = await tool.run(parsed.data, ctx);
+  if (tool.name === 'getRentalPolicies' && result.ok) ctx.verified.policy = result.data;
+  return result;
 }
 
 export const isKnownTool = (name) => BY_NAME.has(name);

@@ -96,7 +96,30 @@ const envSchema = z
     AI_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(1536),
     AI_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(8000).default(2000),
-    AI_CONTEXT_MESSAGES: z.coerce.number().int().min(2).max(40).default(10),
+    AI_CONTEXT_MESSAGES: z.coerce.number().int().min(2).max(40).default(6),
+    // Whole-request bounds (Phase 8): wall-clock deadline and provider HTTP calls incl. retries.
+    AI_REQUEST_DEADLINE_MS: z.coerce.number().int().min(5000).max(300_000).default(60_000),
+    AI_MAX_PROVIDER_CALLS: z.coerce.number().int().min(1).max(20).default(8),
+    // Optional separate model for image (inspection) analysis; defaults to GEMINI_MODEL.
+    GEMINI_INSPECTION_MODEL: optional(
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9][a-z0-9.-]{2,80}$/, 'GEMINI_INSPECTION_MODEL must be a model id'),
+    ),
+    AI_MAX_IMAGES: z.coerce.number().int().min(1).max(8).default(4),
+    AI_MAX_IMAGE_BYTES: z.coerce.number().int().min(50_000).max(5_242_880).default(1_572_864),
+    AI_MAX_IMAGE_PAYLOAD_BYTES: z.coerce
+      .number()
+      .int()
+      .min(100_000)
+      .max(15_728_640)
+      .default(4_194_304),
+    // Vendor AI allowances (per vendor): image analysis and text analysis are separate.
+    AI_VENDOR_IMAGE_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(3),
+    AI_VENDOR_IMAGE_PER_DAY: z.coerce.number().int().min(1).max(5000).default(20),
+    AI_VENDOR_TEXT_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
+    AI_VENDOR_TEXT_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
     AI_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
     AI_USER_REQUESTS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
   })

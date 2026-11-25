@@ -587,3 +587,43 @@ describe('vendor support queue', () => {
     );
   });
 });
+
+describe('verified facts (Phase 8)', () => {
+  it('shows backend-written budget and quote facts separately from the AI text', async () => {
+    assistantApi(
+      answer({
+        message: 'Here is an interview kit.',
+        facts: [
+          {
+            kind: 'quote',
+            text: 'Quote for Thu, 3 Dec 2026, 00:00 PKT → Fri, 4 Dec 2026, 00:00 PKT: rental Rs 6,800, refundable deposit Rs 39,000, total upfront Rs 45,800.',
+          },
+          {
+            kind: 'budget',
+            text: 'Verified quote: rental Rs 6,800 (Rs 6,800 per day), refundable deposit Rs 39,000, total upfront Rs 45,800. The rental charge is over your Rs 5,000 per day budget.',
+          },
+        ],
+        verification: { autoFetched: ['calculateQuote'], incomplete: [] },
+      }),
+    );
+    renderApp('/assistant');
+    await sendMessage('Interview kit, budget 5000 per day');
+    const facts = await screen.findByRole('list', { name: 'Verified facts' });
+    expect(within(facts).getByText(/over your Rs 5,000 per day budget/)).toBeTruthy();
+    expect(within(facts).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('says when availability was not checked for lack of dates', async () => {
+    assistantApi(
+      answer({
+        message: 'Try this.',
+        verification: { autoFetched: [], incomplete: ['availability_not_checked_no_dates'] },
+      }),
+    );
+    renderApp('/assistant');
+    await sendMessage('Something cheaper?');
+    expect(
+      await screen.findByText('Availability was not checked because no rental dates were given.'),
+    ).toBeTruthy();
+  });
+});

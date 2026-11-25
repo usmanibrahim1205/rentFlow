@@ -12,6 +12,7 @@ import { createErrorHandler } from './middleware/errorHandler.js';
 import { createLocalImageStorage } from './storage/localImageStorage.js';
 import { createProviders } from './modules/automation/providers.js';
 import { createAiProvider } from './modules/ai/ai.routes.js';
+import { createVendorAiProviders } from './modules/vendorAi/vendorAi.routes.js';
 import { ApiError } from './utils/ApiError.js';
 
 /**
@@ -37,6 +38,8 @@ export function createApp(
     providers = createProviders(env),
     // Customer AI provider (disabled / Gemini / deterministic mock), from env.
     aiProvider = createAiProvider(env),
+    // Vendor AI providers (text + image analysis), from env.
+    vendorAiProviders = createVendorAiProviders(env),
   } = {},
 ) {
   const app = express();
@@ -44,6 +47,7 @@ export function createApp(
   app.set('env', env.NODE_ENV);
   app.locals.providers = providers;
   app.locals.aiProvider = aiProvider;
+  app.locals.vendorAiProviders = vendorAiProviders;
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -91,7 +95,13 @@ export function createApp(
 
   app.use(
     '/api/v1',
-    createApiV1Router(env, { imageStorage, evidenceStorage, providers, aiProvider }),
+    createApiV1Router(env, {
+      imageStorage,
+      evidenceStorage,
+      providers,
+      aiProvider,
+      vendorAiProviders,
+    }),
   );
 
   // Uploaded product images (local storage adapter only). Files are served

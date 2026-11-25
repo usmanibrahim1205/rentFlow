@@ -4,17 +4,15 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 7 — customer-facing AI.** A customer AI assistant (Google Gemini through a
-> replaceable backend adapter, or a deterministic mock for tests) recommends real catalogue
-> equipment, builds temporary bundles, checks carts for missing essentials, compares items,
-> suggests available alternatives and explains the customer's own rentals — using narrowly
-> scoped, read-only tools over the existing services, with every answer validated against the
-> tool results. Customers can escalate to a built-in support-request system that vendors
-> answer. Phase 6 automation (events, outbox, notifications, reminders, waitlist, n8n) is
-> unchanged apart from the follow-up corrections in [docs/AUTOMATION.md](docs/AUTOMATION.md).
-> AI never books, cancels, extends or pays for anything. Live Gemini use needs your own API
-> key (see [docs/AI-CUSTOMER.md](docs/AI-CUSTOMER.md)); vendor AI analytics, AI inspection,
-> online payments and promotional messaging are not implemented.
+> **Status: Phase 8 — vendor AI and business intelligence.** Vendors get deterministic
+> analytics (ledger-accurate money, rental activity, utilization, demand — Pakistan-time periods
+> with previous-period comparison), evidence-based maintenance review classifications, and
+> explicitly requested AI assistance: before/after inspection photo analysis with human review,
+> maintenance interpretation, business insights and analytics questions. AI only interprets
+> verified data and never changes inspections, maintenance, charges, prices or inventory. The
+> customer assistant (Phase 7) now enforces combined budgets, entity-bound facts and mandatory
+> tool results. See [docs/AI-VENDOR.md](docs/AI-VENDOR.md) and [docs/ANALYTICS.md](docs/ANALYTICS.md).
+> Online payments, promotional messaging and predictive maintenance are not implemented.
 
 ## Tech stack
 
@@ -77,6 +75,8 @@ on the MERN stack.
 ├── docs/LIFECYCLE.md            Checkout → return → inspection → settlement, late fees, ledger
 ├── docs/AUTOMATION.md           Events, outbox, notifications, reminders, waitlist, n8n/Resend/WAHA
 ├── docs/AI-CUSTOMER.md          Customer AI assistant: providers, tools, grounding, privacy, limits
+├── docs/AI-VENDOR.md            Vendor AI: inspection assist, maintenance review, insights, questions
+├── docs/ANALYTICS.md            Analytics metric definitions, money rules, utilization method
 ├── docs/ai-evaluation/          Scenario set for a later live-model evaluation
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
@@ -209,6 +209,8 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 | `GEMINI_API_KEY`            | gemini   | —                       | Gemini API key — backend only, never commit        |
 | `GEMINI_MODEL`              | gemini   | —                       | Stable model id (no default; see AI-CUSTOMER.md)   |
 | `AI_*` limits               | no       | see `.env.example`      | Timeouts, retries, tool calls, message size, rates |
+| `GEMINI_INSPECTION_MODEL`   | no       | = `GEMINI_MODEL`        | Optional model for image (inspection) analysis     |
+| `AI_VENDOR_*` limits        | no       | see `.env.example`      | Per-vendor image / text AI allowances              |
 
 In production the server refuses to start while either secret still contains the example
 placeholder text.
@@ -281,31 +283,35 @@ Run from the repository root.
 
 ### Endpoints
 
-| Method | Path                            | Auth      | Description                                                 |
-| ------ | ------------------------------- | --------- | ----------------------------------------------------------- |
-| GET    | `/api/v1/health`                | —         | Liveness: service info and MongoDB connection state         |
-| GET    | `/api/v1/health/ready`          | —         | Readiness: `200` when MongoDB is connected, else `503`      |
-| GET    | `/api/v1/auth/csrf`             | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
-| POST   | `/api/v1/auth/register`         | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
-| POST   | `/api/v1/auth/login`            | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
-| POST   | `/api/v1/auth/logout`           | —         | Revokes the current session → `204`                         |
-| GET    | `/api/v1/auth/me`               | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
-| GET    | `/api/v1/users/me`              | signed in | Own profile → `{ user }`                                    |
-| PATCH  | `/api/v1/users/me`              | signed in | `{ fullName }` → `{ user }`                                 |
-| GET    | `/api/v1/customer/access`       | customer  | Access check for the customer API area                      |
-| GET    | `/api/v1/vendor/access`         | vendor    | Access check for the vendor API area                        |
-| GET    | `/api/v1/catalog/...`           | —         | Public catalogue: categories, equipment list and detail     |
-| POST   | `/api/v1/catalog/quotes`        | —         | Quotation + aggregate availability for a selection          |
-| \*     | `/api/v1/customer/reservations` | customer  | Own reservations: create, list, view, cancel                |
-| \*     | `/api/v1/vendor/reservations`   | vendor    | Reservations, summary, confirm/reject/cancel; calendar      |
-| \*     | `/api/v1/vendor/packages`       | vendor    | Rental package management                                   |
-| *      | `/api/v1/vendor/dashboard`, …   | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md) |
-| *      | `/api/v1/customer/…/charges`    | customer  | Own charges and extensions                                  |
-| \*     | `/api/v1/vendor/...`            | vendor    | Inventory: categories, equipment, images, units, summary    |
-| *      | `/api/v1/customer/ai/...`       | customer  | AI assistant: status, conversations, messages               |
-| *      | `/api/v1/customer/support/...`  | customer  | Own support requests: create, list, view                    |
-| *      | `/api/v1/vendor/support/...`    | vendor    | Support queue: view, respond, change status                 |
-| GET    | `/api/v1/vendor/ai/...`         | vendor    | AI configuration and aggregate usage (no conversations)     |
+| Method | Path                                      | Auth      | Description                                                 |
+| ------ | ----------------------------------------- | --------- | ----------------------------------------------------------- |
+| GET    | `/api/v1/health`                          | —         | Liveness: service info and MongoDB connection state         |
+| GET    | `/api/v1/health/ready`                    | —         | Readiness: `200` when MongoDB is connected, else `503`      |
+| GET    | `/api/v1/auth/csrf`                       | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
+| POST   | `/api/v1/auth/register`                   | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
+| POST   | `/api/v1/auth/login`                      | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
+| POST   | `/api/v1/auth/logout`                     | —         | Revokes the current session → `204`                         |
+| GET    | `/api/v1/auth/me`                         | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
+| GET    | `/api/v1/users/me`                        | signed in | Own profile → `{ user }`                                    |
+| PATCH  | `/api/v1/users/me`                        | signed in | `{ fullName }` → `{ user }`                                 |
+| GET    | `/api/v1/customer/access`                 | customer  | Access check for the customer API area                      |
+| GET    | `/api/v1/vendor/access`                   | vendor    | Access check for the vendor API area                        |
+| GET    | `/api/v1/catalog/...`                     | —         | Public catalogue: categories, equipment list and detail     |
+| POST   | `/api/v1/catalog/quotes`                  | —         | Quotation + aggregate availability for a selection          |
+| \*     | `/api/v1/customer/reservations`           | customer  | Own reservations: create, list, view, cancel                |
+| \*     | `/api/v1/vendor/reservations`             | vendor    | Reservations, summary, confirm/reject/cancel; calendar      |
+| \*     | `/api/v1/vendor/packages`                 | vendor    | Rental package management                                   |
+| *      | `/api/v1/vendor/dashboard`, …             | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md) |
+| *      | `/api/v1/customer/…/charges`              | customer  | Own charges and extensions                                  |
+| \*     | `/api/v1/vendor/...`                      | vendor    | Inventory: categories, equipment, images, units, summary    |
+| *      | `/api/v1/customer/ai/...`                 | customer  | AI assistant: status, conversations, messages               |
+| *      | `/api/v1/customer/support/...`            | customer  | Own support requests: create, list, view                    |
+| *      | `/api/v1/vendor/support/...`              | vendor    | Support queue: view, respond, change status                 |
+| GET    | `/api/v1/vendor/ai/...`                   | vendor    | AI configuration and aggregate usage (no conversations)     |
+| GET    | `/api/v1/vendor/analytics/...`            | vendor    | Overview, financial, rentals, utilization, demand           |
+| POST   | `/api/v1/vendor/analytics/...`            | vendor    | AI insights and analytics questions                         |
+| *      | `/api/v1/vendor/maintenance/intelligence` | vendor    | Indicators, review classes, thresholds, AI analysis         |
+| *      | `/api/v1/vendor/.../ai-analyses`          | vendor    | AI inspection analysis and finding review                   |
 
 The inventory and catalogue endpoints are listed in full in
 [docs/INVENTORY.md](docs/INVENTORY.md#api), and the reservation, quotation and package

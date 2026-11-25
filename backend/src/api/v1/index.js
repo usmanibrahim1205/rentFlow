@@ -23,6 +23,7 @@ import { createN8nRoutes } from '../../modules/automation/integrations.routes.js
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
 import { createCustomerAiRoutes, createVendorAiRoutes } from '../../modules/ai/ai.routes.js';
 import { createAssistantService } from '../../modules/ai/assistant.service.js';
+import { createVendorAiRoutes as createVendorIntelligenceRoutes } from '../../modules/vendorAi/vendorAi.routes.js';
 import {
   createCustomerSupportRoutes,
   createVendorSupportRoutes,
@@ -35,7 +36,10 @@ import {
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 
-export function createApiV1Router(env, { imageStorage, evidenceStorage, providers, aiProvider }) {
+export function createApiV1Router(
+  env,
+  { imageStorage, evidenceStorage, providers, aiProvider, vendorAiProviders },
+) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
@@ -79,6 +83,10 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage, provider
   vendor.use(createVendorInventoryRoutes({ imageStorage }));
   vendor.use(createVendorPackageRoutes());
   vendor.use(createVendorReservationRoutes({ reservations }));
+  // Mounted before operations: `/maintenance/intelligence` must not reach `/maintenance/:id`.
+  vendor.use(
+    createVendorIntelligenceRoutes({ env, providers: vendorAiProviders, evidenceStorage }),
+  );
   vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
   vendor.use(createVendorAutomationRoutes({ env, providers }));
   vendor.use(createVendorAiRoutes({ env, assistant }));

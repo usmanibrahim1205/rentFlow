@@ -26,7 +26,7 @@ const PASSWORD = 'correct horse battery staple';
  * App with capture notification providers and the given AI provider. A
  * "switchable" provider lets one app instance run many scripted scenarios.
  */
-export async function createAiApp({ aiProvider, env: overrides = {} } = {}) {
+export async function createAiApp({ aiProvider, vendorAiProviders, env: overrides = {} } = {}) {
   const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'rentflow-ai-'));
   const env = testEnv({
     UPLOAD_DIR: uploadDir,
@@ -35,11 +35,14 @@ export async function createAiApp({ aiProvider, env: overrides = {} } = {}) {
     AI_PROVIDER: 'mock',
     AI_USER_REQUESTS_PER_MINUTE: '120',
     AI_USER_REQUESTS_PER_DAY: '10000',
+    AI_VENDOR_TEXT_PER_MINUTE: '100',
+    AI_VENDOR_IMAGE_PER_MINUTE: '60',
     ...overrides,
   });
   const app = createApp(env, {
     providers: createProviders(env),
     ...(aiProvider && { aiProvider }),
+    ...(vendorAiProviders && { vendorAiProviders }),
   });
   return { app, env, cleanup: () => rm(uploadDir, { recursive: true, force: true }) };
 }

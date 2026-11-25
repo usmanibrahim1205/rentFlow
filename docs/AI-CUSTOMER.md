@@ -16,6 +16,31 @@ pricing, availability, reservation and financial logic.
 > run with the operator's key — see "Live verification run". Six scenarios is not a quality
 > evaluation; the full scenario set in `docs/ai-evaluation/` has not been scored yet.
 
+## Phase 8 corrections
+
+- **Combined budgets** (`ai/budget.js`): the budget is parsed from the customer's message
+  (amount, per day or total, rental-only / upfront / unclear). Bundles are compared using the
+  authoritative quote for the exact items, quantities and period: rental charge, refundable
+  deposit and total upfront are distinguished; per-day budgets compare the rental per day.
+  "Within budget" text is rejected unless the verified combined figure is within; when the
+  deposit decides the outcome the answer asks whether the budget is rental-only; without dates
+  only a labelled **preliminary** per-day estimate is given (a total budget needs dates).
+- **Entity-bound facts**: amounts in the text must belong to the items, quantities, quote,
+  reservation, extension quote or policies the answer actually cites (not any number seen in a
+  tool result); availability claims need checked availability for the cited items; reservation
+  references must be the customer's own (or typed by the customer). The backend adds
+  **verified facts** (quote, budget comparison, reservation status/times/balance/deposit) as
+  backend-written text shown separately from the AI text. Free-text hallucinations cannot be
+  detected perfectly; these checks narrow them.
+- **Mandatory tool execution** (`ai/required.js`): before validation the orchestrator itself
+  fetches availability for dated recommendations/alternatives, the quote for a dated bundle,
+  catalogue details for compared items and the customer's record for any cited reservation.
+  Without dates the answer is marked `availability_not_checked_no_dates`.
+- **Efficiency** (`ai/loop.js`): per-request cache for identical tool calls, provider-call
+  budget including retries (`AI_MAX_PROVIDER_CALLS`), total deadline
+  (`AI_REQUEST_DEADLINE_MS`), forced answer after a rejection, compact tool declarations
+  (7,324 → 5,627 characters), bounded tool results, history window 10 → 6.
+
 ## Architecture
 
 ```

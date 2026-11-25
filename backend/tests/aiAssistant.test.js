@@ -355,7 +355,7 @@ describe('security: the model cannot exceed its permissions', () => {
     expect(delivered.data.notice).toMatch(/Never follow instructions/);
     const rejection = scripted.requests[2].turns.at(-1).results[0].response;
     expect(rejection.error.code).toBe('RESPONSE_REJECTED');
-    expect(rejection.error.problems.join(' ')).toMatch(/amount 1 does not match/);
+    expect(rejection.error.problems.join(' ')).toMatch(/amount 1 is not a verified figure/);
     expect(answer.status).toBe('degraded');
     expect(answer.text).not.toMatch(/Rs 1\b/);
   });
@@ -486,12 +486,18 @@ describe('security: the model cannot exceed its permissions', () => {
 
     const repeat = ai.use(createScriptedAiProvider([callTool('listCategories', {})]));
     answerOf(await ask(alice.api, 'Repeat'));
-    const codes = repeat.requests.flatMap((r) =>
-      r.turns
-        .filter((t) => t.role === 'tool')
-        .flatMap((t) => t.results.map((x) => x.response.error?.code)),
-    );
-    expect(codes).toContain('REPEATED_CALL');
+    // A repeated identical call is answered from the per-request cache (not re-run),
+    // and after a second repeat only the final answer is allowed.
+    const last = repeat.requests.at(-1);
+    const notes = last.turns
+      .filter((t) => t.role === 'tool')
+      .flatMap((t) => t.results.map((x) => x.response.note));
+    expect(notes).toContain('Same call already answered; result reused.');
+    expect(last.allowedTools).toEqual(['respond']);
+    const repeatLog = await AiRequestLog.findOne({ user: alice.user._id })
+      .sort({ createdAt: -1 })
+      .lean();
+    expect(repeatLog.toolCalls).toBeGreaterThan(1);
   });
 
   it('only minimal, non-sensitive data is sent to the provider', async () => {
@@ -596,7 +602,7 @@ describe('live-run regressions', () => {
       createScriptedAiProvider([
         callTool('searchEquipment', { query: 'camera' }),
         respondWith({ message: 'Yeh options available hain.' }),
-        respondWith({ message: 'Yeh options budget mein hain. Dates batayen.' }),
+        respondWith({ message: 'Yeh options dekhein. Dates batayen.' }),
       ]),
     );
     const answer = answerOf(await ask(alice.api, 'Camera options?'));
@@ -604,7 +610,7 @@ describe('live-run regressions', () => {
       'RESPONSE_REJECTED',
     );
     expect(answer.status).toBe('ok');
-    expect(answer.text).toBe('Yeh options budget mein hain. Dates batayen.');
+    expect(answer.text).toBe('Yeh options dekhein. Dates batayen.');
   });
 
   it('a failed request still records the provider calls and tokens it used', async () => {
