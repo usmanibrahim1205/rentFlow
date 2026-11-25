@@ -144,7 +144,8 @@ const resendNode = (position) =>
     position,
     {
       method: 'POST',
-      url: 'https://api.resend.com/emails',
+      // Overridable for local testing against a mock; defaults to the real Resend API.
+      url: '={{ ($env.RESEND_API_URL || "https://api.resend.com").replace(/\\/+$/, "") }}/emails',
       sendHeaders: true,
       headerParameters: {
         parameters: [
@@ -223,10 +224,14 @@ return $input.all().map((item, index) => ({
 }
 
 function workflow(name, nodes, connections, notes) {
+  // Every workflow can also be started by hand ("Run now" in the editor, or
+  // `n8n execute --id <id>` on the CLI); it feeds the same first node as the schedule.
+  const scheduleNode = nodes.find((n) => n.type === 'n8n-nodes-base.scheduleTrigger');
+  const manual = node('Run now', 'n8n-nodes-base.manualTrigger', 1, [0, 200], {});
   return {
     name,
-    nodes,
-    connections,
+    nodes: [...nodes, manual],
+    connections: { ...connections, 'Run now': connections[scheduleNode.name] },
     active: false, // activate manually after configuring credentials
     settings: {
       executionOrder: 'v1',
