@@ -229,7 +229,7 @@ describe('simultaneous status changes', () => {
     return Reservation.findOne({ reference: res.body.reservation.reference });
   }
 
-  it('confirm vs cancel: exactly one applies', async () => {
+  it('confirm vs cancel: never two transitions from the same state', async () => {
     for (let round = 0; round < 5; round += 1) {
       const stock = await stockedEquipment(vendor, { units: 1 });
       const reservation = await pendingReservation(customers[3], stock, 400);
@@ -239,15 +239,28 @@ describe('simultaneous status changes', () => {
         customers[3].post(`/customer/reservations/${reservation.reference}/cancel`, {}),
       ]);
       const stored = await Reservation.findById(reservation._id).lean();
-      expect(stored.statusHistory).toHaveLength(2);
+      const history = stored.statusHistory;
+
+      // The history is a consistent chain: each change starts where the last ended,
+      // so no two transitions were applied from the same state.
+      for (let i = 1; i < history.length; i += 1) {
+        expect(history[i].from).toBe(history[i - 1].to);
+      }
+      expect(stored.status).toBe(history.at(-1).to);
 
       if (confirm.status === 200 && cancel.status === 200) {
-        // Legal sequence pending → confirmed → cancelled would need 3 entries.
-        throw new Error('both transitions applied from the same state');
+        // Legal serial order: confirmed first, then the customer cancelled the
+        // confirmed reservation.
+        expect(history.map((h) => h.to)).toEqual([
+          'pending_confirmation',
+          'confirmed',
+          'cancelled',
+        ]);
+      } else {
+        expect([confirm.status, cancel.status].sort()).toEqual([200, 409]);
+        expect(history).toHaveLength(2);
+        expect(stored.status).toBe(confirm.status === 200 ? 'confirmed' : 'cancelled');
       }
-      const winner = confirm.status === 200 ? 'confirmed' : 'cancelled';
-      expect(stored.status).toBe(winner);
-      expect([confirm.status, cancel.status].sort()).toEqual([200, 409]);
     }
   });
 

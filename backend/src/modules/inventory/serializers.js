@@ -90,6 +90,8 @@ export function vendorUnit(doc) {
     internalNotes: doc.internalNotes,
     statusChangedAt: doc.statusChangedAt,
     retiredAt: doc.retiredAt,
+    physicalState: doc.physicalState ?? 'in_stock',
+    custodyReservation: id(doc.custodyReservation),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

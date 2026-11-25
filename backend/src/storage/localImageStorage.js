@@ -55,5 +55,10 @@ export function createLocalImageStorage({ directory, publicPath = '/uploads/equi
     urlFor(key) {
       return `${publicPath}/${key}`;
     },
+
+    /** Absolute file path (local adapter only) — used to stream private files. */
+    pathFor(key) {
+      return fileFor(key);
+    },
   };
 }

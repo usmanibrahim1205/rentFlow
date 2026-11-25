@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
-import PlaceholderNotice from '../../components/layout/PlaceholderNotice.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonStyles } from '../../components/ui/styles.js';
 import { inventoryApi } from '../../features/inventory/inventory.api.js';
@@ -71,7 +70,7 @@ export default function VendorOverviewPage() {
 
   return (
     <section className="py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">Business overview</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">Stock summary</h1>
 
       <ReservationSummary />
 
@@ -122,11 +121,6 @@ export default function VendorOverviewPage() {
           </dl>
         )}
       </div>
-
-      <PlaceholderNotice>
-        Checkout and returns, inspections, maintenance history and notifications will be added in
-        later phases.
-      </PlaceholderNotice>
     </section>
   );
 }

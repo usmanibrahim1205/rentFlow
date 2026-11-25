@@ -10,12 +10,24 @@ import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
+import RentalProgress from './RentalProgress.jsx';
 import StatusHistory from './StatusHistory.jsx';
 
 const STATUS_MESSAGES = {
   pending_confirmation: (r) =>
     `Your equipment is held until ${formatTime(r.holdExpiresAt)} PKT while the rental team confirms your request.`,
   confirmed: () => 'Your reservation is confirmed. See you at pickup.',
+  preparing: () => 'We are preparing your equipment.',
+  ready_for_pickup: () => 'Your equipment is ready for pickup.',
+  active: (r) => `Enjoy your rental. Please return everything by ${formatDateTime(r.endAt)} PKT.`,
+  partially_returned: (r) =>
+    `Thanks — part of your rental is back. The rest is due by ${formatDateTime(r.endAt)} PKT.`,
+  overdue: (r) => `Your return was due at ${formatDateTime(r.endAt)} PKT. Late fees apply.`,
+  awaiting_inspection: () => 'Everything is back. We are checking the equipment.',
+  completed: (r) =>
+    r.completion?.financialStatus === 'outstanding'
+      ? 'Rental closed. A balance is still owed — see charges below.'
+      : 'Rental completed. Thank you!',
   rejected: (r) =>
     `The rental team could not accept this request.${r.statusReason ? ` Reason: ${r.statusReason}` : ''}`,
   cancelled: (r) =>
@@ -104,8 +116,10 @@ export default function ReservationDetailPage() {
         </div>
       )}
 
+      <RentalProgress reservation={r} onChange={resource.setData} />
+
       <section className="mt-8 border-t border-line pt-6">
-        <h2 className="mb-3 text-base font-semibold">Equipment and charges</h2>
+        <h2 className="mb-3 text-base font-semibold">Equipment and agreed price</h2>
         <QuoteBreakdown lines={r.items} pricing={r.pricing} />
         <p className="mt-3 text-xs text-muted">
           Prices are fixed at the time of the request. No payment is taken online.

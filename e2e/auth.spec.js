@@ -120,7 +120,7 @@ test.describe('vendor', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL(/\/vendor$/);
-    await expect(page.getByRole('heading', { name: 'Business overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today’s operations' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Profile' }).click();
     await expect(page.getByText('Vendor staff')).toBeVisible();

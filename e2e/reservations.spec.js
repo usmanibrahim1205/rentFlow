@@ -77,7 +77,7 @@ test.describe.serial('reservations end to end', () => {
     await vendor.getByLabel('Email').fill(E2E_VENDOR.email);
     await vendor.getByLabel('Password').fill(E2E_VENDOR.password);
     await vendor.getByRole('button', { name: 'Sign in' }).click();
-    await expect(vendor.getByRole('heading', { name: 'Business overview' })).toBeVisible();
+    await expect(vendor.getByRole('heading', { name: 'Today’s operations' })).toBeVisible();
 
     await vendor.goto('/vendor/categories');
     await vendor.getByRole('button', { name: 'New category' }).click();

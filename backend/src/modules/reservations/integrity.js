@@ -23,7 +23,19 @@ export async function activeReservationsFor(
   if (targets.length === 0) return [];
 
   return Reservation.find(
-    { $and: [{ $or: targets }, blockingFilter(now), { endAt: op({ $gt: now }) }] },
+    {
+      $and: [
+        { $or: targets },
+        blockingFilter(now),
+        // Not ended yet — or a rental whose units are still out (overdue).
+        {
+          $or: [
+            { endAt: op({ $gt: now }) },
+            { status: op({ $in: ['active', 'overdue', 'partially_returned'] }) },
+          ],
+        },
+      ],
+    },
     { reference: 1, status: 1, startAt: 1, endAt: 1, holdExpiresAt: 1 },
   )
     .sort({ startAt: 1 })

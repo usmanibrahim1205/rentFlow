@@ -1,3 +1,5 @@
+import { effectiveStatus } from '../operations/lifecycle.js';
+
 /**
  * Explicit response shapes for reservations. Customer-facing shapes never
  * include unit ids, asset codes, vendor notes, actor ids or other customers'
@@ -6,11 +8,13 @@
 
 const id = (value) => (value ? String(value._id ?? value) : null);
 
-function effective(doc, now) {
-  return doc.status === 'pending_confirmation' && doc.holdExpiresAt && doc.holdExpiresAt <= now
-    ? 'expired'
-    : doc.status;
-}
+const effective = (doc, now) => effectiveStatus(doc, now);
+const PRE_CHECKOUT = new Set([
+  'pending_confirmation',
+  'confirmed',
+  'preparing',
+  'ready_for_pickup',
+]);
 
 function linePricing(pricing) {
   return {
@@ -38,6 +42,112 @@ function totals(pricing) {
 
 const packageSummary = (pkg) =>
   pkg ? { name: pkg.name, slug: pkg.slug, quantity: pkg.quantity } : null;
+
+// ---- Phase 5 lifecycle views ---------------------------------------------------
+
+export const evidenceUrl = (key) => `/api/v1/vendor/evidence/${key}`;
+
+/**
+ * Allocation records; Phase 4 reservations (never touched by a lifecycle
+ * operation yet) get a read-only view derived from their items.
+ */
+function allocationViews(doc) {
+  if (doc.allocations?.length) return doc.allocations;
+  return doc.items.flatMap((item, itemIndex) =>
+    item.units.map((unit, index) => ({
+      _id: null,
+      unit,
+      equipment: item.equipment,
+      itemIndex,
+      assetCode: item.unitAssetCodes?.[index] ?? '',
+      state: 'allocated',
+      evidence: [],
+    })),
+  );
+}
+
+const condition = (c) =>
+  c
+    ? { grade: c.grade ?? null, notes: c.notes ?? '', accessories: [...(c.accessories ?? [])] }
+    : null;
+
+function vendorAllocation(a) {
+  return {
+    id: id(a._id),
+    unit: { id: id(a.unit), assetCode: a.assetCode },
+    equipment: id(a.equipment),
+    itemIndex: a.itemIndex,
+    state: a.state,
+    preparedAt: a.preparedAt ?? null,
+    preparationNotes: a.preparationNotes ?? '',
+    accessoriesVerified: [...(a.accessoriesVerified ?? [])],
+    checkedOutAt: a.checkedOutAt ?? null,
+    outgoingCondition: condition(a.outgoingCondition),
+    returnedAt: a.returnedAt ?? null,
+    returnedAccessories: [...(a.returnedAccessories ?? [])],
+    missingAccessories: [...(a.missingAccessories ?? [])],
+    customerReportedIssues: a.customerReportedIssues ?? '',
+    returnNotes: a.returnNotes ?? '',
+    overdueSince: a.overdueSince ?? null,
+    lateFee: a.lateFee?.finalizedAt
+      ? {
+          overdueMinutes: a.lateFee.overdueMinutes,
+          billableHours: a.lateFee.billableHours,
+          amount: a.lateFee.amount,
+          finalizedAt: a.lateFee.finalizedAt,
+        }
+      : null,
+    inspection: a.inspection ? { id: id(a.inspection), result: a.inspectionResult } : null,
+    evidence: (a.evidence ?? []).map((e) => ({
+      key: e.key,
+      stage: e.stage,
+      url: evidenceUrl(e.key),
+      at: e.at,
+    })),
+  };
+}
+
+function vendorActions(doc, status, now) {
+  const allocations = allocationViews(doc);
+  const out = ['active', 'overdue', 'partially_returned'].includes(status);
+  return {
+    confirm: status === 'pending_confirmation',
+    reject: status === 'pending_confirmation',
+    cancel: PRE_CHECKOUT.has(status) && doc.endAt > now,
+    startPreparation: status === 'confirmed' && doc.endAt > now,
+    prepare: status === 'preparing',
+    markReady: status === 'preparing' && allocations.every((a) => a.state === 'prepared'),
+    checkout: status === 'ready_for_pickup' && doc.endAt > now,
+    recordReturn: out,
+    extend: out,
+    inspect: allocations.some((a) => a.state === 'returned'),
+    reassign: ['confirmed', 'preparing', 'ready_for_pickup'].includes(status) && doc.endAt > now,
+    complete: status === 'awaiting_inspection' && allocations.every((a) => a.state === 'inspected'),
+    recordPayment: !['pending_confirmation', 'rejected', 'expired', 'completed'].includes(status),
+  };
+}
+
+/** Per-line counts of units handed over / returned — no unit identities. */
+function customerLifecycle(doc) {
+  const allocations = doc.allocations ?? [];
+  return {
+    checkedOutAt: doc.checkout?.at ?? null,
+    lines: doc.items.map((item, itemIndex) => {
+      const mine = allocations.filter((a) => a.itemIndex === itemIndex);
+      return {
+        equipment: { name: item.equipmentName, slug: item.equipmentSlug },
+        quantity: item.quantity,
+        withCustomer: mine.filter((a) => a.state === 'checked_out').length,
+        returned: mine.filter((a) => ['returned', 'inspected'].includes(a.state)).length,
+        lastReturnedAt:
+          mine
+            .map((a) => a.returnedAt)
+            .filter(Boolean)
+            .sort((a, b) => b - a)[0] ?? null,
+      };
+    }),
+  };
+}
 
 // ---- quotation (public) ------------------------------------------------------
 
@@ -105,7 +215,21 @@ export function customerReservation(doc, now = new Date()) {
       by: entry.actorType,
       reason: entry.reason,
     })),
-    canCancel: (status === 'pending_confirmation' || status === 'confirmed') && doc.startAt > now,
+    canCancel: PRE_CHECKOUT.has(status) && doc.startAt > now,
+    // Phase 5 lifecycle (no unit ids, asset codes, internal notes or staff ids).
+    originalEndAt: doc.originalEndAt ?? doc.endAt,
+    lifecycle: customerLifecycle(doc),
+    extensions: (doc.extensions ?? []).map((e) => ({
+      fromEndAt: e.fromEndAt,
+      toEndAt: e.toEndAt,
+      charge: e.totalCharge,
+      by: e.actorType,
+      at: e.at,
+    })),
+    canExtend: ['active', 'partially_returned'].includes(status),
+    completion: doc.completion?.at
+      ? { at: doc.completion.at, financialStatus: doc.completion.financialStatus }
+      : null,
     createdAt: doc.createdAt,
   };
 }
@@ -156,11 +280,77 @@ export function vendorReservation(doc, now = new Date()) {
       actor: id(entry.actor),
       reason: entry.reason,
     })),
-    allowedActions: {
-      confirm: status === 'pending_confirmation',
-      reject: status === 'pending_confirmation',
-      cancel: (status === 'pending_confirmation' || status === 'confirmed') && doc.endAt > now,
+    allowedActions: vendorActions(doc, status, now),
+    originalEndAt: doc.originalEndAt ?? doc.endAt,
+    bufferMinutes: doc.bufferMinutes ?? 0,
+    policy: doc.policy
+      ? {
+          version: doc.policy.version,
+          turnaroundMinutes: doc.policy.turnaroundMinutes,
+          lateFee: {
+            graceMinutes: doc.policy.lateFee.graceMinutes,
+            hourlyFeePerUnit: doc.policy.lateFee.hourlyFeePerUnit,
+          },
+          snapshotAt: doc.policy.snapshotAt,
+        }
+      : null,
+    preparation: {
+      startedAt: doc.preparation?.startedAt ?? null,
+      readyAt: doc.preparation?.readyAt ?? null,
     },
+    checkout: doc.checkout?.at
+      ? {
+          at: doc.checkout.at,
+          by: id(doc.checkout.by),
+          customerAcknowledged: doc.checkout.customerAcknowledged,
+          notes: doc.checkout.notes,
+        }
+      : null,
+    allocations: allocationViews(doc).map(vendorAllocation),
+    extensions: (doc.extensions ?? []).map((e) => ({
+      id: id(e._id),
+      fromEndAt: e.fromEndAt,
+      toEndAt: e.toEndAt,
+      lines: e.lines.map((l) => ({
+        itemIndex: l.itemIndex,
+        quantity: l.quantity,
+        unitCharge: l.unitCharge,
+        charge: l.charge,
+      })),
+      totalCharge: e.totalCharge,
+      lateFeesPosted: e.lateFeesPosted ?? 0,
+      actorType: e.actorType,
+      actor: id(e.actor),
+      at: e.at,
+    })),
+    attention: (doc.attention ?? []).map((flag) => ({
+      id: id(flag._id),
+      type: flag.type,
+      unit: id(flag.unit),
+      maintenance: id(flag.maintenance),
+      sourceReservation: id(flag.sourceReservation),
+      message: flag.message,
+      detectedAt: flag.detectedAt,
+      resolvedAt: flag.resolvedAt,
+      resolution: flag.resolution,
+    })),
+    allocationHistory: (doc.allocationHistory ?? []).map((h) => ({
+      fromUnit: id(h.fromUnit),
+      fromAssetCode: h.fromAssetCode,
+      toUnit: id(h.toUnit),
+      toAssetCode: h.toAssetCode,
+      reason: h.reason,
+      by: id(h.by),
+      at: h.at,
+    })),
+    completion: doc.completion?.at
+      ? {
+          at: doc.completion.at,
+          by: id(doc.completion.by),
+          financialStatus: doc.completion.financialStatus,
+          note: doc.completion.note,
+        }
+      : null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

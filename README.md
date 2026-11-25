@@ -4,12 +4,12 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 4 — reservations and availability.** Customers pick a rental period,
-> check date-specific availability, get an itemised quotation and submit reservations for
-> equipment and rental packages; vendors confirm, reject or cancel them and see a unit-level
-> availability calendar. Allocation is transactional and cannot double-book a unit.
-> Checkout/returns, inspections, maintenance history, payments, notifications, automation
-> and AI are not implemented yet.
+> **Status: Phase 5 — rental lifecycle.** On top of reservations (Phase 4), staff prepare
+> units, check them out with recorded condition, payment and deposit, handle extensions,
+> overdue rentals and late fees, record full or partial returns, inspect units (failures go
+> to maintenance and flag affected bookings), replace units, keep an append-only financial
+> ledger and complete rentals. Customers follow their rental, extend it and see charges.
+> Notifications, waitlists, online payments, automation and AI are not implemented yet.
 
 ## Tech stack
 
@@ -38,6 +38,7 @@ on the MERN stack.
 │   │   ├── modules/users/       User model, schemas, profile endpoints
 │   │   ├── modules/inventory/   Category/Equipment/Unit models, services, vendor + catalogue routes
 │   │   ├── modules/reservations/ Reservation model, pricing, availability, allocation, expiry
+│   │   ├── modules/operations/  Rental lifecycle: checkout, returns, inspections, ledger, maintenance
 │   │   ├── modules/packages/    Rental packages (model, service, routes)
 │   │   ├── modules/portals/     Role-guarded /customer and /vendor API areas
 │   │   ├── modules/health/      Health / readiness endpoints
@@ -60,7 +61,7 @@ on the MERN stack.
 │   │   ├── lib/                 API client (CSRF, uploads), formatting, forms, useResource
 │   │   ├── pages/               Not-found, access-denied and route error pages
 │   │   ├── portals/customer/    Customer home page
-│   │   ├── portals/vendor/      Vendor portal layout and overview
+│   │   ├── portals/vendor/      Vendor portal layout and stock summary
 │   │   └── styles/              Tailwind entry and design tokens
 │   ├── tests/                   Vitest + Testing Library tests
 │   └── .env.example
@@ -68,6 +69,7 @@ on the MERN stack.
 ├── docs/AUTH.md                 Authentication and security design
 ├── docs/INVENTORY.md            Inventory model, rules, images and catalogue API
 ├── docs/RESERVATIONS.md         Availability, pricing, concurrency strategy, reservation API
+├── docs/LIFECYCLE.md            Checkout → return → inspection → settlement, late fees, ledger
 ├── eslint.config.js
 ├── playwright.config.js
 └── package.json                 Workspace root and shared scripts
@@ -213,7 +215,9 @@ Run from the repository root.
   with a small route table (`tests/mockApi.js`).
 - **End-to-end** (`e2e/`): Playwright starts an isolated stack — the real API on port 5100
   backed by an in-memory MongoDB (with a seeded test vendor), and Vite on port 5174 — so it
-  never collides with `npm run dev`. Install the browser once:
+  never collides with `npm run dev`. A test-only control server on 127.0.0.1:5101 (part of
+  the harness, not the app) expires holds and moves rental periods so pickup and overdue
+  scenarios run without waiting. Install the browser once:
 
   ```powershell
   npx playwright install chromium
@@ -257,11 +261,14 @@ Run from the repository root.
 | \*     | `/api/v1/customer/reservations` | customer  | Own reservations: create, list, view, cancel                |
 | \*     | `/api/v1/vendor/reservations`   | vendor    | Reservations, summary, confirm/reject/cancel; calendar      |
 | \*     | `/api/v1/vendor/packages`       | vendor    | Rental package management                                   |
+| *      | `/api/v1/vendor/dashboard`, …   | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md) |
+| *      | `/api/v1/customer/…/charges`    | customer  | Own charges and extensions                                  |
 | \*     | `/api/v1/vendor/...`            | vendor    | Inventory: categories, equipment, images, units, summary    |
 
 The inventory and catalogue endpoints are listed in full in
 [docs/INVENTORY.md](docs/INVENTORY.md#api), and the reservation, quotation and package
-endpoints in [docs/RESERVATIONS.md](docs/RESERVATIONS.md#api).
+endpoints in [docs/RESERVATIONS.md](docs/RESERVATIONS.md#api), and the rental lifecycle,
+ledger, maintenance and settings endpoints in [docs/LIFECYCLE.md](docs/LIFECYCLE.md#api).
 
 `portal` is `customer` (default) or `vendor` and only selects which kind of account may sign
 in through that form. Error codes used: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` (401),

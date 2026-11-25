@@ -26,6 +26,11 @@ export function createApp(
       directory: path.join(env.uploadDir, 'equipment'),
       publicPath: '/uploads/equipment',
     }),
+    // Private inspection / checkout / return photos: never served statically.
+    evidenceStorage = createLocalImageStorage({
+      directory: path.join(env.uploadDir, 'evidence'),
+      publicPath: null,
+    }),
   } = {},
 ) {
   const app = express();
@@ -68,7 +73,7 @@ export function createApp(
     }),
   );
 
-  app.use('/api/v1', createApiV1Router(env, { imageStorage }));
+  app.use('/api/v1', createApiV1Router(env, { imageStorage, evidenceStorage }));
 
   // Uploaded product images (local storage adapter only). Files are served
   // read-only with generated names; no directory listings or dotfiles.

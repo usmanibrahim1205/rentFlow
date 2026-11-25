@@ -308,9 +308,14 @@ describe('submitting a reservation', () => {
       available: 0,
     });
 
-    // Adjacent period is fine.
+    // Phase 5: back-to-back is refused because of the 60-minute turnaround
+    // buffer; leaving the full buffer free is fine.
     await expectStatus(
       book(otherCustomer, selection({ items: [item(stock)], startAt: at(10), endAt: at(15) })),
+      409,
+    );
+    await expectStatus(
+      book(otherCustomer, selection({ items: [item(stock)], startAt: at(11), endAt: at(15) })),
       201,
     );
     await expectNoDoubleBooking();
@@ -569,7 +574,16 @@ describe('vendor views', () => {
       { id: stock.units[0].id, assetCode: stock.units[0].assetCode },
     ]);
     expect(detail.vendorNotes).toBe('VIP, double-check batteries');
-    expect(detail.allowedActions).toEqual({ confirm: true, reject: true, cancel: true });
+    expect(detail.allowedActions).toMatchObject({
+      confirm: true,
+      reject: true,
+      cancel: true,
+      // Phase 5 lifecycle actions are not available before confirmation.
+      startPreparation: false,
+      checkout: false,
+      recordReturn: false,
+      complete: false,
+    });
 
     const customerView = JSON.stringify(
       (await customer.get(`/customer/reservations/${reference}`)).body,

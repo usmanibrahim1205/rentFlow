@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { op } from '../../utils/query.js';
+import { ACTIVE_MAINTENANCE, MaintenanceRecord } from '../operations/maintenance.model.js';
 import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
 import { Equipment } from './equipment.model.js';
 import { EquipmentUnit, UNIT_STATUS_TRANSITIONS } from './unit.model.js';
@@ -115,6 +117,30 @@ export const unitsService = {
           unit.status === 'retired'
             ? 'Retired units cannot return to service'
             : `A unit cannot change from ${unit.status} to ${status}`,
+        );
+      }
+
+      // Phase 5: custody and maintenance records own these transitions.
+      if ((unit.physicalState ?? 'in_stock') !== 'in_stock') {
+        throw new ApiError(
+          409,
+          'UNIT_IN_CUSTODY',
+          unit.physicalState === 'checked_out'
+            ? `Unit ${unit.assetCode} is with a customer`
+            : `Unit ${unit.assetCode} is awaiting inspection`,
+        );
+      }
+      if (
+        status === 'available' &&
+        (await MaintenanceRecord.exists({
+          unit: unit._id,
+          status: op({ $in: ACTIVE_MAINTENANCE }),
+        }).session(session))
+      ) {
+        throw new ApiError(
+          409,
+          'MAINTENANCE_OPEN',
+          `Unit ${unit.assetCode} has an open maintenance record. Complete it to return the unit to service.`,
         );
       }
 

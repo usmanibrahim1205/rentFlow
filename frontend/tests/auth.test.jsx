@@ -129,7 +129,7 @@ describe('vendor sign-in', () => {
     type('Password', 'vendor password 123');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(await screen.findByRole('heading', { name: 'Business overview' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/vendor');
     expect(bodyOf(callsTo(fetchMock, 'POST /auth/login')[0]).portal).toBe('vendor');
   });
@@ -247,7 +247,7 @@ describe('signed-in users', () => {
     mockApi({ 'GET /auth/me': { body: { user: vendorUser } } });
     const { router } = renderApp('/login');
 
-    await screen.findByRole('heading', { name: 'Business overview' });
+    await screen.findByRole('heading', { name: 'Today’s operations' });
     expect(router.state.location.pathname).toBe('/vendor');
   });
 });

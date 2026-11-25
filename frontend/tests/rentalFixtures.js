@@ -93,3 +93,86 @@ export function customerReservation(overrides = {}) {
     ...overrides,
   };
 }
+
+/** Every vendor action flag, all false (spread and override the ones a test needs). */
+export const NO_ACTIONS = Object.freeze({
+  confirm: false,
+  reject: false,
+  cancel: false,
+  startPreparation: false,
+  prepare: false,
+  markReady: false,
+  checkout: false,
+  recordReturn: false,
+  extend: false,
+  inspect: false,
+  reassign: false,
+  complete: false,
+  recordPayment: false,
+});
+
+/** One allocation record as the vendor API returns it. */
+export function allocation(unitId, assetCode, overrides = {}) {
+  return {
+    id: `a-${unitId}`,
+    unit: { id: unitId, assetCode },
+    equipment: 'e00000000000000000000001',
+    itemIndex: 0,
+    state: 'allocated',
+    preparedAt: null,
+    preparationNotes: '',
+    accessoriesVerified: [],
+    checkedOutAt: null,
+    outgoingCondition: null,
+    returnedAt: null,
+    returnedAccessories: [],
+    missingAccessories: [],
+    customerReportedIssues: '',
+    returnNotes: '',
+    overdueSince: null,
+    lateFee: null,
+    inspection: null,
+    evidence: [],
+    ...overrides,
+  };
+}
+
+/** Phase 5 fields of the vendor reservation shape (two allocated units by default). */
+export function phase5Fields(overrides = {}) {
+  return {
+    originalEndAt: '2099-01-02T07:00:00.000Z',
+    bufferMinutes: 60,
+    policy: null,
+    preparation: { startedAt: null, readyAt: null },
+    checkout: null,
+    allocations: [allocation('u1', 'CAM-001'), allocation('u2', 'CAM-002')],
+    extensions: [],
+    attention: [],
+    allocationHistory: [],
+    completion: null,
+    ...overrides,
+  };
+}
+
+/** GET /vendor/reservations/:id/finance body. */
+export function financeView(overrides = {}) {
+  return {
+    summary: {
+      currency: 'PKR',
+      charges: 0,
+      revenue: 0,
+      paid: 0,
+      balance: 0,
+      expectedBalance: 0,
+      depositRequired: 40000,
+      depositCollected: 0,
+      depositHeld: 0,
+      rentalChargePosted: false,
+      totals: {},
+    },
+    lateFees: { finalized: 0, estimated: 0, estimatedUnits: 0, overdueMinutes: 0, policy: null },
+    entries: [],
+    inspections: [],
+    ...overrides,
+  };
+}

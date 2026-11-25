@@ -63,7 +63,7 @@ describe('protected routes', () => {
     expect(await screen.findByRole('heading', { name: 'Staff sign in' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/vendor/login');
     expect(router.state.location.state.from.pathname).toBe('/vendor');
-    expect(screen.queryByText('Business overview')).toBeNull();
+    expect(screen.queryByText('Today’s operations')).toBeNull();
   });
 
   it('sends signed-out visitors of the customer account to customer sign-in', async () => {
@@ -78,7 +78,7 @@ describe('protected routes', () => {
     mockApi(signedInAs(vendorUser));
     renderApp('/vendor');
 
-    expect(await screen.findByRole('heading', { name: 'Business overview' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(screen.getByText('Vendor portal', { selector: 'p' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Vendor portal' })).toBeTruthy();
   });
@@ -88,7 +88,7 @@ describe('protected routes', () => {
     renderApp('/vendor');
 
     expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeTruthy();
-    expect(screen.queryByText('Business overview')).toBeNull();
+    expect(screen.queryByText('Today’s operations')).toBeNull();
     expect(screen.getByRole('link', { name: 'Go to your account' }).getAttribute('href')).toBe(
       '/account',
     );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
@@ -12,6 +12,10 @@ import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import QuoteBreakdown from '../rental/QuoteBreakdown.jsx';
 import StatusHistory from '../rental/StatusHistory.jsx';
+import FinancePanel from '../operations/FinancePanel.jsx';
+import { CheckoutForm, ExtensionForm, ReturnForm } from '../operations/HandoverForms.jsx';
+import { operationsApi } from '../operations/operations.api.js';
+import UnitsPanel from '../operations/UnitsPanel.jsx';
 import { vendorReservationsApi } from './vendorReservations.api.js';
 
 /** Inline action needing a reason (reject / cancel). */
@@ -82,6 +86,7 @@ export default function VendorReservationDetailPage() {
     );
   }
   const r = resource.data;
+  const openFlags = r.attention.filter((flag) => !flag.resolvedAt);
 
   async function act(action) {
     setActionError(null);
@@ -107,6 +112,11 @@ export default function VendorReservationDetailPage() {
             <span>
               {formatDateTime(r.startAt)} → {formatDateTime(r.endAt)} PKT
             </span>
+            {r.originalEndAt && r.originalEndAt !== r.endAt && (
+              <span className="text-xs text-muted">
+                (originally until {formatDateTime(r.originalEndAt)})
+              </span>
+            )}
           </>
         }
       />
@@ -130,6 +140,26 @@ export default function VendorReservationDetailPage() {
               Confirm reservation
             </button>
           )}
+          {r.allowedActions.startPreparation && (
+            <button
+              type="button"
+              className={buttonStyles.primary}
+              onClick={() => act(() => operationsApi.startPreparation(r.id))}
+            >
+              Start preparation
+            </button>
+          )}
+          {r.status === 'preparing' && (
+            <button
+              type="button"
+              className={buttonStyles.primary}
+              disabled={!r.allowedActions.markReady}
+              title={r.allowedActions.markReady ? undefined : 'Prepare every unit first'}
+              onClick={() => act(() => operationsApi.markReady(r.id))}
+            >
+              Mark ready for pickup
+            </button>
+          )}
           {r.allowedActions.reject && (
             <ReasonAction
               label="Reject"
@@ -149,40 +179,41 @@ export default function VendorReservationDetailPage() {
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-8">
-          <section className="border-t border-line pt-6">
-            <h2 className="mb-3 text-base font-semibold">Allocated equipment</h2>
-            <ul className="divide-y divide-line text-sm">
-              {r.items.map((item, index) => (
-                <li
-                  key={`${item.equipment.id}-${index}`}
-                  className="flex flex-wrap justify-between gap-3 py-2.5"
-                >
-                  <div>
-                    <Link
-                      to={`/vendor/inventory/${item.equipment.id}`}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {item.quantity} × {item.equipment.name}
-                    </Link>
-                    {item.package && (
-                      <p className="text-xs text-muted">Package: {item.package.name}</p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {item.units.map((unit) => (
-                      <Link
-                        key={unit.id}
-                        to={`/vendor/units/${unit.id}`}
-                        className="rounded border border-line px-1.5 py-0.5 font-mono text-xs hover:border-ink"
-                      >
-                        {unit.assetCode}
-                      </Link>
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {openFlags.length > 0 && (
+            <section
+              aria-label="Needs attention"
+              className="rounded-md border border-danger/30 bg-danger/5 p-4 text-sm"
+            >
+              <h2 className="font-semibold text-danger">Needs attention</h2>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {openFlags.map((flag) => (
+                  <li key={flag.id}>{flag.message}</li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-ink-soft">
+                Nothing was changed automatically. Replace the unit below, contact the customer, or
+                cancel the reservation.
+              </p>
+            </section>
+          )}
+
+          <UnitsPanel reservation={r} onChange={resource.setData} />
+          {r.allowedActions.checkout && <CheckoutForm reservation={r} onDone={resource.setData} />}
+          {r.allowedActions.recordReturn && (
+            <ReturnForm key={r.updatedAt} reservation={r} onDone={resource.setData} />
+          )}
+          {r.allowedActions.extend && (
+            <ExtensionForm
+              reservation={r}
+              title="Extend rental"
+              quote={(endAt) => operationsApi.extensionQuote(r.id, endAt)}
+              extend={(body, key) => operationsApi.extend(r.id, body, key)}
+              onDone={resource.setData}
+            />
+          )}
+          {!['pending_confirmation', 'rejected', 'expired'].includes(r.status) && (
+            <FinancePanel reservation={r} onChange={resource.setData} />
+          )}
 
           <section className="border-t border-line pt-6">
             <h2 className="mb-3 text-base font-semibold">Pricing (fixed at booking)</h2>

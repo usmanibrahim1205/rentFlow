@@ -147,7 +147,21 @@ export const customerListQuery = z.object({
 });
 
 export const vendorListQuery = z.object({
-  status: param(z.enum([...RESERVATION_STATUSES, 'all', 'active']).default('all')),
+  status: param(z.enum([...RESERVATION_STATUSES, 'all', 'open']).default('all')),
+  // Phase 5 work queues (see operations/queues.js); combined with the other filters.
+  queue: param(
+    z
+      .enum([
+        'preparation',
+        'pickup',
+        'returns',
+        'overdue',
+        'inspection',
+        'attention',
+        'settlement',
+      ])
+      .optional(),
+  ),
   search: param(z.string().trim().max(100).optional()),
   from: param(dateOnly.optional()),
   to: param(dateOnly.optional()),

@@ -1,27 +1,70 @@
 import mongoose from 'mongoose';
 
 /**
- * Phase 4 statuses. Phase 5 adds lifecycle states (preparation, checked out,
- * returned, …) by extending this list and the transition table — existing
- * documents stay valid because nothing here depends on the list being final.
+ * Full rental lifecycle (Phase 5). Phase 4 documents only ever used the first
+ * five values, so they remain valid as-is.
  */
 export const RESERVATION_STATUSES = Object.freeze([
   'pending_confirmation',
   'confirmed',
+  'preparing',
+  'ready_for_pickup',
+  'active',
+  'overdue',
+  'partially_returned',
+  'awaiting_inspection',
+  'completed',
   'rejected',
   'cancelled',
   'expired',
 ]);
 
-export const TERMINAL_STATUSES = Object.freeze(['rejected', 'cancelled', 'expired']);
+export const TERMINAL_STATUSES = Object.freeze(['completed', 'rejected', 'cancelled', 'expired']);
 
+/** Before checkout: units are scheduled but not yet with the customer. */
+export const PRE_CHECKOUT_STATUSES = Object.freeze([
+  'pending_confirmation',
+  'confirmed',
+  'preparing',
+  'ready_for_pickup',
+]);
+
+/** After checkout: at least one unit has left the shop. */
+export const RENTAL_STATUSES = Object.freeze([
+  'active',
+  'overdue',
+  'partially_returned',
+  'awaiting_inspection',
+]);
+
+/**
+ * Every allowed status change. Anything not listed is refused. The
+ * post-checkout statuses are derived from the allocations (see lifecycle.js);
+ * these edges are the only ways they can change.
+ */
 export const RESERVATION_TRANSITIONS = Object.freeze({
   pending_confirmation: ['confirmed', 'rejected', 'cancelled', 'expired'],
-  confirmed: ['cancelled'],
+  confirmed: ['preparing', 'cancelled'],
+  preparing: ['ready_for_pickup', 'cancelled'],
+  ready_for_pickup: ['active', 'preparing', 'cancelled'],
+  active: ['overdue', 'partially_returned', 'awaiting_inspection'],
+  overdue: ['active', 'partially_returned', 'awaiting_inspection'],
+  partially_returned: ['overdue', 'active', 'awaiting_inspection'],
+  awaiting_inspection: ['completed'],
+  completed: [],
   rejected: [],
   cancelled: [],
   expired: [],
 });
+
+/** Physical lifecycle of one allocated unit within a reservation. */
+export const ALLOCATION_STATES = Object.freeze([
+  'allocated',
+  'prepared',
+  'checked_out',
+  'returned',
+  'inspected',
+]);
 
 const { ObjectId } = mongoose.Schema.Types;
 const pkr = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
@@ -80,6 +123,138 @@ const historySchema = new mongoose.Schema(
   { _id: false },
 );
 
+// ---- Phase 5: lifecycle records -------------------------------------------
+
+const evidenceSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true }, // private evidence storage key
+    stage: { type: String, enum: ['checkout', 'return', 'inspection'], required: true },
+    contentType: { type: String, required: true },
+    size: { type: Number, required: true },
+    uploadedBy: { type: ObjectId, ref: 'User', required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const conditionSchema = new mongoose.Schema(
+  {
+    grade: { type: String, default: null },
+    notes: { type: String, default: '' },
+    accessories: [{ type: String }],
+  },
+  { _id: false },
+);
+
+/**
+ * Physical lifecycle of ONE allocated unit:
+ * allocated → prepared → checked_out → returned → inspected.
+ * The reservation status is derived from these records after checkout.
+ */
+const allocationSchema = new mongoose.Schema({
+  unit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
+  equipment: { type: ObjectId, ref: 'Equipment', required: true },
+  itemIndex: { type: Number, required: true },
+  assetCode: { type: String, default: '' },
+  state: {
+    type: String,
+    enum: ['allocated', 'prepared', 'checked_out', 'returned', 'inspected'],
+    default: 'allocated',
+  },
+  preparedAt: { type: Date, default: null },
+  preparedBy: { type: ObjectId, ref: 'User', default: null },
+  preparationNotes: { type: String, default: '' },
+  accessoriesVerified: [{ type: String }],
+  checkedOutAt: { type: Date, default: null },
+  checkedOutBy: { type: ObjectId, ref: 'User', default: null },
+  outgoingCondition: { type: conditionSchema, default: null },
+  returnedAt: { type: Date, default: null },
+  returnedBy: { type: ObjectId, ref: 'User', default: null },
+  returnedAccessories: [{ type: String }],
+  missingAccessories: [{ type: String }],
+  customerReportedIssues: { type: String, default: '' },
+  returnNotes: { type: String, default: '' },
+  // Idempotency-Key of the return request that brought this unit back (replays).
+  returnKey: { type: String, default: null },
+  // Set by the overdue sweep the first time this unit is outstanding past the end.
+  overdueSince: { type: Date, default: null },
+  lateFee: {
+    overdueMinutes: { type: Number, default: 0 },
+    billableHours: { type: Number, default: 0 },
+    amount: { type: Number, default: 0 },
+    finalizedAt: { type: Date, default: null },
+  },
+  inspection: { type: ObjectId, ref: 'Inspection', default: null },
+  inspectionResult: { type: String, enum: ['pass', 'fail', null], default: null },
+  evidence: { type: [evidenceSchema], default: [] },
+});
+
+const extensionSchema = new mongoose.Schema({
+  fromEndAt: { type: Date, required: true },
+  toEndAt: { type: Date, required: true },
+  units: [{ type: ObjectId, ref: 'EquipmentUnit' }],
+  lines: [
+    {
+      _id: false,
+      itemIndex: Number,
+      quantity: Number,
+      unitCharge: Number,
+      charge: Number,
+    },
+  ],
+  totalCharge: { type: Number, required: true, min: 0 },
+  // Late fees accrued up to the extension (vendor extending an overdue rental).
+  lateFeesPosted: { type: Number, default: 0 },
+  actorType: { type: String, enum: ['customer', 'vendor'], required: true },
+  actor: { type: ObjectId, ref: 'User', required: true },
+  idempotencyKey: { type: String, default: null },
+  at: { type: Date, required: true },
+});
+
+/** Something a vendor must look at (e.g. an allocated unit went into maintenance). */
+const attentionSchema = new mongoose.Schema({
+  type: {
+    type: String,
+    enum: ['unit_unavailable', 'late_return_risk', 'turnaround_risk'],
+    required: true,
+  },
+  unit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
+  allocation: { type: ObjectId, default: null },
+  maintenance: { type: ObjectId, ref: 'MaintenanceRecord', default: null },
+  sourceReservation: { type: ObjectId, ref: 'Reservation', default: null },
+  message: { type: String, required: true },
+  detectedAt: { type: Date, required: true },
+  resolvedAt: { type: Date, default: null },
+  resolution: { type: String, default: '' },
+});
+
+const reassignmentSchema = new mongoose.Schema(
+  {
+    allocation: { type: ObjectId, required: true },
+    fromUnit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
+    fromAssetCode: { type: String, default: '' },
+    toUnit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
+    toAssetCode: { type: String, default: '' },
+    reason: { type: String, required: true },
+    by: { type: ObjectId, ref: 'User', required: true },
+    at: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+const policySchema = new mongoose.Schema(
+  {
+    version: { type: Number, required: true },
+    turnaroundMinutes: { type: Number, required: true },
+    lateFee: {
+      graceMinutes: { type: Number, required: true },
+      hourlyFeePerUnit: { type: Number, required: true },
+    },
+    snapshotAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const reservationSchema = new mongoose.Schema(
   {
     reference: { type: String, required: true },
@@ -112,6 +287,39 @@ const reservationSchema = new mongoose.Schema(
     // Customer-scoped idempotency for creation.
     idempotencyKey: { type: String, default: undefined },
     requestHash: { type: String, default: undefined },
+
+    // ---- Phase 5 (all optional, so Phase 4 documents stay valid) ----------
+    // The period as first agreed; `endAt` moves with extensions.
+    originalEndAt: { type: Date, default: null },
+    // Turnaround buffer applied when this reservation was booked (0 = Phase 4).
+    bufferMinutes: { type: Number, default: 0 },
+    allocations: { type: [allocationSchema], default: undefined },
+    allocationHistory: { type: [reassignmentSchema], default: [] },
+    extensions: { type: [extensionSchema], default: [] },
+    preparation: {
+      startedAt: { type: Date, default: null },
+      startedBy: { type: ObjectId, ref: 'User', default: null },
+      readyAt: { type: Date, default: null },
+      readyBy: { type: ObjectId, ref: 'User', default: null },
+    },
+    checkout: {
+      at: { type: Date, default: null },
+      by: { type: ObjectId, ref: 'User', default: null },
+      customerAcknowledged: { type: Boolean, default: false },
+      notes: { type: String, default: '' },
+      idempotencyKey: { type: String, default: null },
+    },
+    // Operational policy (late fees, turnaround) snapshotted at confirmation.
+    policy: { type: policySchema, default: null },
+    attention: { type: [attentionSchema], default: [] },
+    completion: {
+      at: { type: Date, default: null },
+      by: { type: ObjectId, ref: 'User', default: null },
+      financialStatus: { type: String, enum: ['settled', 'outstanding', null], default: null },
+      note: { type: String, default: '' },
+    },
+    // Concurrency token for money movements on this reservation.
+    financeRevision: { type: Number, default: 0 },
   },
   { timestamps: true },
 );
@@ -130,6 +338,9 @@ reservationSchema.index(
   { customer: 1, idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
+reservationSchema.index({ 'allocations.unit': 1, status: 1 }); // unit custody / history
+reservationSchema.index({ status: 1, endAt: 1 }); // overdue sweep, expected returns
+reservationSchema.index({ 'attention.resolvedAt': 1 }, { sparse: true }); // vendor attention queue
 
 export const Reservation =
   mongoose.models.Reservation ?? mongoose.model('Reservation', reservationSchema);
