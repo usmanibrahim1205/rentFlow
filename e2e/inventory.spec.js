@@ -36,7 +36,7 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await page.getByLabel('Email').fill(E2E_VENDOR.email);
     await page.getByLabel('Password').fill(E2E_VENDOR.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('heading', { name: 'Business overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Today’s operations' })).toBeVisible();
   });
 
   test('2. vendor creates a category', async () => {

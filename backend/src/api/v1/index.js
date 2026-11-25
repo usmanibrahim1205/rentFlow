@@ -9,6 +9,10 @@ import {
   createPublicPackageRoutes,
   createVendorPackageRoutes,
 } from '../../modules/packages/packages.js';
+import {
+  createCustomerOperationsRoutes,
+  createVendorOperationsRoutes,
+} from '../../modules/operations/operations.routes.js';
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
 import {
   createCustomerReservationRoutes,
@@ -18,7 +22,7 @@ import {
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 
-export function createApiV1Router(env, { imageStorage }) {
+export function createApiV1Router(env, { imageStorage, evidenceStorage }) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
@@ -39,12 +43,14 @@ export function createApiV1Router(env, { imageStorage }) {
   // Role-restricted areas. The role guard covers every route mounted inside them.
   const customer = createPortalRoutes('customer', { authenticate });
   customer.use(createCustomerReservationRoutes({ reservations }));
+  customer.use(createCustomerOperationsRoutes());
   router.use('/customer', customer);
 
   const vendor = createPortalRoutes('vendor', { authenticate });
   vendor.use(createVendorInventoryRoutes({ imageStorage }));
   vendor.use(createVendorPackageRoutes());
   vendor.use(createVendorReservationRoutes({ reservations }));
+  vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
   router.use('/vendor', vendor);
 
   return router;

@@ -4,7 +4,8 @@
  * and uploads go to a temporary directory that is removed afterwards.
  *
  * Also starts a small TEST-ONLY control server (127.0.0.1, separate port) so
- * the hold-expiration scenario does not have to wait 30 real minutes. It is
+ * the hold-expiration and rental-period scenarios (pickup now, overdue) do not
+ * have to wait real hours. It is
  * part of the e2e harness, not of the application.
  */
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -16,6 +17,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../../backend/src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../backend/src/config/database.js';
 import { loadEnv } from '../../backend/src/config/env.js';
+import { runOperationsSweep } from '../../backend/src/modules/operations/overdue.js';
 import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
 import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
 import { createUser } from '../../backend/src/modules/users/users.service.js';
@@ -63,6 +65,21 @@ const control = http
       const expired = await expireStaleHolds();
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ expired }));
+      return;
+    }
+    // Test-only time travel: move a reservation's period relative to now
+    // (minutes; whole minutes so datetime inputs line up), then sweep.
+    if (req.method === 'POST' && url.pathname === '/shift-period') {
+      const now = Math.floor(Date.now() / 60_000) * 60_000;
+      const startAt = new Date(now + Number(url.searchParams.get('startMinutes')) * 60_000);
+      const endAt = new Date(now + Number(url.searchParams.get('endMinutes')) * 60_000);
+      const result = await Reservation.updateOne(
+        { reference: url.searchParams.get('reference') },
+        { $set: { startAt, endAt, originalEndAt: endAt } },
+      );
+      const sweep = await runOperationsSweep();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ matched: result.matchedCount, ...sweep }));
       return;
     }
     res.statusCode = 404;

@@ -7,13 +7,16 @@ const tabClass = (active) =>
   ].join(' ');
 
 const TABS = [
-  { to: '/vendor', label: 'Overview', end: true },
+  { to: '/vendor', label: 'Dashboard', end: true },
   { to: '/vendor/reservations', label: 'Reservations' },
+  { to: '/vendor/maintenance', label: 'Maintenance' },
   { to: '/vendor/calendar', label: 'Calendar' },
   // Unit pages live under /vendor/units but belong to the Inventory section.
   { to: '/vendor/inventory', label: 'Inventory', alsoActive: '/vendor/units' },
   { to: '/vendor/packages', label: 'Packages' },
   { to: '/vendor/categories', label: 'Categories' },
+  { to: '/vendor/overview', label: 'Stock summary' },
+  { to: '/vendor/settings', label: 'Settings' },
   { to: '/vendor/account', label: 'Profile' },
 ];
 

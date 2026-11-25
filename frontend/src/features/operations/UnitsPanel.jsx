@@ -1,0 +1,319 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import SelectField from '../../components/form/SelectField.jsx';
+import TextAreaField from '../../components/form/TextAreaField.jsx';
+import TextField from '../../components/form/TextField.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import { buttonStyles } from '../../components/ui/styles.js';
+import { assetUrl } from '../../lib/config.js';
+import { ALLOCATION_STATE_LABELS, formatPKR } from '../../lib/format.js';
+import { formatDateTime } from '../../lib/time.js';
+import { operationsApi } from './operations.api.js';
+import { OperationError, Panel } from './shared.jsx';
+import { CONDITION_OPTIONS, useOperation } from './operations.utils.js';
+
+const STATE_TONES = {
+  allocated: 'neutral',
+  prepared: 'positive',
+  checked_out: 'warning',
+  returned: 'warning',
+  inspected: 'positive',
+};
+
+const EVIDENCE_STAGE = { prepared: 'checkout', checked_out: 'return', returned: 'inspection' };
+
+function ReplaceUnit({ reservation, allocation, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [candidates, setCandidates] = useState(null);
+  const [choice, setChoice] = useState('');
+  const [reason, setReason] = useState('');
+  const op = useOperation(onDone);
+
+  async function load() {
+    setOpen(true);
+    const result = await op.run(() =>
+      operationsApi.replacements(reservation.id, allocation.unit.id),
+    );
+    if (result) setCandidates(result.items);
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className={buttonStyles.small} onClick={load}>
+        Replace unit
+      </button>
+    );
+  }
+  return (
+    <form
+      className="mt-2 w-full space-y-2 rounded-md border border-line p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        op.run(() =>
+          operationsApi.reassign(reservation.id, allocation.unit.id, { unit: choice, reason }),
+        );
+      }}
+    >
+      <OperationError error={op.error} />
+      {candidates && candidates.length === 0 && (
+        <p className="text-sm text-ink-soft">
+          No other unit of this equipment is free for the whole period (including turnaround).
+        </p>
+      )}
+      {candidates && candidates.length > 0 && (
+        <>
+          <SelectField
+            label={`Replacement for ${allocation.unit.assetCode}`}
+            value={choice}
+            placeholder="Choose a unit"
+            onChange={(event) => setChoice(event.target.value)}
+            options={candidates.map((u) => ({
+              value: u.id,
+              label: `${u.assetCode} (${u.conditionGrade})`,
+            }))}
+          />
+          <TextField
+            label="Reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <button
+            type="submit"
+            className={buttonStyles.primary}
+            disabled={op.busy || !choice || reason.trim().length < 3}
+          >
+            Reassign
+          </button>
+        </>
+      )}
+      <button type="button" className={buttonStyles.ghost} onClick={() => setOpen(false)}>
+        Close
+      </button>
+    </form>
+  );
+}
+
+function InspectionForm({ reservation, allocation, onDone }) {
+  const [form, setForm] = useState({
+    result: 'pass',
+    conditionGrade: allocation.outgoingCondition?.grade ?? 'good',
+    damageDescription: '',
+    faultDescription: '',
+    notes: '',
+    recommendedAction: 'none',
+  });
+  const op = useOperation((doc, result) => onDone(doc, result.affectedReservations ?? []));
+  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
+
+  return (
+    <form
+      aria-label={`Inspect ${allocation.unit.assetCode}`}
+      className="mt-3 w-full space-y-3 rounded-md border border-line p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        op.run(() => operationsApi.inspect(reservation.id, allocation.unit.id, form));
+      }}
+    >
+      <p className="text-xs text-ink-soft">
+        Out: {allocation.outgoingCondition?.grade ?? '—'}
+        {allocation.outgoingCondition?.notes ? ` — ${allocation.outgoingCondition.notes}` : ''}.
+        {allocation.missingAccessories.length > 0 &&
+          ` Missing at return: ${allocation.missingAccessories.join(', ')}.`}
+        {allocation.customerReportedIssues &&
+          ` Customer reported: ${allocation.customerReportedIssues}.`}
+      </p>
+      <OperationError error={op.error} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SelectField
+          label="Result"
+          value={form.result}
+          onChange={set('result')}
+          options={[
+            { value: 'pass', label: 'Pass — back on the shelf' },
+            { value: 'fail', label: 'Fail — send to maintenance' },
+          ]}
+        />
+        <SelectField
+          label="Condition"
+          value={form.conditionGrade}
+          onChange={set('conditionGrade')}
+          options={CONDITION_OPTIONS}
+        />
+        <SelectField
+          label="Recommended action"
+          value={form.recommendedAction}
+          onChange={set('recommendedAction')}
+          options={['none', 'clean', 'repair', 'replace_part', 'retire'].map((v) => ({
+            value: v,
+            label: v.replace('_', ' '),
+          }))}
+        />
+      </div>
+      <TextField
+        label="Damage found"
+        value={form.damageDescription}
+        onChange={set('damageDescription')}
+      />
+      {form.result === 'fail' && (
+        <TextField
+          label="Fault (opens a maintenance record)"
+          value={form.faultDescription}
+          onChange={set('faultDescription')}
+          required
+        />
+      )}
+      <TextAreaField
+        label="Internal notes"
+        hint="Staff only — never shown to the customer."
+        rows={2}
+        value={form.notes}
+        onChange={set('notes')}
+      />
+      <button type="submit" className={buttonStyles.primary} disabled={op.busy}>
+        {op.busy ? 'Saving…' : 'Record inspection'}
+      </button>
+    </form>
+  );
+}
+
+function EvidenceUpload({ reservation, allocation, stage, onDone }) {
+  const op = useOperation(onDone);
+  return (
+    <label className="text-xs text-muted">
+      <span className="sr-only">
+        Add {stage} photo for {allocation.unit.assetCode}
+      </span>
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        aria-label={`Add ${stage} photo for ${allocation.unit.assetCode}`}
+        className="block max-w-[14rem] text-xs"
+        disabled={op.busy}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) {
+            op.run(() =>
+              operationsApi.uploadEvidence(reservation.id, allocation.unit.id, stage, file),
+            );
+          }
+        }}
+      />
+      <OperationError error={op.error} />
+    </label>
+  );
+}
+
+/** Every allocated unit with its physical state and the actions its state allows. */
+export default function UnitsPanel({ reservation, onChange }) {
+  const [inspecting, setInspecting] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const prep = useOperation(onChange);
+  const r = reservation;
+  const equipmentName = (a) => r.items[a.itemIndex]?.equipment.name ?? '';
+
+  return (
+    <Panel title="Units" id="units-heading">
+      <OperationError error={prep.error} />
+      {notice && (
+        <p role="status" className="mb-2 text-sm text-accent-strong">
+          {notice}
+        </p>
+      )}
+      <ul className="divide-y divide-line text-sm">
+        {r.allocations.map((a) => (
+          <li key={a.unit.id} className="py-3" data-testid={`unit-${a.unit.assetCode}`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <Link
+                  to={`/vendor/units/${a.unit.id}`}
+                  className="font-mono text-sm font-medium underline-offset-4 hover:underline"
+                >
+                  {a.unit.assetCode}
+                </Link>{' '}
+                <span className="text-ink-soft">{equipmentName(a)}</span>
+                <div className="mt-1 flex flex-wrap gap-2 text-xs text-muted">
+                  <StatusBadge tone={STATE_TONES[a.state]}>
+                    {ALLOCATION_STATE_LABELS[a.state]}
+                  </StatusBadge>
+                  {a.checkedOutAt && <span>Out {formatDateTime(a.checkedOutAt)}</span>}
+                  {a.returnedAt && <span>Back {formatDateTime(a.returnedAt)}</span>}
+                  {a.lateFee && a.lateFee.amount > 0 && (
+                    <span className="text-danger">
+                      Late {a.lateFee.overdueMinutes} min → {formatPKR(a.lateFee.amount)}
+                    </span>
+                  )}
+                  {a.inspection && <span>Inspection: {a.inspection.result}</span>}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {r.allowedActions.prepare && ['allocated', 'prepared'].includes(a.state) && (
+                  <button
+                    type="button"
+                    className={buttonStyles.small}
+                    disabled={prep.busy}
+                    onClick={() =>
+                      prep.run(() =>
+                        operationsApi.prepareUnit(r.id, a.unit.id, { accessoriesVerified: [] }),
+                      )
+                    }
+                  >
+                    {a.state === 'prepared' ? 'Re-check' : 'Mark prepared'}
+                  </button>
+                )}
+                {a.state === 'returned' && (
+                  <button
+                    type="button"
+                    className={buttonStyles.small}
+                    onClick={() => setInspecting(inspecting === a.unit.id ? null : a.unit.id)}
+                  >
+                    Inspect
+                  </button>
+                )}
+                {r.allowedActions.reassign && (
+                  <ReplaceUnit reservation={r} allocation={a} onDone={onChange} />
+                )}
+                {a.id && EVIDENCE_STAGE[a.state] && (
+                  <EvidenceUpload
+                    reservation={r}
+                    allocation={a}
+                    stage={EVIDENCE_STAGE[a.state]}
+                    onDone={onChange}
+                  />
+                )}
+              </div>
+            </div>
+            {a.evidence.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {a.evidence.map((e) => (
+                  <a key={e.key} href={assetUrl(e.url)} target="_blank" rel="noreferrer">
+                    <img
+                      src={assetUrl(e.url)}
+                      alt={`${e.stage} photo of ${a.unit.assetCode}`}
+                      className="size-16 rounded border border-line object-cover"
+                    />
+                  </a>
+                ))}
+              </div>
+            )}
+            {inspecting === a.unit.id && a.state === 'returned' && (
+              <InspectionForm
+                reservation={r}
+                allocation={a}
+                onDone={(doc, affected) => {
+                  setInspecting(null);
+                  setNotice(
+                    affected.length > 0
+                      ? `${a.unit.assetCode} is on maintenance hold. Flagged reservations: ${affected.map((x) => x.reference).join(', ')}`
+                      : null,
+                  );
+                  onChange(doc);
+                }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}

@@ -9,6 +9,7 @@ import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { buttonStyles, filterSelectStyles, inputStyles } from '../../components/ui/styles.js';
 import {
   formatPKR,
+  QUEUE_LABELS,
   RESERVATION_STATUS_LABELS,
   RESERVATION_STATUS_TONES,
 } from '../../lib/format.js';
@@ -16,7 +17,15 @@ import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { vendorReservationsApi } from './vendorReservations.api.js';
 
-const DEFAULTS = { status: 'active', search: '', from: '', to: '', sort: 'start', page: '1' };
+const DEFAULTS = {
+  status: 'open',
+  queue: '',
+  search: '',
+  from: '',
+  to: '',
+  sort: 'start',
+  page: '1',
+};
 
 /** `/vendor/reservations`: server-side filtered, paginated list. */
 export default function VendorReservationsPage() {
@@ -76,9 +85,24 @@ export default function VendorReservationsPage() {
           value={query.status}
           onChange={(event) => update({ status: event.target.value })}
         >
-          <option value="active">Pending + confirmed</option>
+          <option value="open">Open (holding equipment)</option>
           <option value="all">All statuses</option>
           {Object.entries(RESERVATION_STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Work queue"
+          className={filterSelectStyles}
+          value={query.queue}
+          onChange={(event) =>
+            update({ queue: event.target.value, status: event.target.value ? 'all' : query.status })
+          }
+        >
+          <option value="">Any queue</option>
+          {Object.entries(QUEUE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

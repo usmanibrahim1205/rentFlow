@@ -10,6 +10,9 @@ import { RentalPackage } from '../packages/package.model.js';
 import { blockingFilter, freeUnits, isBookable, overlapFilter } from './availability.js';
 import { billableHours, MAX_RENTAL_HOURS, priceLine, quoteVersion, totals } from './pricing.js';
 import { Reservation, RESERVATION_TRANSITIONS } from './reservation.model.js';
+import { getOperationalSettings, policySnapshot } from '../operations/settings.model.js';
+import { effectiveStatus } from '../operations/lifecycle.js';
+import { queueFilter, queueSort } from '../operations/queues.js';
 import { publicQuote } from './serializers.js';
 import { businessMidnight, daysOfMonth, nextDay } from './time.js';
 
@@ -188,10 +191,13 @@ function businessRange(from, days) {
   return { rangeStart: businessMidnight(from), rangeEnd: businessMidnight(to) };
 }
 
-export function effectiveStatus(reservation, now = new Date()) {
-  return reservation.status === 'pending_confirmation' && reservation.holdExpiresAt <= now
-    ? 'expired'
-    : reservation.status;
+// Status as of now (pending holds expire, rentals become overdue) — see operations/lifecycle.js.
+export { effectiveStatus };
+
+/** Configured turnaround buffer in milliseconds. */
+async function bufferMsFor(session) {
+  const settings = await getOperationalSettings(session);
+  return settings.turnaroundMinutes * 60 * 1000;
 }
 
 export function createReservationService({ holdMinutes = 30 } = {}) {
@@ -203,6 +209,7 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
     const hours = validatePeriod(input, now);
     const lines = await resolveSelection(input);
     const { priced, pricing, version } = priceSelection(lines, input, hours);
+    const bufferMs = await bufferMsFor();
 
     const availability = [];
     for (const { equipment, needed } of demandByEquipment(priced)) {
@@ -211,6 +218,7 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
         startAt: input.startAt,
         endAt: input.endAt,
         now,
+        bufferMs,
       });
       availability.push({
         equipment,
@@ -264,11 +272,18 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
    * Allocates units for every line inside `session`. All-or-nothing: if any
    * equipment item lacks capacity, nothing is written.
    */
-  async function allocate(lines, { startAt, endAt, now, session }) {
+  async function allocate(lines, { startAt, endAt, now, session, bufferMs }) {
     const shortages = [];
     const pools = new Map();
     for (const { equipment, needed } of demandByEquipment(lines)) {
-      const free = await freeUnits({ equipmentId: equipment._id, startAt, endAt, now, session });
+      const free = await freeUnits({
+        equipmentId: equipment._id,
+        startAt,
+        endAt,
+        now,
+        session,
+        bufferMs,
+      });
       if (free.length < needed) shortages.push(shortageDetail(equipment, needed, free.length));
       else pools.set(String(equipment._id), free.slice(0, needed));
     }
@@ -333,11 +348,13 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
           const { priced, pricing, version } = priceSelection(lines, input, hours);
           if (version !== input.quoteVersion) throw new QuoteChanged();
 
+          const settings = await getOperationalSettings(session);
           const unitsPerLine = await allocate(priced, {
             startAt: input.startAt,
             endAt: input.endAt,
             now,
             session,
+            bufferMs: settings.turnaroundMinutes * 60 * 1000,
           });
           const allocatedUnits = unitsPerLine.flat().map((unit) => unit._id);
           await touchAllocationRecords({
@@ -379,6 +396,17 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
                 pricing,
                 holdExpiresAt: new Date(now.getTime() + holdMs),
                 customerNotes: input.customerNotes,
+                originalEndAt: input.endAt,
+                bufferMinutes: settings.turnaroundMinutes,
+                allocations: unitsPerLine.flatMap((units, itemIndex) =>
+                  units.map((unit) => ({
+                    unit: unit._id,
+                    equipment: priced[itemIndex].equipment._id,
+                    itemIndex,
+                    assetCode: unit.assetCode,
+                    state: 'allocated',
+                  })),
+                ),
                 statusHistory: [
                   {
                     from: null,
@@ -477,7 +505,11 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
           $set: {
             status: to,
             statusReason: reason,
-            ...(to === 'confirmed' && { holdExpiresAt: null }),
+            ...(to === 'confirmed' && {
+              holdExpiresAt: null,
+              // Late-fee / turnaround policy in force when the booking was agreed.
+              policy: policySnapshot(await getOperationalSettings(session), now),
+            }),
           },
           $push: {
             statusHistory: { from: current.status, to, at: now, actorType, actor, reason },
@@ -502,7 +534,21 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
 
   function statusFilter(status, now) {
     if (status === 'all') return {};
-    if (status === 'active') return blockingFilter(now);
+    // Every reservation currently holding units (pending with a live hold … rentals out).
+    if (status === 'open') return blockingFilter(now);
+    // Rental statuses are time-dependent: show what is true now, even if the
+    // overdue sweep has not run yet.
+    if (status === 'overdue') {
+      return {
+        $or: [
+          { status: 'overdue' },
+          { status: op({ $in: ['active', 'partially_returned'] }), endAt: op({ $lte: now }) },
+        ],
+      };
+    }
+    if (status === 'active' || status === 'partially_returned') {
+      return { status, endAt: op({ $gt: now }) };
+    }
     if (status === 'pending_confirmation') {
       return { status: 'pending_confirmation', holdExpiresAt: op({ $gt: now }) };
     }
@@ -623,9 +669,10 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
       });
     },
 
-    async listForVendor({ status, search, from, to, sort, page, limit }) {
+    async listForVendor({ status, queue, search, from, to, sort, page, limit }) {
       const now = new Date();
       const clauses = [statusFilter(status, now)];
+      if (queue) clauses.push(queueFilter(queue, now));
       if (search) {
         clauses.push({
           $or: containsAny(
@@ -641,7 +688,12 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
       }
       const filter = { $and: clauses.filter((c) => Object.keys(c).length > 0) };
       if (filter.$and.length === 0) delete filter.$and;
-      const order = sort === 'newest' ? { createdAt: -1, _id: -1 } : { startAt: 1, _id: 1 };
+      const order =
+        sort === 'newest'
+          ? { createdAt: -1, _id: -1 }
+          : queue
+            ? queueSort(queue)
+            : { startAt: 1, _id: 1 };
       return paginate(Reservation.find(filter).sort(order), Reservation.countDocuments(filter), {
         page,
         limit,

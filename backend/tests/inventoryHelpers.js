@@ -41,12 +41,19 @@ export function client(app) {
     get: (url) => agent.get(`/api/v1${url}`),
     post: unsafe('post'),
     patch: unsafe('patch'),
+    put: unsafe('put'),
     delete: unsafe('delete'),
-    upload: async (url, buffer, filename = 'photo.png', contentType = 'image/png') => {
+    upload: async (
+      url,
+      buffer,
+      filename = 'photo.png',
+      contentType = 'image/png',
+      headers = {},
+    ) => {
       const csrf = await token();
       return agent
         .post(`/api/v1${url}`)
-        .set('X-CSRF-Token', csrf)
+        .set({ ...headers, 'X-CSRF-Token': csrf })
         .attach('image', buffer, { filename, contentType });
     },
   };

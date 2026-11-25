@@ -35,6 +35,15 @@ const unitSchema = new mongoose.Schema(
     // increments it, so concurrent transactions touching the same unit hit a
     // write conflict and one of them retries with fresh data.
     allocationRevision: { type: Number, default: 0 },
+    // Physical custody, independent of the operational status above:
+    // in_stock → checked_out (with a customer) → awaiting_inspection → in_stock.
+    // Only an in_stock, available unit can be handed to a customer.
+    physicalState: {
+      type: String,
+      enum: ['in_stock', 'checked_out', 'awaiting_inspection'],
+      default: 'in_stock',
+    },
+    custodyReservation: { type: mongoose.Schema.Types.ObjectId, ref: 'Reservation', default: null },
   },
   { timestamps: true, optimisticConcurrency: true },
 );

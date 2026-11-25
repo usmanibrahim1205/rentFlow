@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { supportsTransactions } from './config/transactions.js';
+import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
 
 let env;
@@ -15,6 +16,7 @@ try {
 
 let server;
 let stopExpirySweeper = () => {};
+let stopOperationsSweeper = () => {};
 let shuttingDown = false;
 
 async function shutdown(reason, exitCode = 0) {
@@ -30,6 +32,7 @@ async function shutdown(reason, exitCode = 0) {
 
   try {
     stopExpirySweeper();
+    stopOperationsSweeper();
     if (server?.listening) {
       // Stop accepting new connections and let in-flight requests finish.
       await new Promise((resolve, reject) => {
@@ -73,6 +76,10 @@ async function start() {
     );
   }
   stopExpirySweeper = startExpirySweeper({ intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000 });
+  // Overdue rentals and booking risks (same cadence; idempotent across servers).
+  stopOperationsSweeper = startOperationsSweeper({
+    intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
+  });
 
   server = app.listen(env.PORT, (error) => {
     if (error) {

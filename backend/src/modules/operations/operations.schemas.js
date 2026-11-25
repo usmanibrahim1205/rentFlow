@@ -1,0 +1,211 @@
+import { z } from 'zod';
+import { objectId } from '../inventory/inventory.schemas.js';
+import { CONDITION_GRADES } from '../inventory/unit.model.js';
+import { MANUAL_ENTRY_TYPES } from './finance.service.js';
+import { PAYMENT_METHODS } from './ledger.model.js';
+
+/**
+ * Request bodies for the rental lifecycle. Note what is never accepted:
+ * timestamps (checkout / return times are the server clock), unit states,
+ * reservation status, late fees, totals or balances, and the acting vendor.
+ */
+
+const hasControlChars = (value) =>
+  [...value].some((char) => {
+    const code = char.charCodeAt(0);
+    return (code < 32 && !'\t\n\r'.includes(char)) || code === 127;
+  });
+
+const text = (label, max) =>
+  z
+    .string()
+    .trim()
+    .max(max, `${label} must be at most ${max} characters`)
+    .refine((value) => !hasControlChars(value), {
+      message: `${label} contains invalid characters`,
+    });
+
+const required = (label, max, min = 3) =>
+  text(label, max).pipe(z.string().min(min, `${label} is required (at least ${min} characters)`));
+
+const accessoryList = z
+  .array(text('Accessory', 80).pipe(z.string().min(1)))
+  .max(30, 'At most 30 accessories')
+  .default([])
+  .transform((list) => [...new Set(list)]);
+
+const amount = (label) =>
+  z
+    .number({ error: `${label} must be a number` })
+    .int(`${label} must be whole rupees`)
+    .min(1, `${label} must be at least Rs 1`)
+    .max(100_000_000, `${label} is too large`);
+
+const timestamp = (label) =>
+  z
+    .string({ error: `${label} is required` })
+    .pipe(z.iso.datetime({ offset: true, error: `${label} must be an ISO date-time with offset` }))
+    .transform((value) => new Date(value));
+
+export const unitParams = z.object({ id: objectId('reservation'), unitId: objectId('unit') });
+export const inspectionParams = z.object({
+  id: objectId('reservation'),
+  inspectionId: objectId('inspection'),
+});
+
+export const prepareUnitSchema = z.strictObject({
+  notes: text('Notes', 1000).default(''),
+  accessoriesVerified: accessoryList,
+});
+
+const moneyIn = (label) =>
+  z.strictObject({
+    amount: amount(label),
+    method: z.enum(PAYMENT_METHODS, { error: 'Choose a payment method' }),
+    reference: text('Reference', 100).default(''),
+  });
+
+export const checkoutSchema = z.strictObject({
+  units: z
+    .array(
+      z.strictObject({
+        unit: objectId('unit'),
+        conditionGrade: z.enum(CONDITION_GRADES, { error: 'Choose the condition' }),
+        conditionNotes: text('Condition notes', 1000).default(''),
+        accessories: accessoryList,
+      }),
+    )
+    .min(1, 'Record every unit')
+    .max(100),
+  customerAcknowledged: z.literal(true, {
+    error: 'The customer must acknowledge the equipment and its condition',
+  }),
+  notes: text('Notes', 1000).default(''),
+  payment: moneyIn('Payment').optional(),
+  deposit: moneyIn('Deposit').optional(),
+});
+
+export const returnSchema = z.strictObject({
+  units: z
+    .array(
+      z.strictObject({
+        unit: objectId('unit'),
+        returnedAccessories: accessoryList,
+        customerReportedIssues: text('Reported issues', 1000).default(''),
+        notes: text('Notes', 1000).default(''),
+      }),
+    )
+    .min(1, 'Select at least one unit')
+    .max(100),
+});
+
+export const inspectionSchema = z
+  .strictObject({
+    result: z.enum(['pass', 'fail'], { error: 'Choose pass or fail' }),
+    conditionGrade: z.enum(CONDITION_GRADES, { error: 'Choose the condition' }),
+    checklist: z
+      .array(
+        z.strictObject({
+          item: text('Checklist item', 120).pipe(z.string().min(1)),
+          passed: z.boolean(),
+          note: text('Note', 300).default(''),
+        }),
+      )
+      .max(30)
+      .default([]),
+    damageDescription: text('Damage description', 2000).default(''),
+    faultDescription: text('Fault description', 2000).default(''),
+    notes: text('Internal notes', 2000).default(''),
+    recommendedAction: z
+      .enum(['none', 'clean', 'repair', 'replace_part', 'retire'])
+      .default('none'),
+  })
+  .superRefine((value, ctx) => {
+    if (value.result === 'fail' && value.faultDescription.length < 3) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['faultDescription'],
+        message: 'Describe the fault (a failed unit goes to maintenance)',
+      });
+    }
+  });
+
+export const chargeDecisionSchema = z.strictObject({
+  decision: z.enum(['charged', 'waived']),
+  damageAmount: amount('Damage charge').optional(),
+  missingAccessoryAmount: amount('Missing accessory charge').optional(),
+  reason: required('Reason', 500),
+});
+
+export const completeSchema = z.strictObject({
+  note: text('Note', 1000).default(''),
+  acknowledgeOutstanding: z.boolean().default(false),
+});
+
+export const reassignSchema = z.strictObject({
+  unit: objectId('unit'),
+  reason: required('Reason', 500),
+});
+
+export const extensionSchema = z.strictObject({ endAt: timestamp('New end time') });
+export const extendSchema = z.strictObject({
+  endAt: timestamp('New end time'),
+  quoteVersion: z.string().regex(/^[a-f0-9]{64}$/, 'Request an extension quotation first'),
+});
+
+export const ledgerEntrySchema = z.strictObject({
+  type: z.enum(MANUAL_ENTRY_TYPES),
+  amount: amount('Amount'),
+  method: z.enum(PAYMENT_METHODS).optional(),
+  reference: text('Reference', 100).default(''),
+  reason: text('Reason', 500).default(''),
+  relatedEntry: objectId('entry').optional(),
+});
+
+export const evidenceQuery = z.object({ stage: z.enum(['checkout', 'return', 'inspection']) });
+export const evidenceParams = z.object({
+  key: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png|webp)$/, 'Invalid evidence key'),
+});
+
+export const maintenanceOpenSchema = z.strictObject({
+  unit: objectId('unit'),
+  fault: required('Fault', 2000),
+  faultHold: z.boolean().default(false),
+  estimatedCost: z.number().int().min(0).max(100_000_000).optional(),
+});
+export const maintenanceNoteSchema = z.strictObject({
+  text: required('Note', 1000, 1),
+  estimatedCost: z.number().int().min(0).max(100_000_000).optional(),
+});
+export const maintenanceCompleteSchema = z.strictObject({
+  conditionVerified: z.boolean(),
+  conditionGrade: z.enum(CONDITION_GRADES, { error: 'Choose the verified condition' }),
+  notes: text('Notes', 1000).default(''),
+  outcome: z.enum(['restore', 'keep_out_of_service']),
+  actualCost: z.number().int().min(0).max(100_000_000).optional(),
+});
+const param = (schema) => z.preprocess((value) => (value === '' ? undefined : value), schema);
+export const maintenanceListQuery = z.object({
+  status: param(z.enum(['active', 'open', 'in_progress', 'completed', 'all']).default('active')),
+  page: param(z.coerce.number().int().min(1).max(10_000).default(1)),
+  limit: param(z.coerce.number().int().min(1).max(100).default(20)),
+});
+
+export const settingsSchema = z.strictObject({
+  version: z.number().int().min(1),
+  turnaroundMinutes: z.number().int().min(0).max(1440),
+  lateFee: z.strictObject({
+    graceMinutes: z.number().int().min(0).max(720),
+    hourlyFeePerUnit: z.number().int().min(0).max(1_000_000),
+  }),
+});
+
+export const QUEUES = Object.freeze([
+  'preparation',
+  'pickup',
+  'returns',
+  'overdue',
+  'inspection',
+  'attention',
+  'settlement',
+]);

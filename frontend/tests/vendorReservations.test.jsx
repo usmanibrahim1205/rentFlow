@@ -4,7 +4,7 @@ import { resetCsrfToken } from '../src/lib/api/client.js';
 import { page, signedInVendor, vendorEquipment } from './inventoryFixtures.js';
 import { callsTo, mockApi } from './mockApi.js';
 import { renderApp } from './renderApp.jsx';
-import { makeQuote } from './rentalFixtures.js';
+import { makeQuote, NO_ACTIONS, phase5Fields } from './rentalFixtures.js';
 
 beforeEach(() => resetCsrfToken());
 
@@ -46,7 +46,8 @@ function vendorReservation(overrides = {}) {
         reason: '',
       },
     ],
-    allowedActions: { confirm: true, reject: true, cancel: true },
+    allowedActions: { ...NO_ACTIONS, confirm: true, reject: true, cancel: true },
+    ...phase5Fields(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     ...overrides,
@@ -69,7 +70,7 @@ describe('vendor reservation list', () => {
     expect(within(row).getByText(/53,200/)).toBeTruthy();
 
     const last = () => queryOf(callsTo(fetchMock, 'GET /vendor/reservations').at(-1));
-    expect(last()).toMatchObject({ status: 'active', sort: 'start', page: '1' });
+    expect(last()).toMatchObject({ status: 'open', sort: 'start', page: '1' });
 
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'confirmed' } });
     await waitFor(() => expect(last().status).toBe('confirmed'));

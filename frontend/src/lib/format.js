@@ -35,6 +35,13 @@ export const RECORD_STATUS_LABELS = { active: 'Active', archived: 'Archived' };
 export const RESERVATION_STATUS_LABELS = {
   pending_confirmation: 'Awaiting confirmation',
   confirmed: 'Confirmed',
+  preparing: 'Preparing',
+  ready_for_pickup: 'Ready for pickup',
+  active: 'Active rental',
+  overdue: 'Overdue',
+  partially_returned: 'Partially returned',
+  awaiting_inspection: 'Awaiting inspection',
+  completed: 'Completed',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
   expired: 'Expired',
@@ -44,7 +51,68 @@ export const RESERVATION_STATUS_LABELS = {
 export const RESERVATION_STATUS_TONES = {
   pending_confirmation: 'warning',
   confirmed: 'positive',
+  preparing: 'warning',
+  ready_for_pickup: 'positive',
+  active: 'positive',
+  overdue: 'negative',
+  partially_returned: 'warning',
+  awaiting_inspection: 'warning',
+  completed: 'neutral',
   rejected: 'negative',
   cancelled: 'neutral',
   expired: 'neutral',
+};
+
+export const LEDGER_TYPE_LABELS = {
+  rental_charge: 'Rental charge',
+  extension_charge: 'Extension charge',
+  late_fee: 'Late fee',
+  damage_charge: 'Damage charge',
+  missing_accessory_charge: 'Missing accessory charge',
+  adjustment_charge: 'Adjustment (charge)',
+  adjustment_credit: 'Adjustment (credit)',
+  rental_payment: 'Payment received',
+  deposit_collected: 'Deposit collected',
+  deposit_deduction: 'Paid from deposit',
+  deposit_refund: 'Deposit returned',
+  refund: 'Refund',
+};
+
+export const PAYMENT_METHOD_LABELS = {
+  cash: 'Cash',
+  bank_transfer: 'Bank transfer',
+  card_terminal: 'Card terminal',
+  mobile_wallet: 'Mobile wallet',
+  other: 'Other',
+};
+
+export const ALLOCATION_STATE_LABELS = {
+  allocated: 'Allocated',
+  prepared: 'Prepared',
+  checked_out: 'With customer',
+  returned: 'Returned',
+  inspected: 'Inspected',
+};
+
+export const MAINTENANCE_STATUS_LABELS = {
+  open: 'Open',
+  in_progress: 'In progress',
+  completed: 'Completed',
+};
+
+/** Whole rupees from a form input; null when empty or invalid. */
+export function parseRupees(value) {
+  const n = Number(String(value ?? '').trim());
+  return String(value ?? '').trim() !== '' && Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** Vendor work queues (see GET /vendor/reservations?queue=). */
+export const QUEUE_LABELS = {
+  preparation: 'To prepare',
+  pickup: 'Ready for pickup',
+  returns: 'Out with customers',
+  overdue: 'Overdue',
+  inspection: 'To inspect',
+  attention: 'Needs attention',
+  settlement: 'Ready to settle',
 };

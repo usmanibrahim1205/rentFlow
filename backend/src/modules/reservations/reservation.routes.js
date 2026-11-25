@@ -5,6 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { idParams } from '../inventory/inventory.schemas.js';
 import '../inventory/category.model.js';
 import { Equipment } from '../inventory/equipment.model.js';
+import { getOperationalSettings } from '../operations/settings.model.js';
 import { checkAvailability, isBookable } from './availability.js';
 import {
   availabilityQuery,
@@ -49,7 +50,14 @@ export function createPublicReservationRoutes({ reservations }) {
       const { startAt, endAt, quantity } = req.validated.query;
       validatePeriod({ startAt, endAt }, new Date(), 'query');
       const equipment = await bookableEquipmentBySlug(req.validated.params.slug);
-      const result = await checkAvailability({ equipment, quantity, startAt, endAt });
+      const { turnaroundMinutes } = await getOperationalSettings();
+      const result = await checkAvailability({
+        equipment,
+        quantity,
+        startAt,
+        endAt,
+        bufferMs: turnaroundMinutes * 60 * 1000,
+      });
       res.json({
         availability: {
           startAt,

@@ -95,7 +95,21 @@ export const routes = [
                 children: [
                   {
                     index: true,
+                    lazy: lazyPage(() => import('../features/operations/VendorDashboardPage.jsx')),
+                  },
+                  {
+                    path: 'overview',
                     lazy: lazyPage(() => import('../portals/vendor/VendorOverviewPage.jsx')),
+                  },
+                  {
+                    path: 'maintenance',
+                    lazy: lazyPage(() => import('../features/operations/MaintenancePage.jsx')),
+                  },
+                  {
+                    path: 'settings',
+                    lazy: lazyPage(
+                      () => import('../features/operations/OperationsSettingsPage.jsx'),
+                    ),
                   },
                   {
                     path: 'reservations',

@@ -1,0 +1,275 @@
+# Rental lifecycle (Phase 5)
+
+This document describes everything that happens to a reservation after it is confirmed:
+preparation, pickup (checkout), extensions, overdue handling, returns, inspection,
+maintenance, the financial ledger and completion. Code lives in
+`backend/src/modules/operations/`; the reservation model is extended in
+`backend/src/modules/reservations/reservation.model.js`.
+
+The server owns every rule below. Clients never send timestamps, unit states, reservation
+status, late fees, totals, balances or the acting vendor — the request schemas
+(`operations.schemas.js`) are strict and reject unknown fields.
+
+## Status model
+
+| Status                             | Meaning                                                 |
+| ---------------------------------- | ------------------------------------------------------- |
+| `pending_confirmation`             | Requested; units held until the hold expires            |
+| `confirmed`                        | Accepted; policy snapshotted                            |
+| `preparing`                        | Staff are getting the units ready                       |
+| `ready_for_pickup`                 | Every unit prepared and verified on the shelf           |
+| `active`                           | All units with the customer, before the expected return |
+| `overdue`                          | At least one unit still out after the expected return   |
+| `partially_returned`               | Some units back, the rest out and not yet overdue       |
+| `awaiting_inspection`              | Every unit back; inspections / settlement pending       |
+| `completed`                        | Closed. Never reopened.                                 |
+| `rejected`, `cancelled`, `expired` | Terminal (cancellation only before checkout)            |
+
+Allowed transitions (`RESERVATION_TRANSITIONS`); anything else is refused with
+`409 INVALID_STATUS_TRANSITION`:
+
+```
+pending_confirmation → confirmed | rejected | cancelled | expired
+confirmed            → preparing | cancelled
+preparing            → ready_for_pickup | cancelled
+ready_for_pickup     → active | preparing (unit replaced) | cancelled
+active               → overdue | partially_returned | awaiting_inspection
+overdue              → active (vendor extension) | partially_returned | awaiting_inspection
+partially_returned   → overdue | active | awaiting_inspection
+awaiting_inspection  → completed
+```
+
+After checkout the status is **derived** from the per-unit allocation records and the clock
+(`lifecycle.js → deriveRentalStatus`): any unit out and `endAt ≤ now` → `overdue` (a partial
+return never clears overdue); some out / some back → `partially_returned`; all out →
+`active`; all back → `awaiting_inspection`. API responses always show the derived status,
+so correctness never depends on the background sweep.
+
+## Units: allocation records and physical custody
+
+Each allocated unit has an **allocation record** on the reservation:
+`allocated → prepared → checked_out → returned → inspected`, with who/when, outgoing
+condition and accessories, returned accessories, server-derived missing accessories,
+customer-reported issues, late fee, inspection link and private evidence photos.
+
+Each `EquipmentUnit` also has a **physical state**, independent of its operational status:
+`in_stock → checked_out → awaiting_inspection → in_stock`, plus `custodyReservation`.
+Checkout and return update units with conditional `updateMany` calls (e.g. only units that
+are `available`, `in_stock` and in nobody's custody can be checked out); if the matched count
+differs, the whole transaction aborts.
+
+- Units with a customer or awaiting inspection cannot be booked to start before
+  `now + turnaround` (nobody knows when they will be ready); later bookings remain possible
+  and are flagged if the return is late.
+- The Phase 3 unit status endpoint refuses any change while a unit is out or awaiting
+  inspection (`UNIT_IN_CUSTODY`), and refuses `maintenance → available` while a maintenance
+  record is open (`MAINTENANCE_OPEN`).
+- Returned units are removed from `allocatedUnits` (they stop holding the schedule) but keep
+  their allocation history.
+
+Phase 4 reservations have no allocation records; they are built lazily from `items[].units`
+the first time a lifecycle operation touches the reservation. Nothing about the original
+booking changes.
+
+## Turnaround buffer
+
+Default **60 minutes** (configurable, `0–1440`). With buffer B, bookings of the same unit
+conflict when `existing.startAt < requested.endAt + B` and `existing.endAt + B >
+requested.startAt`. The buffer applies to new bookings, quotations, public availability,
+extensions and replacements. Confirmation re-checks keep the Phase 4 rule (no buffer), so
+existing back-to-back bookings are **not invalidated**; the operations sweep flags them as
+`turnaround_risk` instead.
+
+## Preparation and pickup
+
+1. `POST /vendor/reservations/:id/preparation/start` — `confirmed → preparing`.
+2. `POST …/units/:unitId/prepare` — refused with `UNIT_NOT_READY` unless the unit is in
+   service, on the shelf and in nobody's custody.
+3. `POST …/preparation/ready` — every unit prepared and re-verified → `ready_for_pickup`.
+4. `POST …/checkout` (Idempotency-Key required) — one transaction:
+   - payload must cover **every** unit (condition grade, notes, accessories) and
+     `customerAcknowledged: true`;
+   - pickup is allowed from 2 hours before the start, and only if no other booking needs
+     the units in between;
+   - all units move to `checked_out`, the agreed rental charge is posted, and an optional
+     payment and deposit (manual: cash, bank transfer, card terminal, mobile wallet, other —
+     with a receipt reference, never card data) are recorded;
+   - a retry with the same key returns the original result (`replayed: true`).
+
+## Extensions
+
+`POST …/extension-quote` then `POST …/extend { endAt, quoteVersion }` (Idempotency-Key),
+available to customers (`/customer/reservations/:reference/...`) for **active** and
+**partially returned** rentals and to vendors also for **overdue** ones.
+
+- Price per unit still out = `price(new total hours) − price(current total hours)` using the
+  original price snapshot of the line; never negative (no refunds). Returned units are not
+  extended or charged.
+- Conflicts (other bookings of the outstanding units, including the turnaround buffer) are
+  checked inside the transaction, and the units' `allocationRevision` is incremented, so an
+  extension and a new booking racing for the same unit cannot both succeed.
+- Customers get `409 RENTAL_OVERDUE` for overdue rentals.
+- When a vendor extends an overdue rental, the late fees accrued up to now are posted first,
+  so moving the end time never erases what is owed.
+- Every extension is stored (`extensions[]`) and charged as an `extension_charge` entry.
+
+## Overdue detection
+
+- **On read:** status and queues are computed from `endAt` and allocation states.
+- **Persisted:** `markOverdueRentals` (every `RESERVATION_SWEEP_SECONDS`) moves
+  `active`/`partially_returned` rentals past their end to `overdue` with a `system` history
+  entry and `overdueSince` on each outstanding unit. Each update is conditional on the
+  status and `endAt` it read, so it is idempotent, safe on several servers, and never
+  overwrites a rental returned or extended a moment earlier.
+- **Risk flags:** upcoming bookings of an overdue unit starting within `buffer + 24 h` get a
+  `late_return_risk` flag; it resolves when the unit comes back.
+
+## Late fees
+
+Policy (stored in MongoDB, vendor-editable, **snapshotted on each reservation at
+confirmation**): grace **30 minutes**, **Rs 100 per started hour per outstanding unit**.
+
+```
+late = returnedAt − expectedReturnAt            (server clock)
+late ≤ grace                      → Rs 0
+otherwise billableHours = ⌈late / 1 h⌉ (from the expected return, not from the end of grace)
+fee = billableHours × hourlyFeePerUnit           (integer rupees)
+```
+
+Examples (30 min grace, Rs 100/h): 30 min → Rs 0; 31 min → Rs 100; 60 min → Rs 100;
+61 min → Rs 200; 90 min → Rs 200.
+
+Fees are finalised per unit at its return and posted to the ledger with the full
+calculation (`late_fee:<allocation>:return`). While units are still out, APIs show an
+**estimated** fee separately from **finalised** fees. A fee can only be changed by an
+`adjustment_credit` with a reason (optionally linked to the late-fee entry).
+
+## Returns
+
+`POST …/returns { units: [{ unit, returnedAccessories, customerReportedIssues, notes }] }`
+(Idempotency-Key). Full or partial. Return time is the server clock; missing accessories
+are derived (handed out minus handed back). Units move to `awaiting_inspection`. Returning
+a unit twice gives `409 ALREADY_RETURNED`; the same key replays.
+
+## Inspection and maintenance
+
+`POST …/units/:unitId/inspection` creates an `Inspection` (one per unit per reservation):
+outgoing and return records copied in, grade, checklist, damage / fault description,
+**internal notes** (never shown to customers), before/after photo keys, result.
+
+- **Pass:** unit back `in_stock`, custody cleared, grade updated.
+- **Fail:** fault required; unit goes to `maintenance` with a `MaintenanceRecord`
+  (`source: inspection`), and every upcoming reservation holding it gets a
+  `unit_unavailable` flag. Bookings are never cancelled or swapped silently.
+
+Maintenance records (`open → in_progress → completed`): at most one active record per unit
+(unique partial index). Opening one manually is refused for retired units, units with a
+customer (`UNIT_IN_CUSTODY`) or awaiting inspection; if upcoming reservations hold the unit
+it needs `faultHold: true`, which flags them. Completion requires `conditionVerified: true`
+and an outcome: `restore` (back in service; refused for retired units) or
+`keep_out_of_service`. Restoring resolves the unit's open flags.
+
+### Replacement
+
+`GET …/units/:unitId/replacements` lists units of the same equipment that are in service and
+free for the whole period including the buffer. `POST …/units/:unitId/reassign { unit,
+reason }` re-checks availability inside a transaction that touches both units, updates the
+allocation, items and `allocatedUnits`, appends to `allocationHistory`, resets preparation
+(`ready_for_pickup → preparing`) and resolves flags that no longer apply.
+
+## Financial ledger
+
+`LedgerEntry` documents are **append-only** (Mongoose hooks refuse every update/delete).
+Amounts are positive whole rupees; the type says which way money moves:
+
+| Kind    | Types                                                                                                             |
+| ------- | ----------------------------------------------------------------------------------------------------------------- |
+| charge  | `rental_charge`, `extension_charge`, `late_fee`, `damage_charge`, `missing_accessory_charge`, `adjustment_charge` |
+| credit  | `adjustment_credit`                                                                                               |
+| payment | `rental_payment`                                                                                                  |
+| deposit | `deposit_collected`, `deposit_deduction`, `deposit_refund`                                                        |
+| refund  | `refund`                                                                                                          |
+
+```
+charges (revenue) = rental + extensions + late fees + damage + missing + adj. charges − adj. credits
+paid              = payments + deposit deductions − refunds
+balance           = charges − paid        (> 0 owed, < 0 refund due)
+deposit held      = collected − deducted − refunded      (never revenue)
+```
+
+Manual entries (`POST …/ledger`, Idempotency-Key) are validated against the ledger inside a
+transaction that also bumps the reservation, so concurrent entries cannot both pass a limit:
+payments ≤ amount owed; deposits ≤ required; deductions ≤ min(held, balance); deposit
+refunds ≤ held; refunds ≤ overpayment; adjustments need a reason; references that look like
+card numbers are rejected.
+
+Damage and missing-accessory charges are posted only through
+`POST …/inspections/:inspectionId/charges { decision: charged | waived, reason, … }` —
+they need a reason and a matching inspection finding, and are decided once.
+
+## Completion
+
+`POST …/complete { note, acknowledgeOutstanding }` requires: status `awaiting_inspection`,
+every unit inspected, late fees finalised, every charge decision recorded, deposit fully
+deducted/refunded (`DEPOSIT_UNSETTLED`), no overpayment (`REFUND_DUE`). An unpaid balance
+can only be closed with `acknowledgeOutstanding` and a note (`financialStatus:
+outstanding`). Completed rentals reject further lifecycle and ledger changes.
+
+## Concurrency
+
+Every lifecycle write runs in a snapshot transaction (`runTransaction`), saves the
+reservation with a forced version increment (two transactions on one reservation always
+conflict; one retries on fresh data), and increments `allocationRevision` on every unit it
+touches in sorted id order — the Phase 4 strategy, extended. Tested races: checkout vs
+checkout, return vs duplicate return, extension vs booking, maintenance hold vs booking,
+replacement vs booking, concurrent refunds/payments, concurrent completion, completion vs
+payment, concurrent overdue sweeps.
+
+## Vendor dashboard and queues
+
+`GET /vendor/dashboard` returns counts and previews; `GET /vendor/reservations?queue=…`
+filters by work queue: `preparation`, `pickup`, `returns`, `overdue`, `inspection`,
+`attention`, `settlement`.
+
+## Evidence photos
+
+Checkout / return / inspection photos (JPEG, PNG, WebP; max 5 MB; 20 per unit) go through
+the image storage adapter into `UPLOAD_DIR/evidence`, which is **not** served statically.
+They are available only to signed-in vendors via `GET /vendor/evidence/:key`
+(`Cache-Control: private, no-store`), and only for keys recorded on a reservation.
+
+## Settings
+
+`GET/PUT /vendor/settings/operations { version, turnaroundMinutes, lateFee: { graceMinutes,
+hourlyFeePerUnit } }`. The version is an optimistic lock (`409 SETTINGS_CHANGED`); every
+change is kept in `history`. Existing reservations keep their snapshot.
+
+## API
+
+| Method   | Path (under `/api/v1`)                                                  | Who            |
+| -------- | ----------------------------------------------------------------------- | -------------- |
+| GET      | `/vendor/dashboard`                                                     | vendor         |
+| POST     | `/vendor/reservations/:id/preparation/start`                            | vendor         |
+| POST     | `/vendor/reservations/:id/units/:unitId/prepare`                        | vendor         |
+| POST     | `/vendor/reservations/:id/preparation/ready`                            | vendor         |
+| POST     | `/vendor/reservations/:id/checkout` (Idempotency-Key)                   | vendor         |
+| POST     | `/vendor/reservations/:id/extension-quote`, `/extend`                   | vendor         |
+| POST     | `/vendor/reservations/:id/returns` (Idempotency-Key)                    | vendor         |
+| POST     | `/vendor/reservations/:id/units/:unitId/inspection`                     | vendor         |
+| POST     | `/vendor/reservations/:id/inspections/:inspectionId/charges`            | vendor         |
+| POST     | `/vendor/reservations/:id/complete`                                     | vendor         |
+| GET      | `/vendor/reservations/:id/units/:unitId/replacements`                   | vendor         |
+| POST     | `/vendor/reservations/:id/units/:unitId/reassign`                       | vendor         |
+| GET      | `/vendor/reservations/:id/finance`                                      | vendor         |
+| POST     | `/vendor/reservations/:id/ledger` (Idempotency-Key)                     | vendor         |
+| POST     | `/vendor/reservations/:id/units/:unitId/evidence?stage=`                | vendor         |
+| GET      | `/vendor/evidence/:key`                                                 | vendor         |
+| GET/POST | `/vendor/maintenance`, `/vendor/maintenance/:id/{start,notes,complete}` | vendor         |
+| GET/PUT  | `/vendor/settings/operations`                                           | vendor         |
+| GET      | `/customer/reservations/:reference/charges`                             | customer (own) |
+| POST     | `/customer/reservations/:reference/extension-quote`, `/extend`          | customer (own) |
+
+## Not included (by design in this phase)
+
+Notifications (email, WhatsApp, etc.), waitlists, AI features, online payments or payment
+gateways, stored card data, and multi-vendor support.

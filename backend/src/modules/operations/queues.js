@@ -1,0 +1,117 @@
+import { op } from '../../utils/query.js';
+import { Reservation } from '../reservations/reservation.model.js';
+import { businessMidnight, nextDay } from '../reservations/time.js';
+import { ACTIVE_MAINTENANCE, MaintenanceRecord } from './maintenance.model.js';
+
+/**
+ * Vendor work queues. Each is a plain filter over reservations, computed from
+ * timestamps and allocation records at read time (no background job needed).
+ */
+export function queueFilter(queue, now = new Date()) {
+  switch (queue) {
+    case 'preparation': // confirmed or being prepared, not yet ended
+      return { status: op({ $in: ['confirmed', 'preparing'] }), endAt: op({ $gt: now }) };
+    case 'pickup':
+      return { status: 'ready_for_pickup' };
+    case 'returns': // units out with customers (incl. overdue)
+      return { status: op({ $in: ['active', 'overdue', 'partially_returned'] }) };
+    case 'overdue':
+      return {
+        $or: [
+          { status: 'overdue' },
+          { status: op({ $in: ['active', 'partially_returned'] }), endAt: op({ $lte: now }) },
+        ],
+      };
+    case 'inspection': // at least one returned unit waiting for inspection
+      return { allocations: op({ $elemMatch: { state: 'returned' } }) };
+    case 'attention':
+      return { attention: op({ $elemMatch: { resolvedAt: null } }) };
+    case 'settlement': // everything back and inspected; ready to settle and complete
+      return {
+        status: 'awaiting_inspection',
+        allocations: op({ $not: { $elemMatch: { state: op({ $ne: 'inspected' }) } } }),
+      };
+    default:
+      return {};
+  }
+}
+
+const QUEUE_SORT = {
+  preparation: { startAt: 1 },
+  pickup: { startAt: 1 },
+  returns: { endAt: 1 },
+  overdue: { endAt: 1 },
+  inspection: { updatedAt: 1 },
+  attention: { startAt: 1 },
+  settlement: { updatedAt: 1 },
+};
+export const queueSort = (queue) => ({ ...(QUEUE_SORT[queue] ?? { startAt: 1 }), _id: 1 });
+
+const PREVIEW_FIELDS = {
+  reference: 1,
+  status: 1,
+  startAt: 1,
+  endAt: 1,
+  holdExpiresAt: 1,
+  customerSnapshot: 1,
+  allocations: 1,
+  attention: 1,
+  items: 1,
+};
+
+/** Operational dashboard: counts and the first few items of every queue. */
+export async function vendorDashboard(now = new Date(), previewSize = 5) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(now);
+  const dayStart = businessMidnight(today);
+  const dayEnd = businessMidnight(nextDay(today));
+
+  const extra = {
+    pending: { status: 'pending_confirmation', holdExpiresAt: op({ $gt: now }) },
+    pickupsToday: {
+      status: op({ $in: ['confirmed', 'preparing', 'ready_for_pickup'] }),
+      startAt: op({ $gte: dayStart, $lt: dayEnd }),
+    },
+    returnsDueToday: {
+      status: op({ $in: ['active', 'overdue', 'partially_returned'] }),
+      endAt: op({ $gte: dayStart, $lt: dayEnd }),
+    },
+  };
+  const queues = [
+    'preparation',
+    'pickup',
+    'returns',
+    'overdue',
+    'inspection',
+    'attention',
+    'settlement',
+  ];
+
+  const counts = {};
+  const previews = {};
+  await Promise.all([
+    ...queues.map(async (queue) => {
+      const filter = queueFilter(queue, now);
+      const [count, items] = await Promise.all([
+        Reservation.countDocuments(filter),
+        Reservation.find(filter, PREVIEW_FIELDS).sort(queueSort(queue)).limit(previewSize).lean(),
+      ]);
+      counts[queue] = count;
+      previews[queue] = items;
+    }),
+    ...Object.entries(extra).map(async ([name, filter]) => {
+      counts[name] = await Reservation.countDocuments(filter);
+    }),
+    (async () => {
+      counts.maintenance = await MaintenanceRecord.countDocuments({
+        status: op({ $in: ACTIVE_MAINTENANCE }),
+      });
+    })(),
+    (async () => {
+      counts.outstandingBalances = await Reservation.countDocuments({
+        status: 'completed',
+        'completion.financialStatus': 'outstanding',
+      });
+    })(),
+  ]);
+  return { now, counts, previews };
+}
