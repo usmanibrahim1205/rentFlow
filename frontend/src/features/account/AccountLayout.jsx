@@ -23,6 +23,9 @@ export default function AccountLayout() {
         <NavLink to="/account/waitlist" className={tabClass}>
           Waitlist
         </NavLink>
+        <NavLink to="/account/support" className={tabClass}>
+          Support
+        </NavLink>
         <NavLink to="/account" end className={tabClass}>
           Profile
         </NavLink>

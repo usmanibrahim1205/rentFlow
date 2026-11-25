@@ -11,6 +11,7 @@ const TABS = [
   { to: '/vendor/reservations', label: 'Reservations' },
   { to: '/vendor/maintenance', label: 'Maintenance' },
   { to: '/vendor/automation', label: 'Automation' },
+  { to: '/vendor/support', label: 'Support' },
   { to: '/vendor/calendar', label: 'Calendar' },
   // Unit pages live under /vendor/units but belong to the Inventory section.
   { to: '/vendor/inventory', label: 'Inventory', alsoActive: '/vendor/units' },

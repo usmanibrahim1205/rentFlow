@@ -18,6 +18,8 @@ import { createApp } from '../../backend/src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../backend/src/config/database.js';
 import { loadEnv } from '../../backend/src/config/env.js';
 import { startAutomationWorker } from '../../backend/src/modules/automation/runner.js';
+import { createMockAiProvider } from '../../backend/src/modules/ai/mockProvider.js';
+import { AiProviderError } from '../../backend/src/modules/ai/providers.js';
 import { runOperationsSweep } from '../../backend/src/modules/operations/overdue.js';
 import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
 import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
@@ -49,10 +51,32 @@ const env = loadEnv({
   DELIVERY_OWNER: 'express',
   AUTOMATION_WORKER_SECONDS: '1',
   APP_BASE_URL: E2E_WEB_URL,
+  // Phase 7: the deterministic MOCK assistant (never a real AI provider in tests).
+  AI_PROVIDER: 'mock',
+  AI_USER_REQUESTS_PER_MINUTE: '60',
 });
 
 await connectDatabase(env.MONGODB_URI);
-const app = createApp(env);
+// Test-only outage simulation: a message containing "e2e-provider-outage-<id>"
+// fails ONCE with a provider error (the retry then succeeds). Lets the
+// provider-failure scenario run in parallel with other tests.
+const mockAi = createMockAiProvider();
+const outages = new Set();
+const aiProvider = {
+  ...mockAi,
+  async generate(request) {
+    const last = [...request.turns].reverse().find((t) => t.role === 'user');
+    const token = last?.text?.match(/e2e-provider-outage-[a-z0-9]+/)?.[0];
+    if (token && !outages.has(token)) {
+      outages.add(token);
+      throw new AiProviderError('PROVIDER_ERROR', 'Simulated outage (e2e harness)', {
+        retryable: true,
+      });
+    }
+    return mockAi.generate(request);
+  },
+};
+const app = createApp(env, { aiProvider });
 await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 await createUser(E2E_VENDOR, 'vendor');
 

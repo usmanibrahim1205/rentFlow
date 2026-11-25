@@ -3,6 +3,7 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonStyles } from '../../components/ui/styles.js';
 import { catalogApi } from '../../features/catalog/catalog.api.js';
 import { useResource } from '../../lib/useResource.js';
+import AssistantEntry from '../../features/assistant/AssistantEntry.jsx';
 
 export default function CustomerHomePage() {
   const categories = useResource(
@@ -24,6 +25,30 @@ export default function CustomerHomePage() {
         <Link to="/equipment" className={`${buttonStyles.primary} mt-6`}>
           Browse all equipment
         </Link>
+      </section>
+
+      <section className="mt-12 border border-line bg-surface p-5" aria-labelledby="ask-heading">
+        <h2 id="ask-heading" className="text-base font-semibold">
+          Not sure what you need? Ask RentFlow
+        </h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Describe your shoot or event and the assistant suggests real equipment from our catalogue,
+          with actual prices. It never books anything for you.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <AssistantEntry prompt="Help me choose equipment for " variant="primary">
+            Help me choose equipment
+          </AssistantEntry>
+          <AssistantEntry prompt="Build a rental package for " context={{ intent: 'package' }}>
+            Build a rental package
+          </AssistantEntry>
+          <AssistantEntry
+            prompt="What is the status of my reservations?"
+            context={{ intent: 'rental' }}
+          >
+            Get rental support
+          </AssistantEntry>
+        </div>
       </section>
 
       <section className="mt-16 border-t border-line pt-8" aria-labelledby="categories-heading">

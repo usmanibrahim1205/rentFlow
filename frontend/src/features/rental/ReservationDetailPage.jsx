@@ -12,6 +12,7 @@ import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import RentalProgress from './RentalProgress.jsx';
 import StatusHistory from './StatusHistory.jsx';
+import AssistantEntry from '../assistant/AssistantEntry.jsx';
 
 const STATUS_MESSAGES = {
   pending_confirmation: (r) =>
@@ -101,6 +102,20 @@ export default function ReservationDetailPage() {
       </header>
 
       <p className="mt-4 max-w-2xl text-sm text-ink-soft">{STATUS_MESSAGES[r.status]?.(r)}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <AssistantEntry
+          prompt={`Help me with my rental ${r.reference}: what is its status, return time and what do I owe?`}
+          context={{ intent: 'rental', reference: r.reference }}
+        >
+          Get rental support
+        </AssistantEntry>
+        <Link
+          to="/account/support"
+          className="text-sm text-muted underline-offset-4 hover:underline"
+        >
+          Contact the shop
+        </Link>
+      </div>
 
       {r.canCancel && (
         <div className="mt-4 space-y-2">

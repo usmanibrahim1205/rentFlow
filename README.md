@@ -4,12 +4,17 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 6 — automation, notifications and smart waitlist.** On top of the rental
-> lifecycle (Phase 5), every business operation records a durable event in the same
-> transaction; a MongoDB outbox delivers in-app notifications, email (development capture or
-> Resend) and optional WhatsApp (WAHA, opt-in only), with reminders, missed-pickup alerts and a
-> smart waitlist. n8n workflows can orchestrate delivery. AI features, online payments and
-> promotional messaging are not implemented.
+> **Status: Phase 7 — customer-facing AI.** A customer AI assistant (Google Gemini through a
+> replaceable backend adapter, or a deterministic mock for tests) recommends real catalogue
+> equipment, builds temporary bundles, checks carts for missing essentials, compares items,
+> suggests available alternatives and explains the customer's own rentals — using narrowly
+> scoped, read-only tools over the existing services, with every answer validated against the
+> tool results. Customers can escalate to a built-in support-request system that vendors
+> answer. Phase 6 automation (events, outbox, notifications, reminders, waitlist, n8n) is
+> unchanged apart from the follow-up corrections in [docs/AUTOMATION.md](docs/AUTOMATION.md).
+> AI never books, cancels, extends or pays for anything. Live Gemini use needs your own API
+> key (see [docs/AI-CUSTOMER.md](docs/AI-CUSTOMER.md)); vendor AI analytics, AI inspection,
+> online payments and promotional messaging are not implemented.
 
 ## Tech stack
 
@@ -71,6 +76,8 @@ on the MERN stack.
 ├── docs/RESERVATIONS.md         Availability, pricing, concurrency strategy, reservation API
 ├── docs/LIFECYCLE.md            Checkout → return → inspection → settlement, late fees, ledger
 ├── docs/AUTOMATION.md           Events, outbox, notifications, reminders, waitlist, n8n/Resend/WAHA
+├── docs/AI-CUSTOMER.md          Customer AI assistant: providers, tools, grounding, privacy, limits
+├── docs/ai-evaluation/          Scenario set for a later live-model evaluation
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
@@ -157,6 +164,12 @@ on the MERN stack.
    [docs/AUTOMATION.md](docs/AUTOMATION.md) (Resend, WAHA and n8n need your own accounts and
    explicit setup; none is connected by default).
 
+7. The **AI assistant** (`/assistant`, "Ask RentFlow") is off by default
+   (`AI_PROVIDER=disabled`) and the rest of RentFlow works without it. For local
+   development, `AI_PROVIDER=mock` runs a deterministic test assistant (clearly labelled as
+   not real AI). For real answers set `AI_PROVIDER=gemini`, `GEMINI_API_KEY` and
+   `GEMINI_MODEL` in `backend/.env` — see [docs/AI-CUSTOMER.md](docs/AI-CUSTOMER.md).
+
 The backend validates its environment on startup and exits with a readable message if a
 variable is missing or invalid. It also exits if it cannot reach MongoDB within 5 seconds.
 
@@ -192,6 +205,10 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 | `WAHA_SESSION`              | no       | `default`               | WAHA session name                                  |
 | `WAHA_API_KEY`              | no       | —                       | WAHA `X-Api-Key`                                   |
 | `N8N_SERVICE_TOKEN`         | n8n      | —                       | ≥ 32 chars; enables the signed n8n integration API |
+| `AI_PROVIDER`               | no       | `disabled`              | `disabled`, `gemini` or `mock` (tests/dev only)    |
+| `GEMINI_API_KEY`            | gemini   | —                       | Gemini API key — backend only, never commit        |
+| `GEMINI_MODEL`              | gemini   | —                       | Stable model id (no default; see AI-CUSTOMER.md)   |
+| `AI_*` limits               | no       | see `.env.example`      | Timeouts, retries, tool calls, message size, rates |
 
 In production the server refuses to start while either secret still contains the example
 placeholder text.
@@ -285,6 +302,10 @@ Run from the repository root.
 | *      | `/api/v1/vendor/dashboard`, …   | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md) |
 | *      | `/api/v1/customer/…/charges`    | customer  | Own charges and extensions                                  |
 | \*     | `/api/v1/vendor/...`            | vendor    | Inventory: categories, equipment, images, units, summary    |
+| *      | `/api/v1/customer/ai/...`       | customer  | AI assistant: status, conversations, messages               |
+| *      | `/api/v1/customer/support/...`  | customer  | Own support requests: create, list, view                    |
+| *      | `/api/v1/vendor/support/...`    | vendor    | Support queue: view, respond, change status                 |
+| GET    | `/api/v1/vendor/ai/...`         | vendor    | AI configuration and aggregate usage (no conversations)     |
 
 The inventory and catalogue endpoints are listed in full in
 [docs/INVENTORY.md](docs/INVENTORY.md#api), and the reservation, quotation and package
@@ -304,4 +325,5 @@ See [docs/AUTH.md](docs/AUTH.md) for the session, cookie, CSRF and authorization
   business logic. The frontend only presents data and calls the API.
 - Route guards in the frontend are a convenience; the API enforces every access rule.
 - MongoDB is the system of record.
-- External services (n8n, Resend, WAHA, AI APIs) are out of scope until later phases.
+- External services are reached only through backend adapters (Resend, WAHA, Gemini) with
+  credentials kept in `backend/.env`; the browser never talks to them directly.

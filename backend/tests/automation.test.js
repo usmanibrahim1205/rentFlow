@@ -287,18 +287,23 @@ describe('outbox delivery', () => {
     return { job, providers, doc };
   }
 
-  it('delivers with the capture provider and records mode, provider id and attempt', async () => {
+  it('delivers with the capture provider and records mechanism, environment, provider id and attempt', async () => {
     const { job } = await plannedJob(ctx.providers.email);
     await deliverJobs(ctx);
     const done = await NotificationJob.findById(job._id).lean();
     expect(done).toMatchObject({
       status: 'delivered',
-      mode: 'captured',
+      environment: 'captured',
+      mechanism: 'express',
       provider: 'capture',
       attemptCount: 1,
     });
     expect(done.providerMessageId).toMatch(/^capture_/);
-    expect(done.attempts[0]).toMatchObject({ outcome: 'delivered', mode: 'captured' });
+    expect(done.attempts[0]).toMatchObject({
+      outcome: 'delivered',
+      environment: 'captured',
+      mechanism: 'express',
+    });
     expect(await CapturedMessage.countDocuments({ job: job._id })).toBe(1);
   });
 

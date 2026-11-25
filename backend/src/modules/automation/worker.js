@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { effectiveStatus } from '../operations/lifecycle.js';
 import { financialSummary } from '../operations/common.js';
@@ -26,6 +27,54 @@ export const JOB_LEASE_MS = 120_000;
 export const MAX_EVENT_ATTEMPTS = 5;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_CAP_MS = 60 * 60_000;
+
+/**
+ * Resend keeps an idempotency key for 24 hours (resend.com/docs, "Idempotency
+ * keys are kept in the system for 24 hours"). An email whose earlier attempt
+ * may have reached Resend is only resent AUTOMATICALLY while the key is still
+ * deduplicated, with a one-hour safety margin; after that a person decides.
+ */
+export const RESEND_IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60_000;
+export const IDEMPOTENCY_SAFETY_MARGIN_MS = 60 * 60_000;
+
+/** True when an automatic resend could no longer rely on provider deduplication. */
+export function outsideIdempotencyWindow(job, now = new Date()) {
+  if (job.channel !== 'email' || !job.idempotencyWindowStartedAt) return false;
+  const age = now.getTime() - new Date(job.idempotencyWindowStartedAt).getTime();
+  return age >= RESEND_IDEMPOTENCY_WINDOW_MS - IDEMPOTENCY_SAFETY_MARGIN_MS;
+}
+
+/** Records that the provider is about to be called (and opens the dedupe window). */
+export async function markProviderCalled(job, now = new Date()) {
+  await NotificationJob.updateOne(
+    { _id: job._id, claimToken: job.claimToken },
+    { $set: { [`attempts.${job.attemptCount - 1}.providerCalledAt`]: now } },
+  );
+  await NotificationJob.updateOne(
+    { _id: job._id, idempotencyWindowStartedAt: null },
+    { $set: { idempotencyWindowStartedAt: now } },
+  );
+}
+
+/**
+ * Before an automatic re-attempt: if the dedupe window has closed, the job is
+ * marked uncertain WITHOUT calling the provider. Returns true when it did so.
+ */
+export async function parkIfWindowClosed(job, now = new Date()) {
+  if (!outsideIdempotencyWindow(job, now)) return false;
+  await finalizeJob(
+    job,
+    job.claimToken,
+    {
+      outcome: 'uncertain',
+      errorCode: 'IDEMPOTENCY_WINDOW_EXPIRED',
+      errorMessage:
+        'An earlier attempt may have reached the provider and its 24-hour deduplication window has passed; a person must decide whether to resend.',
+    },
+    now,
+  );
+  return true;
+}
 
 export const workerId = () => `${process.pid}-${randomUUID().slice(0, 8)}`;
 
@@ -145,12 +194,15 @@ export async function recoverExpiredJobs(now = new Date()) {
       claimToken: 1,
       maxAttempts: 1,
       owner: 1,
+      idempotencyWindowStartedAt: 1,
     },
   ).lean();
   let recovered = 0;
   for (const job of expired) {
     const last = job.attempts?.[0];
-    const safe = job.channel === 'email' || (job.owner === 'express' && !last?.providerCalledAt);
+    const safe =
+      (job.channel === 'email' && !outsideIdempotencyWindow(job, now)) ||
+      (job.owner === 'express' && !last?.providerCalledAt);
     const exhausted = job.attemptCount >= job.maxAttempts;
     const status = !safe ? 'uncertain' : exhausted ? 'failed' : 'retry';
     const result = await NotificationJob.updateOne(
@@ -254,13 +306,25 @@ export async function prepareMessage(job, env) {
  * Records the outcome of the current claim. Conditional on the claim token:
  * stale or replayed results change nothing (`accepted: false`).
  */
+/**
+ * The environment recorded for a result. Express adapters know what they
+ * called; an n8n report without a declared environment is "unverified" —
+ * never "live" just because n8n executed the workflow.
+ */
+function deliveryEnvironment(job, result) {
+  if (!result.provider || result.provider === 'disabled') return null;
+  if (result.environment) return result.environment;
+  return job.owner === 'n8n' ? 'unverified' : null;
+}
+
 export async function finalizeJob(job, claimToken, result, now = new Date()) {
   const index = job.attemptCount - 1;
   const attempt = {
     [`attempts.${index}.finishedAt`]: now,
     [`attempts.${index}.outcome`]: result.outcome,
     [`attempts.${index}.provider`]: result.provider ?? null,
-    [`attempts.${index}.mode`]: result.mode ?? null,
+    [`attempts.${index}.mechanism`]: job.owner,
+    [`attempts.${index}.environment`]: deliveryEnvironment(job, result),
     [`attempts.${index}.providerMessageId`]: result.providerMessageId ?? null,
     [`attempts.${index}.errorCode`]: result.errorCode ?? null,
     [`attempts.${index}.errorMessage`]: result.errorMessage ?? null,
@@ -270,7 +334,8 @@ export async function finalizeJob(job, claimToken, result, now = new Date()) {
     claimToken: null,
     finalizedClaimToken: claimToken,
     provider: result.provider ?? null,
-    mode: result.mode ?? null,
+    mechanism: job.owner,
+    environment: deliveryEnvironment(job, result),
   };
   let set;
   switch (result.outcome) {
@@ -323,10 +388,8 @@ export async function deliverJob(job, { env, providers, now = new Date() }) {
     return finalizeJob(job, job.claimToken, { outcome: 'suppressed', reason: prepared.suppress });
 
   const provider = providers[job.channel];
-  await NotificationJob.updateOne(
-    { _id: job._id, claimToken: job.claimToken },
-    { $set: { [`attempts.${job.attemptCount - 1}.providerCalledAt`]: new Date() } },
-  );
+  if (await parkIfWindowClosed(job, now)) return { accepted: true, status: 'uncertain' };
+  await markProviderCalled(job, new Date());
   let result;
   try {
     result = await provider.send(prepared.message, job);
@@ -354,22 +417,51 @@ export async function deliverJobs({ env, providers, worker = workerId(), limit =
   return handled;
 }
 
-/** Vendor action: send a failed or uncertain job again (a person decided to). */
-export async function retryJob(id, now = new Date()) {
-  const job = await NotificationJob.findOneAndUpdate(
-    { _id: id, status: op({ $in: ['failed', 'uncertain'] }) },
+/**
+ * Vendor action: send a failed or uncertain job again (a person decided to).
+ *
+ * An UNCERTAIN job may already have reached the recipient, so it is only
+ * resent when the vendor explicitly confirms that a duplicate is acceptable.
+ * Every decision records who made it, when, and what they acknowledged.
+ * If the provider's deduplication window has closed, a new window starts.
+ */
+export async function retryJob(id, { vendor, confirmPossibleDuplicate = false, now = new Date() }) {
+  const current = await NotificationJob.findById(id, {
+    status: 1,
+    channel: 1,
+    idempotencyWindowStartedAt: 1,
+  }).lean();
+  if (!current || !['failed', 'uncertain'].includes(current.status)) return null;
+  if (current.status === 'uncertain' && confirmPossibleDuplicate !== true) {
+    throw new ApiError(
+      409,
+      'CONFIRMATION_REQUIRED',
+      'The original message may already have reached the recipient. Confirm that sending it again is acceptable.',
+    );
+  }
+  const decision = {
+    by: vendor._id,
+    at: now,
+    previousStatus: current.status,
+    decision: current.status === 'uncertain' ? 'resend_uncertain_confirmed' : 'resend_failed',
+    acknowledgedPossibleDuplicate: current.status === 'uncertain',
+  };
+  const reopenWindow = outsideIdempotencyWindow(current, now);
+  return NotificationJob.findOneAndUpdate(
+    { _id: id, status: current.status },
     [
       {
         $set: {
           status: 'retry',
           nextAttemptAt: now,
           maxAttempts: { $add: ['$attemptCount', 3] },
+          manualRetries: { $concatArrays: [{ $ifNull: ['$manualRetries', []] }, [decision]] },
+          ...(reopenWindow && { idempotencyWindowStartedAt: null }),
         },
       },
     ],
     { returnDocument: 'after', updatePipeline: true },
   ).lean();
-  return job;
 }
 
 /**

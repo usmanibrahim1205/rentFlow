@@ -43,6 +43,10 @@ export const EVENT_TYPES = Object.freeze([
   // waitlist and automation health
   'waitlist.available',
   'automation.delivery_failures',
+  // support requests (Phase 7)
+  'support.issue_created',
+  'support.issue_responded',
+  'support.issue_status_changed',
 ]);
 const KNOWN = new Set(EVENT_TYPES);
 

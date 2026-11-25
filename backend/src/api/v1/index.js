@@ -21,6 +21,12 @@ import {
 } from '../../modules/automation/automation.routes.js';
 import { createN8nRoutes } from '../../modules/automation/integrations.routes.js';
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
+import { createCustomerAiRoutes, createVendorAiRoutes } from '../../modules/ai/ai.routes.js';
+import { createAssistantService } from '../../modules/ai/assistant.service.js';
+import {
+  createCustomerSupportRoutes,
+  createVendorSupportRoutes,
+} from '../../modules/support/support.js';
 import {
   createCustomerReservationRoutes,
   createPublicReservationRoutes,
@@ -29,11 +35,17 @@ import {
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 
-export function createApiV1Router(env, { imageStorage, evidenceStorage, providers }) {
+export function createApiV1Router(env, { imageStorage, evidenceStorage, providers, aiProvider }) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
   const reservations = createReservationService({ holdMinutes: env.RESERVATION_HOLD_MINUTES });
+  const assistant = createAssistantService({
+    env,
+    provider: aiProvider,
+    storage: imageStorage,
+    reservations,
+  });
 
   // Service-to-service integration (n8n). Not a browser endpoint: authenticated
   // with a service token + request signature instead of cookies/CSRF, so it is
@@ -59,6 +71,8 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage, provider
   customer.use(createCustomerReservationRoutes({ reservations }));
   customer.use(createCustomerOperationsRoutes());
   customer.use(createCustomerWaitlistRoutes());
+  customer.use(createCustomerAiRoutes({ env, assistant }));
+  customer.use(createCustomerSupportRoutes());
   router.use('/customer', customer);
 
   const vendor = createPortalRoutes('vendor', { authenticate });
@@ -67,6 +81,8 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage, provider
   vendor.use(createVendorReservationRoutes({ reservations }));
   vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
   vendor.use(createVendorAutomationRoutes({ env, providers }));
+  vendor.use(createVendorAiRoutes({ env, assistant }));
+  vendor.use(createVendorSupportRoutes());
   router.use('/vendor', vendor);
 
   return router;

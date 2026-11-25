@@ -65,6 +65,14 @@ export const JOB_STATUSES = Object.freeze([
   'suppressed', // no longer eligible / no consent / channel disabled
   'uncertain', // the provider may or may not have sent it — needs review
 ]);
+/** Who called the provider. */
+export const DELIVERY_MECHANISMS = Object.freeze(['express', 'n8n']);
+/**
+ * What the provider endpoint was: captured locally, a mock stand-in, the real
+ * provider, or not verifiable (an n8n run that did not declare it). "Uncertain"
+ * is an outcome (job status), not an environment.
+ */
+export const DELIVERY_ENVIRONMENTS = Object.freeze(['captured', 'mock', 'live', 'unverified']);
 export const CHANNELS = Object.freeze(['email', 'whatsapp']);
 
 const attemptSchema = new mongoose.Schema(
@@ -79,7 +87,12 @@ const attemptSchema = new mongoose.Schema(
     finishedAt: { type: Date, default: null },
     outcome: { type: String, default: null }, // delivered | retryable | permanent | uncertain
     provider: { type: String, default: null },
-    mode: { type: String, default: null }, // captured | simulated | live
+    // Legacy (Phase 6) label; replaced by mechanism + environment below.
+    mode: { type: String, default: null },
+    // Who called the provider (express worker or n8n) — independent of what
+    // the provider endpoint was.
+    mechanism: { type: String, enum: [...DELIVERY_MECHANISMS, null], default: null },
+    environment: { type: String, enum: [...DELIVERY_ENVIRONMENTS, null], default: null },
     providerMessageId: { type: String, default: null },
     errorCode: { type: String, default: null },
     errorMessage: { type: String, default: null },
@@ -120,8 +133,27 @@ const jobSchema = new mongoose.Schema(
     // Stable provider idempotency key (Resend `Idempotency-Key`).
     idempotencyKey: { type: String, required: true },
     provider: { type: String, default: null },
-    mode: { type: String, default: null },
+    mode: { type: String, default: null }, // legacy Phase 6 label (see attempts)
+    mechanism: { type: String, enum: [...DELIVERY_MECHANISMS, null], default: null },
+    environment: { type: String, enum: [...DELIVERY_ENVIRONMENTS, null], default: null },
     providerMessageId: { type: String, default: null },
+    // First time the provider was called with the current idempotency key:
+    // Resend only deduplicates a key for 24 hours from then.
+    idempotencyWindowStartedAt: { type: Date, default: null },
+    // Vendor decisions to resend failed/uncertain jobs (who, when, what they acknowledged).
+    manualRetries: {
+      type: [
+        {
+          _id: false,
+          by: { type: ObjectId, ref: 'User', required: true },
+          at: { type: Date, required: true },
+          previousStatus: { type: String, required: true },
+          decision: { type: String, required: true }, // resend_failed | resend_uncertain_confirmed
+          acknowledgedPossibleDuplicate: { type: Boolean, default: false },
+        },
+      ],
+      default: [],
+    },
     deliveredAt: { type: Date, default: null },
     suppressedReason: { type: String, default: '' },
     lastError: {

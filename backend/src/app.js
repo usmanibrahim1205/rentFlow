@@ -11,6 +11,7 @@ import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import { createLocalImageStorage } from './storage/localImageStorage.js';
 import { createProviders } from './modules/automation/providers.js';
+import { createAiProvider } from './modules/ai/ai.routes.js';
 import { ApiError } from './utils/ApiError.js';
 
 /**
@@ -34,12 +35,15 @@ export function createApp(
     }),
     // Notification delivery providers (capture / Resend / WAHA), from env.
     providers = createProviders(env),
+    // Customer AI provider (disabled / Gemini / deterministic mock), from env.
+    aiProvider = createAiProvider(env),
   } = {},
 ) {
   const app = express();
 
   app.set('env', env.NODE_ENV);
   app.locals.providers = providers;
+  app.locals.aiProvider = aiProvider;
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -85,7 +89,10 @@ export function createApp(
     }),
   );
 
-  app.use('/api/v1', createApiV1Router(env, { imageStorage, evidenceStorage, providers }));
+  app.use(
+    '/api/v1',
+    createApiV1Router(env, { imageStorage, evidenceStorage, providers, aiProvider }),
+  );
 
   // Uploaded product images (local storage adapter only). Files are served
   // read-only with generated names; no directory listings or dotfiles.

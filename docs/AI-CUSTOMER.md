@@ -1,0 +1,364 @@
+# Customer-facing AI (Phase 7)
+
+RentFlow's customer assistant ("Ask RentFlow") recommends equipment, builds temporary rental
+bundles, checks a cart for missing essentials, compares items, suggests available
+alternatives and answers questions about the customer's own rentals. It is grounded in the
+real catalogue and the customer's own records through narrowly scoped, read-only tools.
+
+**What the AI can never do:** create, change, cancel or extend reservations; take or record
+payments; promise refunds, waivers or discounts; send messages; read other customers' data;
+see vendor-internal information. Express and MongoDB stay the source of truth and keep all
+pricing, availability, reservation and financial logic.
+
+> **Verification status (2026-11-25).** Everything below is implemented and tested with a
+> deterministic **mock** provider and with scripted provider responses. **No real Gemini
+> request has been made**: no API key was provided. The Gemini adapter's request/response
+> format is verified against Google's documentation and the official `@google/genai` SDK
+> (3.6.1) source, not against the live service. Mock tests prove the orchestration, tools,
+> validation and authorization — not recommendation quality.
+
+## Architecture
+
+```
+Browser ──REST──▶ /api/v1/customer/ai/conversations/:id/messages  (customer session + CSRF)
+                    │
+                    ▼
+          assistant.service.js (orchestrator)
+            ├─ limits: per-minute / per-day, conversation lock, message size
+            ├─ bounded context: last N messages + deterministic summary
+            ├─ provider.generate()  ◀── providers.js: gemini | mock | disabled
+            │     ▲      │ function calls (validated names + args)
+            │     │      ▼
+            │   tools.js — read-only tools over existing services
+            │     (catalogue, availability engine, quotation, packages,
+            │      finance customer view, extension quotation, waitlist)
+            └─ `respond` call ──▶ responses.js (schema + grounding) ──▶ stored ──▶ UI
+```
+
+| File (backend/src/modules/ai/) | Responsibility                                                       |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `providers.js`                 | Neutral provider interface, Gemini REST adapter, disabled + scripted |
+| `mockProvider.js`              | Deterministic development/test assistant (never real AI)             |
+| `tools.js`                     | Tool catalogue, argument schemas, authorization, allowlisted output  |
+| `responses.js`                 | Final-answer schema, grounding, text sanitising, action allowlist    |
+| `assistant.service.js`         | Orchestration loop, limits, context, conversations, usage log        |
+| `ai.models.js`                 | `AiConversation`, `AiMessage`, `AiRequestLog`                        |
+| `ai.routes.js`                 | Customer and vendor endpoints, provider selection                    |
+| `../support/support.js`        | Support requests (model, service, routes)                            |
+
+The browser never receives provider credentials and never calls the provider.
+
+## Provider configuration
+
+| Variable                      | Default    | Notes                                                          |
+| ----------------------------- | ---------- | -------------------------------------------------------------- |
+| `AI_PROVIDER`                 | `disabled` | `disabled`, `gemini`, `mock` (`mock` is refused in production) |
+| `GEMINI_API_KEY`              | —          | Required for `gemini`. Backend `.env` only; never commit.      |
+| `GEMINI_MODEL`                | —          | Required for `gemini`; **no default is hard-coded**            |
+| `GEMINI_API_BASE_URL`         | Google     | `https://generativelanguage.googleapis.com`                    |
+| `AI_REQUEST_TIMEOUT_MS`       | `25000`    | Per provider call                                              |
+| `AI_PROVIDER_MAX_RETRIES`     | `1`        | Only 408/429/5xx/network errors; backoff ~1 s, ~2 s (jitter)   |
+| `AI_MAX_TOOL_CALLS`           | `6`        | Per customer message; afterwards only `respond` is allowed     |
+| `AI_MAX_OUTPUT_TOKENS`        | `1536`     | Sent as `generationConfig.maxOutputTokens`                     |
+| `AI_MAX_MESSAGE_CHARS`        | `2000`     | Longer messages are rejected (422)                             |
+| `AI_CONTEXT_MESSAGES`         | `10`       | Earlier turns sent to the provider                             |
+| `AI_USER_REQUESTS_PER_MINUTE` | `6`        | Per customer (429 `AI_RATE_LIMITED`)                           |
+| `AI_USER_REQUESTS_PER_DAY`    | `60`       | Per customer, rolling 24 h (429 `AI_DAILY_LIMIT`)              |
+
+The server validates the combination at startup (missing key or model → readable error).
+With `AI_PROVIDER=disabled` (the default) every other feature works exactly as before; the
+assistant page shows an "unavailable" state and its API answers `503 AI_DISABLED`.
+
+### Provider states shown to people
+
+| `source` / state | Meaning                                                          | UI label                                           |
+| ---------------- | ---------------------------------------------------------------- | -------------------------------------------------- |
+| `gemini`         | Real Google Gemini response                                      | "AI answer (Google Gemini)"                        |
+| `mock`           | Deterministic test output — **not AI**                           | "Test assistant — deterministic mock, not real AI" |
+| provider error   | Provider unavailable / rate-limited / timed out (nothing stored) | Error message + **Retry**                          |
+| `disabled`       | AI turned off                                                    | "The assistant is not available right now."        |
+
+Vendors see "Configured (live status not verified)" for Gemini: RentFlow never claims a
+connection it has not observed.
+
+## Model selection
+
+Checked on 2026-11-25 against Google's model and pricing pages:
+
+- `gemini-3.5-flash-lite` is listed as **Stable**, described as the most cost-effective 3.5
+  model, has a free tier, supports function calling, and is what Google recommends for new
+  projects in the Flash-Lite class. **Recommended `GEMINI_MODEL` for RentFlow.**
+- `gemini-2.5-flash` is deprecated (requests are re-routed from 1 December 2026); preview
+  and experimental models are not suitable.
+- Paid prices at the time of checking (per 1M tokens): 3.5 Flash-Lite $0.30 input / $2.50
+  output. Re-check before enabling billing; RentFlow shows token counts, not cost estimates.
+
+The model is configuration, not code: change `GEMINI_MODEL` when Google retires a model.
+RentFlow never switches to another (possibly paid) model by itself.
+
+### Gemini adapter details
+
+- `POST {base}/v1beta/models/{GEMINI_MODEL}:generateContent`, header `x-goog-api-key`.
+- Body: `systemInstruction`, `contents`, `tools[0].functionDeclarations[]`
+  (`parametersJsonSchema`), `toolConfig.functionCallingConfig` (`mode: "ANY"`, and
+  `allowedFunctionNames: ["respond"]` once limits are reached), `generationConfig`
+  (`maxOutputTokens`). No `temperature` (newer Gemini models ignore/reject it).
+- Structured output is obtained **through function calling**: the model must finish by
+  calling `respond`, whose arguments are the structured answer. This avoids combining
+  `responseMimeType` with custom tools, which Google's documentation does not confirm for
+  `generateContent`.
+- Model turns are echoed back unchanged within one request (thought signatures); function
+  results travel as `functionResponse` parts in a `user` turn, as the official SDK does.
+- Classified failures: `RATE_LIMITED` (429), `TIMEOUT` (408/504/client timeout),
+  `PROVIDER_ERROR` (500/503/network), `MODEL_UNAVAILABLE` (404), `AUTH_FAILED` (401/403),
+  `BILLING_REQUIRED` (402), `INVALID_REQUEST` (400), `SAFETY_BLOCKED`
+  (`promptFeedback.blockReason`, finish reasons SAFETY/RECITATION/BLOCKLIST/…),
+  `OUTPUT_TRUNCATED` (MAX_TOKENS without a call), `MALFORMED_RESPONSE`, `CANCELLED`.
+- Thought text (`thought: true` parts) is ignored and never stored.
+- Token usage (`usageMetadata.promptTokenCount`, `candidatesTokenCount` +
+  `thoughtsTokenCount`, `totalTokenCount`) is summed per request.
+- Cancellation: if the customer closes the page, the HTTP request is aborted, which aborts
+  the provider call.
+
+**Not yet verified live:** the exact behaviour of `mode: "ANY"` with `allowedFunctionNames`,
+thought-signature echoing and error bodies for the chosen model. These must be checked in
+the first live run (see "Live Gemini setup").
+
+## Tool catalogue
+
+All tools are read-only, validate arguments with strict schemas (unknown fields → refused),
+take the customer from the session (never from the model), cap result sizes and return
+allowlisted fields only. Catalogue text is wrapped with a notice that it is untrusted data.
+
+| Tool                  | Uses                                        | Returns                                                                |
+| --------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| `searchEquipment`     | active catalogue (same visibility rules)    | ≤ 8 items: slug, name, specs, included accessories, prices             |
+| `listCategories`      | `catalogService.listCategories`             | Active categories with counts                                          |
+| `getEquipmentDetails` | `catalogService.getEquipment`               | Public details of one item                                             |
+| `compareEquipment`    | catalogue + quotation service               | 2–4 items; with dates: aggregate availability + period prices          |
+| `checkAvailability`   | reservation `quote()` (availability engine) | Aggregate availability only (no units, no other customers)             |
+| `calculateQuote`      | reservation `quote()` (pricing engine)      | Rental charges, deposits, totals, `quoteVersion`                       |
+| `searchPackages`      | `packagesService.listPublic`                | Vendor-defined packages and components                                 |
+| `getRentalPolicies`   | operational + automation settings           | Turnaround, late-fee policy, cancellation/extension/waitlist rules     |
+| `getMyReservations`   | `listForCustomer` (customer-scoped)         | ≤ 10 own reservations: reference, status, times, totals                |
+| `getMyRentalDetails`  | `finance.customerView` (customer-scoped)    | Status, times, charges, balance, deposit, late fees, permitted actions |
+| `getExtensionQuote`   | `extensions.quote` (customer-scoped)        | Extra charge + availability — **never extends**                        |
+| `getMyWaitlist`       | `waitlistService.list` (customer-scoped)    | Own waitlist entries                                                   |
+| `respond`             | —                                           | The final structured answer (validated, see below)                     |
+
+Another customer's reference yields the same `NOT_FOUND` as a non-existent one. Tool errors
+are returned to the model as data (`{ ok: false, error }`), never thrown to the customer.
+
+## Orchestration and limits
+
+For each customer message: check the per-minute and per-day allowance (a request row is
+reserved first, so parallel requests count), lock the conversation (one answer at a time,
+`409 AI_BUSY`), build bounded context, then loop:
+
+1. provider call → function calls;
+2. unknown tools → `UNKNOWN_TOOL`; invalid arguments → `INVALID_ARGUMENTS`; the same call
+   more than twice → `REPEATED_CALL`; past `AI_MAX_TOOL_CALLS` → `TOOL_LIMIT` and only
+   `respond` is allowed; each tool has an 8-second timeout;
+3. `respond` → grounding. If rejected, the problems are sent back once for correction; a
+   second rejection replaces the answer with a safe "could not verify" message
+   (`status: degraded`).
+
+Rounds are bounded (`AI_MAX_TOOL_CALLS + 3`). Provider failures release the lock, store no
+messages (the customer's text stays in the composer for **Retry**) and are logged.
+
+## Structured responses and grounding
+
+The `respond` arguments may contain: `message`, `language`, `recommendations`, `bundle`,
+`comparison`, `missingEssentials`, `alternatives`, `followUpQuestions`, `actions`,
+`supportEscalation`. The server then:
+
+- rejects any equipment identifier not returned by a tool **in this request**;
+- rejects any amount of money in the text that does not appear in a tool result;
+- rejects availability claims when no availability was checked;
+- rejects unavailable equipment offered as an alternative;
+- only accepts the customer's own reservation references;
+- removes URLs, HTML and markdown links from all text (plain text is rendered, escaped);
+- maps `actions` to an allowlist of internal types (`view_equipment`, `view_reservation`,
+  `request_extension`, `view_settlement`, `join_waitlist`, `open_cart`, …); the **browser**
+  builds the route from validated parameters, so a model cannot invent routes or URLs;
+- builds every card from verified data: names, images, prices, specifications and
+  availability come from tool results, never from model-generated numbers. A bundle shows a
+  quote only if one was calculated for exactly its items and quantities;
+- builds comparison tables from catalogue facts (missing values = "Unknown") and keeps the
+  model's interpretation in a separate, labelled section;
+- drops "missing essentials" that are already included with the selected equipment or
+  already in the cart, and reports compatibility as unknown unless the catalogue text links
+  the items.
+
+## Features
+
+- **Concierge** — natural-language needs (use, experience, budget, dates, quantities) →
+  catalogue search → recommendations with reasons; availability only with dates; follow-up
+  questions otherwise; "no suitable equipment" when nothing fits. English, Urdu and Roman Urdu.
+- **Package builder** — temporary bundles (never saved as `RentalPackage`), editable
+  (remove, quantity), with an authoritative quote when dates are known; "Add to rental cart".
+- **Missing essentials** — from the cart (`Check missing essentials`): essential /
+  recommended / optional, dismissible, never added automatically.
+- **Comparison** — from an equipment page (`Compare with …`): facts table + interpretation.
+- **Alternatives** — from unavailable items (cart conflict message, equipment page): only
+  items available for the checked dates; if none, the existing waitlist is offered.
+- **Rental support** — status, pickup/return times, preparation, extensions (quote only),
+  late fees, deposits, payments and waitlist, from the customer's own records, with links to
+  the normal pages. No promises, no changes.
+
+### Cart integration
+
+"Add to rental cart" adds verified slugs and quantities to the existing cart. An empty cart
+takes the checked period; otherwise the cart's shared period is kept. The rental page then
+re-quotes and re-checks availability through the normal API, and submission keeps the usual
+idempotency key, allocation concurrency control and quote-version check. Every AI answer
+with equipment says that recommendations are not reservation guarantees.
+
+## Support escalation
+
+`SupportIssue`: unique `SUP-XXXXXX` reference, customer, optional own reservation, category
+(`reservation`, `pickup`, `return`, `extension`, `payment`, `deposit`, `damage`, `waitlist`,
+`account`, `other`), customer-approved description, optional AI summary, status
+(`open` → `in_progress` → `resolved`, reopen allowed), responses, status history,
+`resolvedAt`.
+
+- The assistant may **suggest** an escalation; the customer reviews/edits it and submits it
+  explicitly. Ordinary conversations never create issues. No transcript is shared.
+- Events `support.issue_created` (vendor in-app alert), `support.issue_responded` and
+  `support.issue_status_changed` (customer in-app) use the Phase 6 event/notification
+  pipeline (in-app only; no email/WhatsApp jobs).
+- Vendors: **Vendor portal → Support** (queue, detail, reply, status) and a dashboard
+  counter. Customers: **Account → Support**.
+
+| Method | Path                                               | Who      |
+| ------ | -------------------------------------------------- | -------- |
+| POST   | `/api/v1/customer/support/issues`                  | customer |
+| GET    | `/api/v1/customer/support/issues`                  | customer |
+| GET    | `/api/v1/customer/support/issues/:reference`       | customer |
+| GET    | `/api/v1/vendor/support/issues`                    | vendor   |
+| GET    | `/api/v1/vendor/support/issues/:reference`         | vendor   |
+| POST   | `/api/v1/vendor/support/issues/:reference/respond` | vendor   |
+| POST   | `/api/v1/vendor/support/issues/:reference/status`  | vendor   |
+
+## API
+
+| Method | Path                                             | Notes                                            |
+| ------ | ------------------------------------------------ | ------------------------------------------------ |
+| GET    | `/api/v1/customer/ai/status`                     | enabled, source, `isRealAi`, limits              |
+| POST   | `/api/v1/customer/ai/conversations`              | `{ title? }` → 201                               |
+| GET    | `/api/v1/customer/ai/conversations`              | own only, paginated                              |
+| GET    | `/api/v1/customer/ai/conversations/:id`          | own only (404 otherwise)                         |
+| DELETE | `/api/v1/customer/ai/conversations/:id`          | deletes conversation + messages (204)            |
+| POST   | `/api/v1/customer/ai/conversations/:id/messages` | `{ text, context? }` → user + assistant messages |
+| GET    | `/api/v1/vendor/ai/status`                       | configuration and limits                         |
+| GET    | `/api/v1/vendor/ai/usage`                        | aggregates (24 h, 7 days); no content            |
+
+`context` (optional, strict): `intent`, `equipment` (≤ 4 slugs), `quantity`, `reference`,
+`selection` (`items` ≤ 10, `startAt`, `endAt`). It is passed to the model as data.
+All endpoints require a signed-in customer (or vendor), CSRF for writes, and use the
+standard error envelope. Public catalogue browsing stays anonymous.
+
+## Conversation storage
+
+- `AiConversation`: customer, title (first message), bounded summary, message count,
+  provider/model, lock. Index `{ customer, updatedAt }`.
+- `AiMessage`: conversation, customer, role, text, validated page context, validated
+  structured answer, tool **metadata** (name, ok, error code, duration), source, model,
+  status, token usage. Indexes `{ conversation, createdAt }`, `{ customer, createdAt }`.
+- `AiRequestLog`: per request — user, provider, model, ok/error code, duration, tool and
+  provider call counts, tokens. No text. Expires after 90 days (TTL index).
+
+Not stored: prompts/system instructions, raw provider payloads, hidden reasoning, full tool
+results, credentials.
+
+## Privacy and data minimisation
+
+Sent to the provider: the system instruction, the customer's message and recent messages,
+page context (slugs, quantities, dates, a reference), and tool results — public catalogue
+data and the customer's own reservation/financial **summaries** (no ledger lines).
+
+Never sent: names, email addresses, phone numbers, password hashes, session tokens, API
+keys, asset codes, unit ids, internal or vendor notes, inspection evidence, other customers'
+information. A test inspects the exact provider requests for these.
+
+Customers can delete any conversation (Assistant → Delete). **Deleting removes it from
+RentFlow only**; it does not delete data the provider may retain under its own terms. Google's
+Gemini API terms differ between the free tier and paid tiers regarding use of prompts for
+product improvement — review them before enabling Gemini for real customers, and prefer a
+paid tier with appropriate data-use terms for production.
+
+## Usage and cost controls
+
+Per-customer per-minute and daily limits, maximum message size, maximum tool calls,
+maximum output tokens, provider timeout, bounded retries and bounded rounds. Every request is
+logged (duration, success, tool calls, provider calls, tokens). Vendors see configuration,
+aggregate request/error counts and limits — never conversations. No cost estimate is shown
+(prices are not verified at runtime); no subscriptions or billing exist. The orchestrator
+makes no extra model calls beyond the bounded loop (the conversation summary is built
+without the model).
+
+## Security and prompt-injection controls
+
+- Model inputs and outputs are untrusted: customer text, catalogue text, history and page
+  context are labelled as data; authorization never depends on the prompt.
+- Tool permissions are enforced in code; there are no write tools.
+- Strict request schemas (unknown fields → 422), message length and context limits,
+  conversation ownership on every operation (404 for others), vendors cannot use customer AI
+  endpoints (403), CSRF on writes.
+- Grounding rejects fabricated equipment, prices, availability and references.
+- Output sanitising removes URLs/HTML; actions are an allowlist resolved by the browser.
+- Loop, repetition, tool-count, round, timeout and rate limits prevent resource exhaustion.
+
+## Testing with mock providers
+
+- `backend/tests/aiProvider.test.js` — Gemini contract with controlled `fetch` responses
+  (request shape, retries, timeout, cancellation, every error class, usage parsing, config).
+- `backend/tests/aiTools.test.js` — every tool against the real services and the public API.
+- `backend/tests/aiAssistant.test.js` — features with the deterministic mock; security with
+  scripted providers that attempt cross-customer access, injections, unknown tools,
+  fabricated ids/prices/availability, unsafe links, loops; limits; conversations; usage.
+- `backend/tests/support.test.js` — support issues, ownership, transitions, notifications.
+- `frontend/tests/assistant.test.jsx` — UI, structured content, bundle → cart, escalation,
+  retry, unavailable state, entry points, vendor queue.
+- `e2e/assistant.spec.js` — 14 browser scenarios against the mock (`AI_PROVIDER=mock`); a
+  harness-only token simulates a one-time provider outage.
+
+The mock (`mockProvider.js`) chooses tools by keyword rules and only quotes tool results. It
+exercises the real pipeline but says nothing about real-model recommendation quality.
+
+## Live Gemini setup
+
+1. Create a Gemini API key in Google AI Studio (free tier is sufficient for evaluation; do
+   not enable billing unless you intend to).
+2. In `backend/.env` (never commit):
+   ```
+   AI_PROVIDER=gemini
+   GEMINI_API_KEY=<your key>
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   ```
+3. Restart the API. **Vendor portal → Support** shows "Configured (live status not
+   verified)".
+4. Run a small, bounded set of requests from `docs/ai-evaluation/scenarios.json` and check
+   **Vendor → Support → Customer AI assistant** for errors and token counts. Confirm in
+   particular: function calls are made, `respond` is called, answers pass grounding (not
+   `degraded`), and the language matches.
+
+## Evaluation scenarios
+
+`docs/ai-evaluation/scenarios.json` contains a dataset for the later live evaluation:
+recommendation relevance, budget compliance, availability accuracy, compatibility,
+hallucination resistance, English / Urdu / Roman Urdu, rental-support accuracy and prompt
+injection resistance — each with the expected behaviour and how to score it.
+
+## Known limitations
+
+- Live Gemini behaviour is unverified (no key). Mock tests cannot measure answer quality.
+- `searchEquipment` is keyword-based (no embeddings or vector search, by design).
+- Grounding of money is by value match: an unrelated verified number with the same value
+  would pass. Availability-claim detection is pattern-based (English/Roman Urdu/Urdu forms).
+- Compatibility can only be confirmed when the catalogue text links items; otherwise it is
+  reported as unknown.
+- The conversation summary is a deterministic digest of earlier customer messages, not an
+  AI summary.
+- Rate limits are counted in MongoDB per customer; there is no global provider quota guard
+  beyond the provider's own 429 handling.

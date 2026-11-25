@@ -22,6 +22,7 @@ export default function AppShell() {
   } else {
     // Hidden on phones to keep the header on one line; the catalogue links to packages too.
     navItems.push({ to: '/packages', label: 'Packages', desktopOnly: true });
+    navItems.push({ to: '/assistant', label: 'Ask RentFlow', shortLabel: 'Ask' });
   }
 
   return (

@@ -4,12 +4,15 @@ import { validate } from '../../middleware/validate.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { NotificationJob } from './automation.models.js';
+import { OFFICIAL_RESEND_URL } from './providers.js';
 import { idParams, n8nClaimSchema, n8nResultSchema } from './automation.schemas.js';
 import { runReminders } from './reminders.js';
 import { evaluateWaitlist } from './waitlist.js';
 import {
   claimJob,
   finalizeJob,
+  markProviderCalled,
+  parkIfWindowClosed,
   prepareMessage,
   processEvents,
   recoverExpiredJobs,
@@ -64,6 +67,20 @@ export function serviceAuth(token) {
  * scheduler / waitlist / recovery runs that Express performs itself. It cannot
  * change reservations, money or recipients, or send arbitrary messages.
  */
+/**
+ * n8n reports what its provider endpoint was (RENTFLOW_DELIVERY_ENVIRONMENT).
+ * "live" is accepted only when it is declared AND, for email, the endpoint
+ * really was the official Resend host. Running in n8n never implies "live".
+ */
+export function classifyN8nEnvironment(channel, { environment, providerHost }) {
+  if (environment === 'mock') return 'mock';
+  if (environment !== 'live') return 'unverified';
+  if (channel === 'email') {
+    return providerHost === new URL(OFFICIAL_RESEND_URL).hostname ? 'live' : 'unverified';
+  }
+  return providerHost ? 'live' : 'unverified';
+}
+
 export function createN8nRoutes({ env }) {
   const router = Router();
   if (!env.N8N_SERVICE_TOKEN) {
@@ -97,10 +114,10 @@ export function createN8nRoutes({ env }) {
         });
         continue;
       }
-      await NotificationJob.updateOne(
-        { _id: job._id, claimToken: job.claimToken },
-        { $set: { [`attempts.${job.attemptCount - 1}.providerCalledAt`]: new Date() } },
-      );
+      // Resend's 24-hour deduplication window has closed: a person decides.
+      if (await parkIfWindowClosed(job)) continue;
+      // Handing the job to n8n = the provider may be called from now on.
+      await markProviderCalled(job);
       items.push({
         jobId: String(job._id),
         claimToken: job.claimToken,
@@ -128,7 +145,10 @@ export function createN8nRoutes({ env }) {
         }
         throw new ApiError(409, 'STALE_CLAIM', 'This claim is no longer current');
       }
-      const outcome = await finalizeJob(job, claimToken, { ...result, mode: 'live' });
+      const outcome = await finalizeJob(job, claimToken, {
+        ...result,
+        environment: classifyN8nEnvironment(job.channel, result),
+      });
       if (!outcome.accepted) {
         // Lost a race with an identical report that was recorded first.
         const now = await NotificationJob.findById(job._id, {

@@ -113,4 +113,13 @@ export const n8nResultSchema = z.strictObject({
   providerMessageId: z.string().max(200).nullable().optional(),
   errorCode: z.string().max(80).nullable().optional(),
   errorMessage: z.string().max(300).nullable().optional(),
+  // What the endpoint n8n called really was, as declared by the operator
+  // (RENTFLOW_DELIVERY_ENVIRONMENT). Missing → "unverified".
+  environment: z.enum(['mock', 'live', 'unverified']).default('unverified'),
+  providerHost: z.string().max(253).nullable().optional(),
+});
+
+/** Vendor retry of a failed/uncertain job; uncertain jobs need explicit confirmation. */
+export const retryJobSchema = z.strictObject({
+  confirmPossibleDuplicate: z.boolean().optional(),
 });

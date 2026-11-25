@@ -170,7 +170,8 @@ describe('workflow 01: lifecycle notification delivery (simulated provider respo
       status: 'delivered',
       provider: 'resend',
       providerMessageId: 'msg_resend_sim',
-      mode: 'live',
+      environment: 'unverified',
+      mechanism: 'n8n',
     });
   });
 

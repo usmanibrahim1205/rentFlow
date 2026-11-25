@@ -56,6 +56,22 @@ export function vendorWaitlistView(e) {
 }
 
 /** Delivery job for the vendor automation view: masked recipient, no secrets. */
+/**
+ * Delivery environment, including Phase 6 records that only had `mode`:
+ * a legacy "live" written for an n8n delivery was never verified as live.
+ */
+function environmentOf(record, owner = record.owner) {
+  if (record.environment) return record.environment;
+  if (record.mode === 'captured') return 'captured';
+  if (record.mode === 'live') return owner === 'n8n' ? 'unverified' : 'live';
+  return null;
+}
+
+export function deliveryLabel(job) {
+  if (job.status === 'uncertain') return 'uncertain';
+  return environmentOf(job);
+}
+
 export function jobView(j, recipient) {
   return {
     id: id(j._id),
@@ -73,7 +89,10 @@ export function jobView(j, recipient) {
     reservation: id(j.reservation),
     reference: j.vars?.reference ?? null,
     provider: j.provider,
-    mode: j.mode, // captured | live (null until attempted)
+    mechanism: j.mechanism ?? (j.mode ? j.owner : null),
+    environment: environmentOf(j),
+    // One label for people: captured | mock | live | unverified | uncertain.
+    deliveryLabel: deliveryLabel(j),
     providerMessageId: j.providerMessageId,
     attemptCount: j.attemptCount,
     maxAttempts: j.maxAttempts,
@@ -90,12 +109,22 @@ export function jobView(j, recipient) {
       finishedAt: a.finishedAt,
       outcome: a.outcome,
       provider: a.provider,
-      mode: a.mode,
+      mechanism: a.mechanism ?? (a.mode ? a.owner : null),
+      environment: environmentOf(a, a.owner),
       providerMessageId: a.providerMessageId,
       errorCode: a.errorCode,
       errorMessage: a.errorMessage,
     })),
     canRetry: ['failed', 'uncertain'].includes(j.status),
+    // Uncertain jobs may already have reached the recipient: resending needs confirmation.
+    retryRequiresConfirmation: j.status === 'uncertain',
+    manualRetries: (j.manualRetries ?? []).map((r) => ({
+      by: id(r.by),
+      at: r.at,
+      previousStatus: r.previousStatus,
+      decision: r.decision,
+      acknowledgedPossibleDuplicate: r.acknowledgedPossibleDuplicate,
+    })),
     createdAt: j.createdAt,
     updatedAt: j.updatedAt,
   };

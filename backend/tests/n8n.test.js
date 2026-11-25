@@ -128,7 +128,8 @@ describe('n8n delivery ownership', () => {
       status: 'delivered',
       provider: 'resend',
       providerMessageId: 'msg_n8n_1',
-      mode: 'live',
+      environment: 'unverified', // n8n ran, but nobody declared the endpoint live
+      mechanism: 'n8n',
     });
 
     // The same result again (n8n retry / replay) is recognised and ignored.

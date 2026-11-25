@@ -11,6 +11,10 @@ const ProfilePage = lazyPage(() => import('../features/account/ProfilePage.jsx')
 const EquipmentFormPage = lazyPage(() => import('../features/inventory/EquipmentFormPage.jsx'));
 const UnitFormPage = lazyPage(() => import('../features/inventory/UnitFormPage.jsx'));
 const NotificationsPage = lazyPage(() => import('../features/notifications/NotificationsPage.jsx'));
+const supportPage = (name) => async () => ({
+  Component: (await import('../features/assistant/SupportPages.jsx'))[name],
+});
+const VendorSupportPage = lazyPage(() => import('../features/assistant/VendorSupportPage.jsx'));
 
 export const routes = [
   {
@@ -64,6 +68,11 @@ export const routes = [
           {
             element: <RequireAuth role="customer" loginPath="/login" />,
             children: [
+              // AI assistant (Phase 7): customers only.
+              {
+                path: 'assistant',
+                lazy: lazyPage(() => import('../features/assistant/AssistantPage.jsx')),
+              },
               {
                 path: 'account',
                 lazy: lazyPage(() => import('../features/account/AccountLayout.jsx')),
@@ -82,6 +91,8 @@ export const routes = [
                     path: 'waitlist',
                     lazy: lazyPage(() => import('../features/notifications/WaitlistPage.jsx')),
                   },
+                  { path: 'support', lazy: supportPage('CustomerSupportListPage') },
+                  { path: 'support/:reference', lazy: supportPage('CustomerSupportDetailPage') },
                 ],
               },
             ],
@@ -112,6 +123,8 @@ export const routes = [
                     lazy: lazyPage(() => import('../features/operations/MaintenancePage.jsx')),
                   },
                   { path: 'notifications', lazy: NotificationsPage },
+                  { path: 'support', lazy: VendorSupportPage },
+                  { path: 'support/:reference', lazy: VendorSupportPage },
                   {
                     path: 'automation',
                     lazy: lazyPage(() => import('../features/notifications/AutomationPage.jsx')),
