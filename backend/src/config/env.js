@@ -92,7 +92,7 @@ const envSchema = z
     ),
     GEMINI_API_BASE_URL: z.url().default('https://generativelanguage.googleapis.com'),
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
-    AI_PROVIDER_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
+    AI_PROVIDER_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
     AI_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),
     AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(1536),
     AI_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(8000).default(2000),

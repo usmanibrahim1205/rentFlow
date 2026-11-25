@@ -160,7 +160,7 @@ export function moneyMentions(value) {
 }
 
 const AVAILABILITY_CLAIM =
-  /\b(?:is|are|it's|they're)\s+(?:currently\s+)?available\b|\bavailable\s+(?:for|on|during)\s+(?:your|these|those|the)\b|\bavailable hai\b|\bdastiyab\b|دستیاب/i;
+  /\b(?:is|are|it's|they're)\s+(?:currently\s+)?available\b|\bavailable\s+(?:for|on|during)\s+(?:your|these|those|the)\b|\bavailable\s+(?:hai|hain|he|hy)\b|\bdastiyab\b|دستیاب/i;
 
 /** Every number appearing anywhere in tool results (verified amounts). */
 export function collectNumbers(value, into = new Set()) {
@@ -187,7 +187,7 @@ function card(view, quantity) {
   };
 }
 
-function availabilityFor(verified, slug) {
+export function availabilityFor(verified, slug) {
   const entries = [...verified.availability.entries()].filter(([key]) =>
     key.startsWith(`${slug}|`),
   );
@@ -321,7 +321,23 @@ export async function groundResponse(args, ctx, { selection = null } = {}) {
 
   let bundle = null;
   if (a.bundle && a.bundle.items.length) {
-    const items = a.bundle.items
+    // The same item twice becomes one line with the summed quantity.
+    const merged = new Map();
+    for (const i of a.bundle.items) {
+      const slug = i.equipment.toLowerCase();
+      const prev = merged.get(slug);
+      merged.set(
+        slug,
+        prev
+          ? {
+              ...prev,
+              quantity: Math.min(20, prev.quantity + i.quantity),
+              purpose: prev.purpose || i.purpose,
+            }
+          : { ...i, equipment: slug },
+      );
+    }
+    const items = [...merged.values()]
       .map((i) => {
         const view = requireKnown(i.equipment, 'bundle');
         return (

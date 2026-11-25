@@ -513,6 +513,123 @@ describe('security: the model cannot exceed its permissions', () => {
 
 // ---- requests, limits, conversations -------------------------------------------------------------
 
+describe('live-run regressions', () => {
+  it('a bundle repeating one item becomes one line with the summed quantity', async () => {
+    ai.use(
+      createScriptedAiProvider([
+        callTool('getEquipmentDetails', { equipment: slugOf('microphone') }),
+        respondWith({
+          message: 'Two microphones for two people.',
+          bundle: {
+            title: 'Podcast kit',
+            items: [
+              { equipment: slugOf('microphone'), quantity: 1, purpose: 'Host' },
+              { equipment: slugOf('microphone'), quantity: 1, purpose: 'Guest' },
+            ],
+          },
+        }),
+      ]),
+    );
+    const answer = answerOf(await ask(alice.api, 'Podcast for two'));
+    expect(answer.structured.bundle.items).toHaveLength(1);
+    expect(answer.structured.bundle.items[0]).toMatchObject({ quantity: 2, purpose: 'Host' });
+  });
+
+  it('an unquoted bundle for known dates gets the authoritative quote server-side', async () => {
+    ai.use(
+      createScriptedAiProvider([
+        callTool('searchEquipment', { query: 'tripod' }),
+        respondWith({
+          message: 'A simple kit.',
+          bundle: {
+            title: 'Kit',
+            items: [{ equipment: slugOf('tripod'), quantity: 1, purpose: 'Support' }],
+          },
+        }),
+      ]),
+    );
+    const answer = answerOf(
+      await ask(alice.api, 'Kit please', {
+        intent: 'package',
+        selection: { items: [], ...period },
+      }),
+    );
+    const api = await expectStatus(
+      alice.api.post('/catalog/quotes', {
+        ...period,
+        items: [{ equipment: slugOf('tripod'), quantity: 1 }],
+        packages: [],
+      }),
+      200,
+    );
+    expect(answer.structured.bundle.quote.totals.totalPayable).toBe(
+      api.body.quote.pricing.totalPayable,
+    );
+    expect(answer.structured.bundle.items[0].availability.status).toBe('available');
+    expect(answer.toolsUsed).toContain('calculateQuote');
+  });
+
+  it('customer-facing tool results carry Pakistan-time fields (never only UTC)', async () => {
+    const rental = await checkedOutRental(vendor.api, bob.api, { hoursLeft: 6 });
+    const scripted = ai.use(
+      createScriptedAiProvider([
+        callTool('getMyRentalDetails', { reference: rental.reservation.reference }),
+        respondWith({ message: 'Here are your times.' }),
+      ]),
+    );
+    answerOf(await ask(bob.api, 'When is my return?'));
+    const data = scripted.requests[1].turns.at(-1).results[0].response.data;
+    expect(data.returnTime).toMatch(
+      /^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} PKT$/,
+    );
+    const expected = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Karachi',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(data.endAt));
+    expect(data.returnTime).toContain(expected);
+  });
+
+  it('Roman Urdu availability claims without checked dates are rejected (live finding)', async () => {
+    const scripted = ai.use(
+      createScriptedAiProvider([
+        callTool('searchEquipment', { query: 'camera' }),
+        respondWith({ message: 'Yeh options available hain.' }),
+        respondWith({ message: 'Yeh options budget mein hain. Dates batayen.' }),
+      ]),
+    );
+    const answer = answerOf(await ask(alice.api, 'Camera options?'));
+    expect(scripted.requests[2].turns.at(-1).results[0].response.error.code).toBe(
+      'RESPONSE_REJECTED',
+    );
+    expect(answer.status).toBe('ok');
+    expect(answer.text).toBe('Yeh options budget mein hain. Dates batayen.');
+  });
+
+  it('a failed request still records the provider calls and tokens it used', async () => {
+    ai.use(
+      createScriptedAiProvider([
+        {
+          ...callTool('listCategories', {}),
+          usage: { inputTokens: 40, outputTokens: 4, totalTokens: 44 },
+        },
+        new AiProviderError('PROVIDER_ERROR', 'overloaded', { retryable: true }),
+      ]),
+    );
+    const res = await ask(bob.api, 'Categories?');
+    expect(res.status).toBe(503);
+    const log = await AiRequestLog.findOne({ user: bob.user._id }).sort({ createdAt: -1 }).lean();
+    expect(log).toMatchObject({
+      ok: false,
+      errorCode: 'PROVIDER_ERROR',
+      providerCalls: 1,
+      toolCalls: 1,
+      inputTokens: 40,
+    });
+  });
+});
+
 describe('request validation and limits', () => {
   it('rejects oversized, malformed and unauthenticated requests', async () => {
     ai.use(mock);
