@@ -61,7 +61,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.resend.com/emails",
+        "url": "={{ ($env.RESEND_API_URL || \"https://api.resend.com\").replace(/\\/+$/, \"\") }}/emails",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -191,6 +191,14 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [1340, 0]
+    },
+    {
+      "parameters": {},
+      "id": "rentflow-0010",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
     }
   ],
   "connections": {
@@ -284,6 +292,17 @@
         [
           {
             "node": "Report result to RentFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Claimed job",
             "type": "main",
             "index": 0
           }

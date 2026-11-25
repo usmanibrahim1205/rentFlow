@@ -25,6 +25,7 @@ const dir = path.resolve(
 const require = createRequire(import.meta.url);
 const ALLOWED_TYPES = new Set([
   'n8n-nodes-base.scheduleTrigger',
+  'n8n-nodes-base.manualTrigger',
   'n8n-nodes-base.code',
   'n8n-nodes-base.if',
   'n8n-nodes-base.httpRequest',
@@ -128,7 +129,8 @@ describe('n8n workflow files', () => {
       ]).toContain(p);
     }
     expect(all).toContain("'/jobs/' + claimed.jobId + '/result'");
-    expect(all).toContain('https://api.resend.com/emails');
+    expect(all).toContain('https://api.resend.com'); // default; RESEND_API_URL overrides for local mocks
+    expect(all).toContain('}}/emails');
     expect(all).toContain('/api/sendText');
     expect(all).toContain('Idempotency-Key');
   });
