@@ -96,21 +96,20 @@ export async function freeUnits({
   session,
   bufferMs = 0,
   excludeReservationId,
-  // Waitlist evaluation: only units physically on the shelf count (a unit
-  // that is out or awaiting inspection is not yet 'available again').
-  requireInStock = false,
+  // Waitlist evaluation (see waitlistRiskyUnitIds): stricter than booking.
+  waitlistEligibility = false,
 }) {
-  const units = await EquipmentUnit.find(
-    {
-      equipment: toId(equipmentId),
-      status: 'available',
-      ...(requireInStock && { physicalState: op({ $in: ['in_stock', null] }) }),
-    },
-    { _id: 1, assetCode: 1, physicalState: 1 },
+  let units = await EquipmentUnit.find(
+    { equipment: toId(equipmentId), status: 'available' },
+    { _id: 1, assetCode: 1, physicalState: 1, custodyReservation: 1 },
   )
     .sort({ assetCode: 1, _id: 1 })
     .session(session ?? null)
     .lean();
+  if (waitlistEligibility) {
+    const risky = await waitlistRiskyUnitIds(units, now, session);
+    units = units.filter((unit) => !risky.has(String(unit._id)));
+  }
   const busy = await busyUnitIds({
     unitIds: units.map((u) => u._id),
     startAt,
@@ -129,6 +128,67 @@ export async function freeUnits({
         startAt.getTime() < physicallyBlockedUntil
       ),
   );
+}
+
+/**
+ * Units that must NOT trigger a waitlist notice even when the date-specific
+ * schedule says they are free for the requested period:
+ *
+ * - awaiting inspection: returned but not yet known to be fit to rent;
+ * - with a customer whose rental is overdue (its return time has passed):
+ *   nobody knows when it will be back;
+ * - involved in an unresolved "needs attention" flag (damage, maintenance
+ *   conflict, missed pickup …) on a reservation that still holds units.
+ *
+ * Maintenance and retired units are never candidates at all (status filter).
+ * A unit that is out on an on-time rental IS eligible for a later period, as
+ * it would be for a normal booking (turnaround buffer included).
+ */
+export async function waitlistRiskyUnitIds(units, now = new Date(), session = null) {
+  const risky = new Set();
+  const custodyIds = [];
+  for (const unit of units) {
+    if (unit.physicalState === 'awaiting_inspection') risky.add(String(unit._id));
+    else if (unit.physicalState === 'checked_out' && unit.custodyReservation) {
+      custodyIds.push(unit.custodyReservation);
+    }
+  }
+  if (custodyIds.length) {
+    const custody = await Reservation.find(
+      { _id: op({ $in: custodyIds }) },
+      { endAt: 1, status: 1 },
+    )
+      .session(session ?? null)
+      .lean();
+    const overdue = new Set(
+      custody
+        .filter((r) => r.status === 'overdue' || r.endAt.getTime() <= now.getTime())
+        .map((r) => String(r._id)),
+    );
+    for (const unit of units) {
+      if (unit.custodyReservation && overdue.has(String(unit.custodyReservation))) {
+        risky.add(String(unit._id));
+      }
+    }
+  }
+  const ids = units.map((u) => u._id);
+  if (ids.length) {
+    const flagged = await Reservation.find(
+      {
+        status: op({ $in: [...SCHEDULE_HOLDING_STATUSES, 'awaiting_inspection'] }),
+        attention: op({ $elemMatch: { unit: { $in: ids }, resolvedAt: null } }),
+      },
+      { attention: 1 },
+    )
+      .session(session ?? null)
+      .lean();
+    for (const doc of flagged) {
+      for (const flag of doc.attention ?? []) {
+        if (!flag.resolvedAt && flag.unit) risky.add(String(flag.unit));
+      }
+    }
+  }
+  return risky;
 }
 
 /**

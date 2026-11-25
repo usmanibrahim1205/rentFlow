@@ -10,6 +10,7 @@ import AvailabilityCalendar from '../rental/AvailabilityCalendar.jsx';
 import RentPanel from '../rental/RentPanel.jsx';
 import { catalogApi } from './catalog.api.js';
 import StockIndicator from './StockIndicator.jsx';
+import AssistantAboutEquipment from '../assistant/AssistantAboutEquipment.jsx';
 
 function Gallery({ images, name }) {
   const [selected, setSelected] = useState(0);
@@ -118,6 +119,8 @@ export default function EquipmentPage() {
           <div className="mt-6">
             <RentPanel equipment={item} />
           </div>
+
+          <AssistantAboutEquipment item={item} />
 
           {item.includedAccessories.length > 0 && (
             <section className="mt-8">

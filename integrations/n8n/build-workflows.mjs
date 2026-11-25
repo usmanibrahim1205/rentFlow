@@ -88,10 +88,20 @@ for (const item of $input.all()) {
   } else {
     outcome = 'permanent';
   }
+  // Which provider endpoint this run actually called, and what the operator
+  // declared it to be. RentFlow never infers "live" just because n8n ran.
+  const endpoint = claimed.channel === 'email'
+    ? ($env.RESEND_API_URL || 'https://api.resend.com')
+    : String($env.WAHA_BASE_URL || '');
+  let providerHost = null;
+  try { providerHost = new URL(endpoint).hostname; } catch (e) { providerHost = null; }
+  const declared = String($env.RENTFLOW_DELIVERY_ENVIRONMENT || 'unverified');
   const report = await rentflow('/jobs/' + claimed.jobId + '/result', {
     claimToken: claimed.claimToken,
     outcome,
     provider: claimed.channel === 'email' ? 'resend' : 'waha',
+    environment: ['mock', 'live'].includes(declared) ? declared : 'unverified',
+    providerHost,
     providerMessageId: providerMessageId ? String(providerMessageId).slice(0, 200) : null,
     errorCode: outcome === 'delivered' ? null : String(body.name || 'HTTP_' + status).slice(0, 80),
     errorMessage: outcome === 'delivered' ? null : String(body.message || '').slice(0, 300),

@@ -42,6 +42,10 @@ const ROUTES = {
   'reminder.vendor_settlement': { vendor: 'vendor_settlement_due' },
   'waitlist.available': { customer: 'waitlist_available' },
   'automation.delivery_failures': { vendor: 'vendor_delivery_failures' },
+  // Support requests: in-app only (no email/WhatsApp jobs).
+  'support.issue_created': { vendor: 'vendor_support_issue' },
+  'support.issue_responded': { customer: 'support_response', inAppOnly: true },
+  'support.issue_status_changed': { customer: 'support_status', inAppOnly: true },
   // Recorded for audit / waitlist triggers only: rental.preparing,
   // reservation.reassigned, inspection.passed, maintenance.completed.
 };
@@ -171,7 +175,7 @@ export async function planEvent(event, { env }) {
         });
       }
       for (const channel of ['email', 'whatsapp']) {
-        if (!channels[channel]) continue;
+        if (!channels[channel] || route.inAppOnly) continue;
         const jobKey = `${event._id}:${channel}:${user._id}`;
         jobs.push({
           jobKey,

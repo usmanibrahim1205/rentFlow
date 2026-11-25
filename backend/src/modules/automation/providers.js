@@ -5,16 +5,20 @@ import { maskEmail, maskPhone } from './phone.js';
  * Delivery provider adapters. Every `send` resolves to a normalised outcome:
  *
  *   { outcome: 'delivered' | 'retryable' | 'permanent' | 'uncertain',
- *     mode: 'captured' | 'live', provider, providerMessageId?, errorCode?, errorMessage? }
+ *     environment: 'captured' | 'mock' | 'live', provider, providerMessageId?, errorCode?, errorMessage? }
  *
  * - delivered  the provider accepted the message (or capture recorded it)
  * - retryable  definitely not sent, or safe to resend (idempotency key)
  * - permanent  will never succeed as configured (bad address, auth, policy)
  * - uncertain  may have been sent; resending could duplicate it
  *
+ * `environment` says what the endpoint really is: 'captured' (recorded
+ * locally), 'mock' (a local stand-in server) or 'live' (the real provider).
+ *
  * Adapters never log or return credentials, and error messages are trimmed.
  */
 
+export const OFFICIAL_RESEND_URL = 'https://api.resend.com';
 const REQUEST_TIMEOUT_MS = 15_000;
 const trim = (value, max = 300) => String(value ?? '').slice(0, max);
 
@@ -32,7 +36,7 @@ export function createCaptureProvider(channel) {
   return {
     name: 'capture',
     channel,
-    mode: 'captured',
+    environment: 'captured',
     describe: () => ({
       provider: 'capture',
       state: 'capture',
@@ -50,7 +54,7 @@ export function createCaptureProvider(channel) {
       });
       return {
         outcome: 'delivered',
-        mode: 'captured',
+        environment: 'captured',
         provider: 'capture',
         providerMessageId: `capture_${doc._id}`,
       };
@@ -62,7 +66,7 @@ export function createDisabledProvider(channel) {
   return {
     name: 'disabled',
     channel,
-    mode: null,
+    environment: null,
     describe: () => ({
       provider: 'disabled',
       state: 'disabled',
@@ -90,12 +94,16 @@ export function createResendProvider({
   apiKey,
   from,
   fetchImpl = fetch,
-  baseUrl = 'https://api.resend.com',
+  baseUrl = OFFICIAL_RESEND_URL,
+  environment: declared,
 }) {
+  // Only the official endpoint is "live"; any other base URL is a stand-in.
+  const environment =
+    declared ?? (String(baseUrl).replace(/\/+$/, '') === OFFICIAL_RESEND_URL ? 'live' : 'mock');
   return {
     name: 'resend',
     channel: 'email',
-    mode: 'live',
+    environment,
     idempotent: true,
     describe: () => ({
       provider: 'resend',
@@ -128,7 +136,7 @@ export function createResendProvider({
         // same idempotency key is safe, so this is retryable.
         return {
           outcome: 'retryable',
-          mode: 'live',
+          environment,
           provider: 'resend',
           errorCode: error?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK_ERROR',
           errorMessage: trim(error?.message),
@@ -138,7 +146,7 @@ export function createResendProvider({
       if (response.ok && typeof body?.id === 'string') {
         return {
           outcome: 'delivered',
-          mode: 'live',
+          environment,
           provider: 'resend',
           providerMessageId: body.id,
         };
@@ -148,7 +156,7 @@ export function createResendProvider({
       if (response.ok) {
         return {
           outcome: 'uncertain',
-          mode: 'live',
+          environment,
           provider: 'resend',
           errorCode: 'NO_MESSAGE_ID',
           errorMessage: 'Accepted without a message id',
@@ -161,7 +169,7 @@ export function createResendProvider({
         (response.status === 409 && /concurrent/i.test(errorCode));
       return {
         outcome: retryable ? 'retryable' : 'permanent',
-        mode: 'live',
+        environment,
         provider: 'resend',
         errorCode,
         errorMessage,
@@ -182,12 +190,18 @@ export function createResendProvider({
  * The docs do not specify where the message id is in the success response,
  * so it is read defensively.
  */
-export function createWahaProvider({ baseUrl, session, apiKey, fetchImpl = fetch }) {
+export function createWahaProvider({
+  baseUrl,
+  session,
+  apiKey,
+  fetchImpl = fetch,
+  environment = 'live', // a configured WAHA server sends real WhatsApp messages
+}) {
   const root = String(baseUrl ?? '').replace(/\/+$/, '');
   return {
     name: 'waha',
     channel: 'whatsapp',
-    mode: 'live',
+    environment,
     idempotent: false,
     describe: () => ({
       provider: 'waha',
@@ -201,7 +215,7 @@ export function createWahaProvider({ baseUrl, session, apiKey, fetchImpl = fetch
       if (!/^[1-9]\d{7,14}$/.test(digits)) {
         return {
           outcome: 'permanent',
-          mode: 'live',
+          environment,
           provider: 'waha',
           errorCode: 'INVALID_PHONE',
           errorMessage: 'Invalid phone number',
@@ -219,7 +233,7 @@ export function createWahaProvider({ baseUrl, session, apiKey, fetchImpl = fetch
         const refused = /ECONNREFUSED|ENOTFOUND/.test(String(error?.cause?.code ?? error?.message));
         return {
           outcome: refused ? 'retryable' : 'uncertain',
-          mode: 'live',
+          environment,
           provider: 'waha',
           errorCode: refused
             ? 'CONNECTION_REFUSED'
@@ -239,7 +253,7 @@ export function createWahaProvider({ baseUrl, session, apiKey, fetchImpl = fetch
           null;
         return {
           outcome: 'delivered',
-          mode: 'live',
+          environment,
           provider: 'waha',
           providerMessageId: id ? trim(id, 200) : null,
         };
@@ -248,12 +262,12 @@ export function createWahaProvider({ baseUrl, session, apiKey, fetchImpl = fetch
       const errorMessage = trim(body?.message ?? body?.error ?? response.statusText);
       // 401/403 auth, 404/422 unknown session, 463/475 WhatsApp send restrictions.
       if (response.status === 429) {
-        return { outcome: 'retryable', mode: 'live', provider: 'waha', errorCode, errorMessage };
+        return { outcome: 'retryable', environment, provider: 'waha', errorCode, errorMessage };
       }
       if (response.status >= 500) {
-        return { outcome: 'uncertain', mode: 'live', provider: 'waha', errorCode, errorMessage };
+        return { outcome: 'uncertain', environment, provider: 'waha', errorCode, errorMessage };
       }
-      return { outcome: 'permanent', mode: 'live', provider: 'waha', errorCode, errorMessage };
+      return { outcome: 'permanent', environment, provider: 'waha', errorCode, errorMessage };
     },
   };
 }

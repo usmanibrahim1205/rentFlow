@@ -21,7 +21,11 @@ export const waitlistApi = {
 export const automationApi = {
   status: (options) => api.get('/vendor/automation/status', options),
   jobs: (query, options) => api.get('/vendor/automation/jobs', { ...options, query }),
-  retry: (id) => api.post(`/vendor/automation/jobs/${id}/retry`, {}),
+  retry: (id, confirmPossibleDuplicate = false) =>
+    api.post(
+      `/vendor/automation/jobs/${id}/retry`,
+      confirmPossibleDuplicate ? { confirmPossibleDuplicate: true } : {},
+    ),
   captured: (query, options) => api.get('/vendor/automation/captured', { ...options, query }),
   settings: (options) => api.get('/vendor/automation/settings', options),
   saveSettings: (body) => api.put('/vendor/automation/settings', body),

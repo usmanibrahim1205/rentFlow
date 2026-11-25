@@ -17,6 +17,7 @@ import {
   jobListQuery,
   notificationListQuery,
   preferencesSchema,
+  retryJobSchema,
   waitlistJoinSchema,
   waitlistListQuery,
 } from './automation.schemas.js';
@@ -206,16 +207,23 @@ export function createVendorAutomationRoutes({ env, providers }) {
     res.json({ items: items.map((j) => jobView(j, byId.get(String(j.recipient)))), pagination });
   });
 
-  router.post('/automation/jobs/:id/retry', validate({ params: idParams }), async (req, res) => {
-    const job = await retryJob(req.validated.params.id);
-    if (!job) {
-      const exists = await NotificationJob.exists({ _id: req.validated.params.id });
-      if (!exists) throw ApiError.notFound('Job not found');
-      throw new ApiError(409, 'NOT_RETRYABLE', 'Only failed or uncertain jobs can be retried');
-    }
-    const user = await User.findById(job.recipient, { fullName: 1, email: 1, phone: 1 }).lean();
-    res.json({ job: jobView(job, user) });
-  });
+  router.post(
+    '/automation/jobs/:id/retry',
+    validate({ params: idParams, body: retryJobSchema }),
+    async (req, res) => {
+      const job = await retryJob(req.validated.params.id, {
+        vendor: req.user,
+        confirmPossibleDuplicate: req.body.confirmPossibleDuplicate === true,
+      });
+      if (!job) {
+        const exists = await NotificationJob.exists({ _id: req.validated.params.id });
+        if (!exists) throw ApiError.notFound('Job not found');
+        throw new ApiError(409, 'NOT_RETRYABLE', 'Only failed or uncertain jobs can be retried');
+      }
+      const user = await User.findById(job.recipient, { fullName: 1, email: 1, phone: 1 }).lean();
+      res.json({ job: jobView(job, user) });
+    },
+  );
 
   router.get('/automation/captured', validate({ query: capturedListQuery }), async (req, res) => {
     const { items, pagination } = await paginate(

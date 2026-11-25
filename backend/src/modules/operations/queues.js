@@ -1,4 +1,5 @@
 import { op } from '../../utils/query.js';
+import { SupportIssue } from '../support/support.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { businessMidnight, nextDay } from '../reservations/time.js';
 import { ACTIVE_MAINTENANCE, MaintenanceRecord } from './maintenance.model.js';
@@ -130,6 +131,12 @@ export async function vendorDashboard(now = new Date(), previewSize = 5) {
     })(),
     (async () => {
       counts.automationFailures = await BusinessEvent.countDocuments({ status: 'failed' });
+    })(),
+    // Phase 7: customer support requests waiting for the shop.
+    (async () => {
+      counts.openSupportIssues = await SupportIssue.countDocuments({
+        status: op({ $in: ['open', 'in_progress'] }),
+      });
     })(),
     (async () => {
       counts.outstandingBalances = await Reservation.countDocuments({

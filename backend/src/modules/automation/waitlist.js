@@ -168,11 +168,22 @@ const overlaps = (a, b, buffer) =>
   a.endAt.getTime() + buffer > b.startAt.getTime();
 
 /**
- * Checks waiting entries (oldest first) against the real availability engine
- * and notifies those whose COMPLETE selection is free for the whole period.
+ * Checks active entries against the authoritative DATE-SPECIFIC availability
+ * engine and notifies those whose COMPLETE selection is free for the whole
+ * requested period (turnaround buffer included) — exactly what a booking
+ * would see, so a unit out on an on-time rental can satisfy a later period.
  *
- * - Only units physically on the shelf count: a returned unit still awaiting
- *   inspection, in maintenance or booked does not trigger a notification.
+ * Stricter than booking (see waitlistRiskyUnitIds): units awaiting
+ * inspection, units in overdue custody and units with unresolved attention
+ * flags never trigger a notice; maintenance and retired units never count.
+ *
+ * Order and fairness (no starvation):
+ *   1. entries notified within the cooldown keep their place: the capacity
+ *      they were told about stays virtually claimed for them;
+ *   2. then never-notified entries, oldest first;
+ *   3. then entries whose cooldown passed without a booking, fewest notices
+ *      first — they no longer block newer entries;
+ *   entries that used all MAX_NOTIFICATIONS_PER_ENTRY notices claim nothing.
  * - Within one run, units found for an earlier entry are "virtually claimed",
  *   so one freed unit does not notify every customer waiting for it.
  * - Notifying is a conditional update in a transaction together with the
@@ -197,7 +208,21 @@ export async function evaluateWaitlist({ equipmentIds = null, now = new Date() }
         : []),
     ],
   };
-  const entries = await WaitlistEntry.find(filter).sort({ createdAt: 1, _id: 1 }).limit(500).lean();
+  const loaded = await WaitlistEntry.find(filter).sort({ createdAt: 1, _id: 1 }).limit(500).lean();
+  const inCooldown = (e) =>
+    e.status === 'notified' && e.notifiedAt.getTime() > now.getTime() - cooldownMs;
+  const rank = (e) => (inCooldown(e) ? 0 : e.status === 'waiting' ? 1 : 2);
+  const entries = loaded
+    .filter(
+      (e) => inCooldown(e) || e.status === 'waiting' || e.notifyCount < MAX_NOTIFICATIONS_PER_ENTRY,
+    )
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (rank(a) === 2 ? a.notifyCount - b.notifyCount : 0) ||
+        a.createdAt - b.createdAt ||
+        String(a._id).localeCompare(String(b._id)),
+    );
 
   const claims = []; // { equipment, startAt, endAt, units: Set }
   let notified = 0;
@@ -214,7 +239,7 @@ export async function evaluateWaitlist({ equipmentIds = null, now = new Date() }
         endAt: entry.endAt,
         now,
         bufferMs: buffer,
-        requireInStock: true,
+        waitlistEligibility: true,
       });
       const taken = new Set(
         claims
@@ -235,11 +260,7 @@ export async function evaluateWaitlist({ equipmentIds = null, now = new Date() }
     }
     if (!eligible) continue;
     claims.push(...chosen);
-    const due =
-      entry.status === 'waiting' ||
-      (entry.notifyCount < MAX_NOTIFICATIONS_PER_ENTRY &&
-        entry.notifiedAt.getTime() <= now.getTime() - cooldownMs);
-    if (!due) continue; // already told; holds its place in the queue
+    if (inCooldown(entry)) continue; // already told; holds its place until the cooldown ends
 
     const done = await runTransaction(async (session) => {
       const updated = await WaitlistEntry.findOneAndUpdate(

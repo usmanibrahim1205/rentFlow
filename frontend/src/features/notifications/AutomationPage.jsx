@@ -45,7 +45,15 @@ const STATE_LABELS = {
   disabled: 'Disabled',
   misconfigured: 'Misconfigured',
 };
-const MODE_LABELS = { captured: 'Captured (not sent)', live: 'Sent to provider' };
+// Delivery environment, tracked separately from who delivered (Express / n8n).
+const DELIVERY_LABELS = {
+  captured: 'Captured (not sent)',
+  mock: 'Mock provider (not sent)',
+  live: 'Live provider',
+  unverified: 'Provider not verified',
+  uncertain: 'Uncertain outcome',
+};
+const MECHANISM_LABELS = { express: 'RentFlow worker', n8n: 'n8n' };
 
 function ProviderStatus() {
   const status = useResource((signal) => automationApi.status({ signal }), 'automation-status');
@@ -99,10 +107,13 @@ function DeliveryTab() {
   const update = (changes) =>
     setParams({ tab: 'delivery', status, ...(channel && { channel }), ...changes });
 
-  async function retry(id) {
+  const [confirming, setConfirming] = useState(null);
+
+  async function retry(id, confirmPossibleDuplicate = false) {
     setError(null);
     try {
-      await automationApi.retry(id);
+      await automationApi.retry(id, confirmPossibleDuplicate);
+      setConfirming(null);
       jobs.reload();
     } catch (caught) {
       setError(caught);
@@ -164,15 +175,20 @@ function DeliveryTab() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  {j.mode && (
-                    <span className="text-xs text-muted">{MODE_LABELS[j.mode] ?? j.mode}</span>
+                  {j.deliveryLabel && (
+                    <span className="text-xs text-muted" data-testid="delivery-label">
+                      {DELIVERY_LABELS[j.deliveryLabel] ?? j.deliveryLabel}
+                      {j.mechanism && ` · ${MECHANISM_LABELS[j.mechanism] ?? j.mechanism}`}
+                    </span>
                   )}
                   <StatusBadge tone={JOB_TONES[j.status]}>{j.status}</StatusBadge>
                   {j.canRetry && (
                     <button
                       type="button"
                       className={buttonStyles.small}
-                      onClick={() => retry(j.id)}
+                      onClick={() =>
+                        j.retryRequiresConfirmation ? setConfirming(j.id) : retry(j.id)
+                      }
                     >
                       Retry
                     </button>
@@ -201,6 +217,43 @@ function DeliveryTab() {
                   not arrive.
                 </p>
               )}
+              {confirming === j.id && (
+                <div
+                  role="alertdialog"
+                  aria-label="Confirm resend"
+                  className="mt-2 border border-accent/40 bg-accent/5 p-3 text-xs"
+                >
+                  <p>
+                    The original message may already have reached the recipient. Sending it again
+                    could deliver a duplicate. Your decision is recorded with your name and the
+                    time.
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      className={buttonStyles.small}
+                      onClick={() => retry(j.id, true)}
+                    >
+                      Send again anyway
+                    </button>
+                    <button
+                      type="button"
+                      className={buttonStyles.ghost}
+                      onClick={() => setConfirming(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+              {j.manualRetries?.length > 0 && (
+                <p className="mt-1 text-xs text-muted">
+                  Manual retries:{' '}
+                  {j.manualRetries
+                    .map((r) => `${formatDateTime(r.at)} (${r.decision.replaceAll('_', ' ')})`)
+                    .join('; ')}
+                </p>
+              )}
               {open === j.id && (
                 <ol className="mt-2 space-y-1 border-l border-line pl-3 text-xs text-ink-soft">
                   {j.attempts.length === 0 && <li>No attempts yet.</li>}
@@ -209,6 +262,7 @@ function DeliveryTab() {
                       #{i + 1} {formatDateTime(a.startedAt)} by {a.owner} —{' '}
                       {a.outcome ?? 'in progress'}
                       {a.provider && ` via ${a.provider}`}
+                      {a.environment && ` · ${DELIVERY_LABELS[a.environment] ?? a.environment}`}
                       {a.providerMessageId && ` (id ${a.providerMessageId})`}
                       {a.errorCode && ` · ${a.errorCode}`}
                     </li>

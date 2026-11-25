@@ -49,14 +49,14 @@ export function scriptedProvider(channel, outcomes) {
   return {
     name: 'scripted',
     channel,
-    mode: 'live',
+    environment: 'mock',
     calls,
     describe: () => ({ provider: 'scripted', state: 'configured', detail: 'test' }),
     async send(message, job) {
       calls.push({ message, jobId: String(job._id), idempotencyKey: job.idempotencyKey });
       const next = outcomes.length > 1 ? outcomes.shift() : outcomes[0];
       if (next instanceof Error) throw next;
-      return { provider: 'scripted', mode: 'live', ...next };
+      return { provider: 'scripted', environment: 'mock', ...next };
     },
   };
 }

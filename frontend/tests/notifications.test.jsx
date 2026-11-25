@@ -356,7 +356,9 @@ describe('vendor automation', () => {
     reservation: 'r1',
     reference: 'RF-ABC234',
     provider: 'resend',
-    mode: 'live',
+    mechanism: 'express',
+    environment: 'live',
+    deliveryLabel: 'live',
     attemptCount: 1,
     maxAttempts: 6,
     nextAttemptAt: null,
@@ -409,6 +411,60 @@ describe('vendor automation', () => {
       new URL(callsTo(fetchMock, 'GET /vendor/automation/jobs')[0][0]).searchParams,
     );
     expect(query.status).toBe('attention');
+  });
+
+  it('labels the delivery environment and requires confirmation to resend an uncertain job', async () => {
+    let jobs = [
+      job({
+        status: 'uncertain',
+        mechanism: 'n8n',
+        environment: 'mock',
+        deliveryLabel: 'uncertain',
+        retryRequiresConfirmation: true,
+        lastError: { code: 'TIMEOUT', message: 'No response', retryable: false },
+      }),
+      job({
+        id: 'j2',
+        status: 'delivered',
+        canRetry: false,
+        mechanism: 'n8n',
+        environment: 'mock',
+        deliveryLabel: 'mock',
+        lastError: null,
+      }),
+    ];
+    const fetchMock = mockApi({
+      ...signedInVendor,
+      'GET /vendor/automation/status': { body: status },
+      'GET /vendor/automation/jobs': () => ({
+        body: { items: jobs, pagination: pagination(jobs.length) },
+      }),
+      'POST /vendor/automation/jobs/j1/retry': () => {
+        jobs = [job({ status: 'retry', canRetry: false, lastError: null, deliveryLabel: null })];
+        return { body: { job: jobs[0] } };
+      },
+    });
+    renderApp('/vendor/automation?status=all');
+    const rows = await screen.findAllByTestId('job');
+    expect(within(rows[0]).getByTestId('delivery-label').textContent).toBe(
+      'Uncertain outcome · n8n',
+    );
+    expect(within(rows[1]).getByTestId('delivery-label').textContent).toBe(
+      'Mock provider (not sent) · n8n',
+    );
+    expect(screen.queryByText(/Live provider/)).toBeNull();
+
+    fireEvent.click(within(rows[0]).getByRole('button', { name: 'Retry' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm resend' });
+    expect(dialog.textContent).toMatch(/may already have reached the recipient/);
+    expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send again anyway' }));
+    await waitFor(() =>
+      expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')).toHaveLength(1),
+    );
+    expect(bodyOf(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')[0])).toEqual({
+      confirmPossibleDuplicate: true,
+    });
   });
 
   it('shows captured messages labelled as not sent', async () => {

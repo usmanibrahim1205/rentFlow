@@ -14,6 +14,8 @@ import PeriodPicker from './PeriodPicker.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import { toSelection, useRentalCart } from './RentalCartContext.js';
+import AssistantEntry from '../assistant/AssistantEntry.jsx';
+import { cartContext } from '../assistant/assistant.api.js';
 
 const QUANTITIES = Array.from({ length: 20 }, (_, i) => i + 1);
 const RETRYABLE = new Set([
@@ -208,6 +210,20 @@ export default function RentalPage() {
             >
               + Add more equipment
             </Link>
+            <div className="mt-4 flex flex-wrap gap-2" aria-label="Assistant">
+              <AssistantEntry
+                prompt="Check my rental selection for missing essentials."
+                context={{ intent: 'missing_essentials', selection: cartContext(cart) }}
+              >
+                Check missing essentials
+              </AssistantEntry>
+              <AssistantEntry
+                prompt="Build a complete rental package around my selection for: "
+                context={{ intent: 'package', selection: cartContext(cart) }}
+              >
+                Build a package with AI
+              </AssistantEntry>
+            </div>
           </section>
 
           <TextAreaField
@@ -252,6 +268,25 @@ export default function RentalPage() {
                     </FormMessage>
                     <div className="mt-3">
                       <JoinWaitlistButton selection={selection} />
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {quote.availability
+                        .filter((a) => !a.available)
+                        .slice(0, 3)
+                        .map((a) => (
+                          <AssistantEntry
+                            key={a.equipment.slug}
+                            prompt={`Find alternatives to ${a.equipment.name} for my dates.`}
+                            context={{
+                              intent: 'alternatives',
+                              equipment: [a.equipment.slug],
+                              quantity: a.requestedQuantity,
+                              selection: cartContext(cart),
+                            }}
+                          >
+                            Find alternatives to {a.equipment.name}
+                          </AssistantEntry>
+                        ))}
                     </div>
                   </div>
                 )}

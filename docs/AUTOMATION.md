@@ -75,13 +75,36 @@ lease, last error).
   and was taken over cannot overwrite the newer result.
 - **Crash recovery**: an expired lease is recovered by the next worker cycle. If the
   provider was certainly not called (`providerCalledAt` unset) or the channel deduplicates
-  (email via Resend's `Idempotency-Key`, kept 24 h), the job is retried. Otherwise
-  (WhatsApp — WAHA has no idempotency) it becomes **`uncertain`**: it may have been sent,
-  so it is never resent automatically; a vendor decides in Automation.
+  (email via Resend's `Idempotency-Key`) **and the key is still inside Resend's
+  deduplication window**, the job is retried. Otherwise (WhatsApp — WAHA has no
+  idempotency — or an email whose window has closed) it becomes **`uncertain`**: it may
+  have been sent, so it is never resent automatically; a vendor decides in Automation.
+- **Resend idempotency window** (Phase 7 follow-up): Resend's documentation states
+  "Idempotency keys are kept in the system for 24 hours" (resend.com/docs, idempotency keys;
+  also the Send Email API reference, checked 2026-11-25). RentFlow records
+  `idempotencyWindowStartedAt` the first time a provider call is made with the job's key
+  (by the Express worker, or when a job is handed to n8n) and only resends an email
+  automatically while it is younger than 24 h minus a 1-hour safety margin. After that the
+  worker and the n8n claim endpoint mark it `uncertain` with
+  `IDEMPOTENCY_WINDOW_EXPIRED` **without calling the provider**.
 - **Retries**: retryable failures back off exponentially — 30 s, 60 s, 2 min, 4 min …,
   capped at 1 h, ±10 % jitter — for at most 6 attempts, then `failed`. Permanent failures
   (bad address, rejected credentials, WhatsApp restrictions 463/475) fail immediately.
-  Vendors can retry `failed`/`uncertain` jobs (3 more attempts).
+  Vendors can retry `failed`/`uncertain` jobs (3 more attempts). Retrying an
+  **uncertain** job requires explicit confirmation (`{ "confirmPossibleDuplicate": true }`,
+  otherwise `409 CONFIRMATION_REQUIRED`): the UI explains that the original message may
+  already have reached the recipient. Every manual retry is recorded in `manualRetries`
+  (vendor, time, previous status, decision, acknowledgement). If the deduplication window
+  has closed, a manual retry starts a new window.
+- **Delivery labels** (Phase 7 follow-up): the _mechanism_ (`express` worker or `n8n`)
+  is recorded separately from the _environment_ of the provider endpoint: `captured`
+  (recorded locally), `mock` (a local stand-in), `live` (the real provider) or
+  `unverified`. Express adapters know their endpoint (Resend is `live` only at
+  `https://api.resend.com`). n8n reports `RENTFLOW_DELIVERY_ENVIRONMENT` and the host it
+  called; RentFlow accepts `live` only when declared **and**, for email, the host is
+  `api.resend.com` — n8n having run never implies live delivery. Vendors see one label:
+  Captured / Mock provider / Live provider / Provider not verified / Uncertain outcome.
+  Phase 6 records labelled `mode: live` by n8n are shown as "not verified".
 - **Eligibility is re-checked at delivery**: e.g. a pickup reminder after checkout or
   cancellation, a return reminder after an extension or full return, a waitlist message
   after the customer already booked → `suppressed` with the reason.
@@ -169,12 +192,20 @@ Settings (MongoDB, `GET/PUT /vendor/automation/settings`, versioned):
   no units and take no payment.
 - **Evaluation** runs after events that can free capacity (cancellation, rejection, hold
   expiry, replacement, passed inspection, completed maintenance) and every 5 minutes as a
-  safety net. It walks active entries **oldest first** and checks the _complete_ selection
-  for the whole period with the real availability engine (turnaround buffer included),
-  counting only units that are in service and **on the shelf** — a returned unit awaiting
-  inspection, in maintenance, or booked does not count. Units found for an earlier entry are
-  "virtually claimed", so one freed unit notifies one customer, not everyone; an entry that
-  was already notified keeps its place.
+  safety net. It checks the _complete_ selection for the whole requested period with the
+  authoritative **date-specific** availability engine (turnaround buffer included) — the
+  same answer a booking would get, so a unit currently out on an on-time rental **is**
+  eligible for a later period (revised in Phase 7; Phase 6 counted only units on the shelf).
+  Stricter than booking, it never counts: units **awaiting inspection** (not known to be fit),
+  units in **overdue custody**, and units involved in an **unresolved attention flag**
+  (late-return risk, maintenance conflict, …). Maintenance and retired units never count.
+  Units found for an earlier entry are "virtually claimed", so one freed unit notifies one
+  customer, not everyone.
+- **Order and starvation**: (1) entries notified within the cooldown keep their claim;
+  (2) then never-notified entries, oldest first; (3) then entries whose cooldown passed
+  without a booking, fewest notices first. An entry that ignored its notice therefore stops
+  blocking newer entries once its cooldown ends, and entries that used all 3 notices claim
+  nothing. No automatic holds are created.
 - **Notifying** is a conditional update + `waitlist.available` event in one transaction, so
   concurrent evaluations notify an entry once. Re-notification only after the cooldown
   (default 12 h), at most 3 times. The message states that availability is not guaranteed

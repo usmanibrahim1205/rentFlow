@@ -180,6 +180,12 @@ export default function VendorDashboardPage() {
                 urgent
               />
               <Stat
+                label="Open support requests"
+                value={dashboard.data.counts.openSupportIssues ?? 0}
+                to="/vendor/support"
+                urgent
+              />
+              <Stat
                 label="Active waitlist"
                 value={dashboard.data.counts.activeWaitlist ?? 0}
                 to="/vendor/automation?tab=waitlist"

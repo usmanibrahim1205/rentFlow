@@ -215,7 +215,28 @@ const T = {
     link: () => '/account/waitlist',
   },
 
+  support_response: {
+    audience: 'customer',
+    title: (v) => `Reply to support request ${v.reference}`,
+    body: () => ['The shop replied to your support request. Open it to read the response.'],
+    link: (v) => `/account/support/${encodeURIComponent(v.reference)}`,
+  },
+  support_status: {
+    audience: 'customer',
+    title: (v) => `Support request ${v.reference}: ${String(v.status ?? '').replaceAll('_', ' ')}`,
+    body: (v) => [`Your support request is now ${String(v.status ?? '').replaceAll('_', ' ')}.`],
+    link: (v) => `/account/support/${encodeURIComponent(v.reference)}`,
+  },
+
   // ---- vendor ----------------------------------------------------------------
+  vendor_support_issue: {
+    audience: 'vendor',
+    title: (v) => `New support request ${v.reference}`,
+    body: (v) => [
+      `Category: ${v.category ?? 'other'}.${v.reservationReference ? ` Reservation ${v.reservationReference}.` : ''}`,
+    ],
+    link: (v) => `/vendor/support/${encodeURIComponent(v.reference)}`,
+  },
   vendor_new_reservation: {
     audience: 'vendor',
     title: (v) => `New request ${v.reference}`,

@@ -34,7 +34,7 @@ describe('Resend adapter', () => {
     const result = await make(fetchImpl).send(email, job);
     expect(result).toEqual({
       outcome: 'delivered',
-      mode: 'live',
+      environment: 'live', // the official endpoint
       provider: 'resend',
       providerMessageId: 'msg_123',
     });

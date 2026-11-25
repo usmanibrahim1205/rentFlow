@@ -73,6 +73,32 @@ const envSchema = z
     WAHA_API_KEY: optional(z.string().trim()),
     // Service credential for n8n → RentFlow integration calls (Bearer + HMAC signature).
     N8N_SERVICE_TOKEN: optional(z.string().trim()),
+
+    // Customer-facing AI (Phase 7). See docs/AI-CUSTOMER.md.
+    // disabled: no AI calls (the rest of RentFlow is unaffected);
+    // gemini: Google Gemini API (needs GEMINI_API_KEY + GEMINI_MODEL);
+    // mock: deterministic local test assistant (never in production, never real AI).
+    AI_PROVIDER: z.enum(['disabled', 'gemini', 'mock']).default('disabled'),
+    GEMINI_API_KEY: optional(z.string().trim().min(20, 'GEMINI_API_KEY looks too short')),
+    // No default on purpose: choose a current stable model from Google's model list.
+    GEMINI_MODEL: optional(
+      z
+        .string()
+        .trim()
+        .regex(
+          /^[a-z0-9][a-z0-9.-]{2,80}$/,
+          'GEMINI_MODEL must be a model id such as gemini-x-flash-lite',
+        ),
+    ),
+    GEMINI_API_BASE_URL: z.url().default('https://generativelanguage.googleapis.com'),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
+    AI_PROVIDER_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(1),
+    AI_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(128).max(8192).default(1536),
+    AI_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(8000).default(2000),
+    AI_CONTEXT_MESSAGES: z.coerce.number().int().min(2).max(40).default(10),
+    AI_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
+    AI_USER_REQUESTS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {
@@ -110,7 +136,30 @@ const envSchema = z
         message: 'Required when DELIVERY_OWNER=n8n',
       });
     }
+    if (env.AI_PROVIDER === 'gemini') {
+      if (!env.GEMINI_API_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['GEMINI_API_KEY'],
+          message: 'Required when AI_PROVIDER=gemini',
+        });
+      }
+      if (!env.GEMINI_MODEL) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['GEMINI_MODEL'],
+          message: 'Required when AI_PROVIDER=gemini (see docs/AI-CUSTOMER.md for model selection)',
+        });
+      }
+    }
     if (env.NODE_ENV === 'production') {
+      if (env.AI_PROVIDER === 'mock') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_PROVIDER'],
+          message: 'The mock AI provider is for development and tests only',
+        });
+      }
       for (const key of ['JWT_SECRET', 'CSRF_SECRET']) {
         if (PLACEHOLDER_SECRET.test(env[key])) {
           ctx.addIssue({
