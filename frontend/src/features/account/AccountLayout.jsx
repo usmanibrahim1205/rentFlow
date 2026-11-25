@@ -17,6 +17,12 @@ export default function AccountLayout() {
         <NavLink to="/account/reservations" className={tabClass}>
           Reservations
         </NavLink>
+        <NavLink to="/account/notifications" className={tabClass}>
+          Notifications
+        </NavLink>
+        <NavLink to="/account/waitlist" className={tabClass}>
+          Waitlist
+        </NavLink>
         <NavLink to="/account" end className={tabClass}>
           Profile
         </NavLink>

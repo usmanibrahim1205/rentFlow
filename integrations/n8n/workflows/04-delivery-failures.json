@@ -1,0 +1,123 @@
+{
+  "name": "RentFlow – delivery recovery and failure reporting",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "rentflow-0001",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst helpers = this.helpers;\nconst API = String($env.RENTFLOW_API_URL || '').replace(/\\/+$/, '');\nconst TOKEN = $env.RENTFLOW_SERVICE_TOKEN;\nif (!API || !TOKEN) throw new Error('RENTFLOW_API_URL and RENTFLOW_SERVICE_TOKEN must be set');\n\n// POST <API>/integrations/n8n<path> with Bearer token + HMAC-SHA256 signature\n// over \"<timestamp>.<exact body>\". RentFlow rejects anything else.\nasync function rentflow(pathname, body) {\n  const raw = body === undefined ? '' : JSON.stringify(body);\n  const timestamp = String(Date.now());\n  const signature = crypto.createHmac('sha256', TOKEN).update(timestamp + '.' + raw).digest('hex');\n  const text = await helpers.httpRequest({\n    method: 'POST',\n    url: API + '/integrations/n8n' + pathname,\n    headers: {\n      Authorization: 'Bearer ' + TOKEN,\n      'X-RentFlow-Timestamp': timestamp,\n      'X-RentFlow-Signature': signature,\n      'Content-Type': 'application/json',\n    },\n    body: raw,\n    json: false,\n  });\n  return typeof text === 'string' ? JSON.parse(text) : text;\n}\n\n// Expired claims (n8n stopped mid-run) go back to retry — or to \"uncertain\"\n// for WhatsApp, which cannot be resent safely. RentFlow reports the counts.\nconst summary = await rentflow('/jobs/recover', {});\nreturn [{ json: summary }];"
+      },
+      "id": "rentflow-0002",
+      "name": "Recover abandoned deliveries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "failures",
+              "leftValue": "={{ $json.failed + $json.uncertain }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "rentflow-0003",
+      "name": "Failures need attention?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst helpers = this.helpers;\nconst API = String($env.RENTFLOW_API_URL || '').replace(/\\/+$/, '');\nconst TOKEN = $env.RENTFLOW_SERVICE_TOKEN;\nif (!API || !TOKEN) throw new Error('RENTFLOW_API_URL and RENTFLOW_SERVICE_TOKEN must be set');\n\n// POST <API>/integrations/n8n<path> with Bearer token + HMAC-SHA256 signature\n// over \"<timestamp>.<exact body>\". RentFlow rejects anything else.\nasync function rentflow(pathname, body) {\n  const raw = body === undefined ? '' : JSON.stringify(body);\n  const timestamp = String(Date.now());\n  const signature = crypto.createHmac('sha256', TOKEN).update(timestamp + '.' + raw).digest('hex');\n  const text = await helpers.httpRequest({\n    method: 'POST',\n    url: API + '/integrations/n8n' + pathname,\n    headers: {\n      Authorization: 'Bearer ' + TOKEN,\n      'X-RentFlow-Timestamp': timestamp,\n      'X-RentFlow-Signature': signature,\n      'Content-Type': 'application/json',\n    },\n    body: raw,\n    json: false,\n  });\n  return typeof text === 'string' ? JSON.parse(text) : text;\n}\n\n// The vendor alert itself is created by RentFlow (once per day, in-app,\n// linking to Automation). Running the scheduler makes it happen now.\nconst result = await rentflow('/reminders/run', {});\nreturn [{ json: { alerted: result.reminders.deliveryFailures, failed: $('Recover abandoned deliveries').first().json.failed, uncertain: $('Recover abandoned deliveries').first().json.uncertain } }];"
+      },
+      "id": "rentflow-0004",
+      "name": "Raise vendor alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, -80]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Recover abandoned deliveries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recover abandoned deliveries": {
+      "main": [
+        [
+          {
+            "node": "Failures need attention?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failures need attention?": {
+      "main": [
+        [
+          {
+            "node": "Raise vendor alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "rentflow": {
+      "notes": "Recovers abandoned claims and makes RentFlow alert vendors when deliveries failed or are uncertain."
+    }
+  },
+  "pinData": {},
+  "tags": []
+}

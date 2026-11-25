@@ -1,0 +1,330 @@
+{
+  "name": "RentFlow – waitlist availability notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "rentflow-0001",
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst helpers = this.helpers;\nconst API = String($env.RENTFLOW_API_URL || '').replace(/\\/+$/, '');\nconst TOKEN = $env.RENTFLOW_SERVICE_TOKEN;\nif (!API || !TOKEN) throw new Error('RENTFLOW_API_URL and RENTFLOW_SERVICE_TOKEN must be set');\n\n// POST <API>/integrations/n8n<path> with Bearer token + HMAC-SHA256 signature\n// over \"<timestamp>.<exact body>\". RentFlow rejects anything else.\nasync function rentflow(pathname, body) {\n  const raw = body === undefined ? '' : JSON.stringify(body);\n  const timestamp = String(Date.now());\n  const signature = crypto.createHmac('sha256', TOKEN).update(timestamp + '.' + raw).digest('hex');\n  const text = await helpers.httpRequest({\n    method: 'POST',\n    url: API + '/integrations/n8n' + pathname,\n    headers: {\n      Authorization: 'Bearer ' + TOKEN,\n      'X-RentFlow-Timestamp': timestamp,\n      'X-RentFlow-Signature': signature,\n      'Content-Type': 'application/json',\n    },\n    body: raw,\n    json: false,\n  });\n  return typeof text === 'string' ? JSON.parse(text) : text;\n}\n\n// RentFlow checks waiting customers against the real availability engine\n// (creation order, cooldown, no holds) and plans notifications.\nconst result = await rentflow('/waitlist/evaluate', {});\nreturn [{ json: result }];"
+      },
+      "id": "rentflow-0002",
+      "name": "Evaluate waitlist",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst helpers = this.helpers;\nconst API = String($env.RENTFLOW_API_URL || '').replace(/\\/+$/, '');\nconst TOKEN = $env.RENTFLOW_SERVICE_TOKEN;\nif (!API || !TOKEN) throw new Error('RENTFLOW_API_URL and RENTFLOW_SERVICE_TOKEN must be set');\n\n// POST <API>/integrations/n8n<path> with Bearer token + HMAC-SHA256 signature\n// over \"<timestamp>.<exact body>\". RentFlow rejects anything else.\nasync function rentflow(pathname, body) {\n  const raw = body === undefined ? '' : JSON.stringify(body);\n  const timestamp = String(Date.now());\n  const signature = crypto.createHmac('sha256', TOKEN).update(timestamp + '.' + raw).digest('hex');\n  const text = await helpers.httpRequest({\n    method: 'POST',\n    url: API + '/integrations/n8n' + pathname,\n    headers: {\n      Authorization: 'Bearer ' + TOKEN,\n      'X-RentFlow-Timestamp': timestamp,\n      'X-RentFlow-Signature': signature,\n      'Content-Type': 'application/json',\n    },\n    body: raw,\n    json: false,\n  });\n  return typeof text === 'string' ? JSON.parse(text) : text;\n}\n\nconst { items } = await rentflow('/jobs/claim', {\"limit\":20,\"templates\":[\"waitlist_available\"]});\nreturn items.map((job) => ({ json: job }));"
+      },
+      "id": "rentflow-0003",
+      "name": "Claimed job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "email-condition",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "email",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "rentflow-0004",
+      "name": "Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RESEND_API_KEY }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotencyKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $env.EMAIL_FROM, to: [$json.to], subject: $json.subject, html: $json.html, text: $json.text }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "rentflow-0005",
+      "name": "Send with Resend",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, -100],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "whatsapp-condition",
+              "leftValue": "={{ $json.channel }}",
+              "rightValue": "whatsapp",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "rentflow-0006",
+      "name": "WhatsApp?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WAHA_BASE_URL.replace(/\\/+$/, \"\") }}/api/sendText",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ session: $env.WAHA_SESSION || \"default\", chatId: $json.to.replace(/^\\+/, \"\") + \"@c.us\", text: $json.text }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "rentflow-0007",
+      "name": "Send with WAHA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 120],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Attach the claimed job (from the \"Email?\" true branch) to each provider response.\nconst jobs = $('Email?').all(0, 0);\nreturn $input.all().map((item, index) => ({\n  json: { statusCode: item.json.statusCode, body: item.json.body, __job: jobs[index].json },\n}));"
+      },
+      "id": "rentflow-0008",
+      "name": "Attach job (email)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, -100]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Attach the claimed job (from the \"WhatsApp?\" true branch) to each provider response.\nconst jobs = $('WhatsApp?').all(0, 0);\nreturn $input.all().map((item, index) => ({\n  json: { statusCode: item.json.statusCode, body: item.json.body, __job: jobs[index].json },\n}));"
+      },
+      "id": "rentflow-0009",
+      "name": "Attach job (WhatsApp)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1340, 120]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crypto = require('crypto');\nconst helpers = this.helpers;\nconst API = String($env.RENTFLOW_API_URL || '').replace(/\\/+$/, '');\nconst TOKEN = $env.RENTFLOW_SERVICE_TOKEN;\nif (!API || !TOKEN) throw new Error('RENTFLOW_API_URL and RENTFLOW_SERVICE_TOKEN must be set');\n\n// POST <API>/integrations/n8n<path> with Bearer token + HMAC-SHA256 signature\n// over \"<timestamp>.<exact body>\". RentFlow rejects anything else.\nasync function rentflow(pathname, body) {\n  const raw = body === undefined ? '' : JSON.stringify(body);\n  const timestamp = String(Date.now());\n  const signature = crypto.createHmac('sha256', TOKEN).update(timestamp + '.' + raw).digest('hex');\n  const text = await helpers.httpRequest({\n    method: 'POST',\n    url: API + '/integrations/n8n' + pathname,\n    headers: {\n      Authorization: 'Bearer ' + TOKEN,\n      'X-RentFlow-Timestamp': timestamp,\n      'X-RentFlow-Signature': signature,\n      'Content-Type': 'application/json',\n    },\n    body: raw,\n    json: false,\n  });\n  return typeof text === 'string' ? JSON.parse(text) : text;\n}\n\nconst results = [];\nfor (const item of $input.all()) {\n  const claimed = item.json.__job || {};\n  const res = item.json;\n  const status = Number(res.statusCode || 0);\n  const body = res.body && typeof res.body === 'object' ? res.body : {};\n  let outcome;\n  let providerMessageId = null;\n  if (status >= 200 && status < 300) {\n    providerMessageId =\n      (body.id && (body.id._serialized || body.id.id || (typeof body.id === 'string' ? body.id : null))) ||\n      (body.key && body.key.id) || null;\n    outcome = claimed.channel === 'email' && !providerMessageId ? 'uncertain' : 'delivered';\n  } else if (status === 0) {\n    outcome = claimed.channel === 'email' ? 'retryable' : 'uncertain';\n  } else if (status === 429) {\n    outcome = 'retryable';\n  } else if (status >= 500) {\n    outcome = claimed.channel === 'email' ? 'retryable' : 'uncertain';\n  } else if (status === 409 && /concurrent/i.test(String(body.name || ''))) {\n    outcome = 'retryable';\n  } else {\n    outcome = 'permanent';\n  }\n  const report = await rentflow('/jobs/' + claimed.jobId + '/result', {\n    claimToken: claimed.claimToken,\n    outcome,\n    provider: claimed.channel === 'email' ? 'resend' : 'waha',\n    providerMessageId: providerMessageId ? String(providerMessageId).slice(0, 200) : null,\n    errorCode: outcome === 'delivered' ? null : String(body.name || 'HTTP_' + status).slice(0, 80),\n    errorMessage: outcome === 'delivered' ? null : String(body.message || '').slice(0, 300),\n  });\n  results.push({ json: { jobId: claimed.jobId, outcome, ...report } });\n}\nreturn results;"
+      },
+      "id": "rentflow-0010",
+      "name": "Report result to RentFlow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 0]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Evaluate waitlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate waitlist": {
+      "main": [
+        [
+          {
+            "node": "Claimed job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed job": {
+      "main": [
+        [
+          {
+            "node": "Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email?": {
+      "main": [
+        [
+          {
+            "node": "Send with Resend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send with Resend": {
+      "main": [
+        [
+          {
+            "node": "Attach job (email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp?": {
+      "main": [
+        [
+          {
+            "node": "Send with WAHA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Send with WAHA": {
+      "main": [
+        [
+          {
+            "node": "Attach job (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach job (email)": {
+      "main": [
+        [
+          {
+            "node": "Report result to RentFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach job (WhatsApp)": {
+      "main": [
+        [
+          {
+            "node": "Report result to RentFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "none"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "rentflow": {
+      "notes": "Triggers RentFlow waitlist evaluation and delivers the resulting availability notifications."
+    }
+  },
+  "pinData": {},
+  "tags": []
+}

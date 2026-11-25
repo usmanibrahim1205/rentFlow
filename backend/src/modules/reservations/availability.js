@@ -96,9 +96,16 @@ export async function freeUnits({
   session,
   bufferMs = 0,
   excludeReservationId,
+  // Waitlist evaluation: only units physically on the shelf count (a unit
+  // that is out or awaiting inspection is not yet 'available again').
+  requireInStock = false,
 }) {
   const units = await EquipmentUnit.find(
-    { equipment: toId(equipmentId), status: 'available' },
+    {
+      equipment: toId(equipmentId),
+      status: 'available',
+      ...(requireInStock && { physicalState: op({ $in: ['in_stock', null] }) }),
+    },
     { _id: 1, assetCode: 1, physicalState: 1 },
   )
     .sort({ assetCode: 1, _id: 1 })

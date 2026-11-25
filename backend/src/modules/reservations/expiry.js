@@ -1,4 +1,6 @@
+import { runTransaction } from '../../config/transactions.js';
 import { op } from '../../utils/query.js';
+import { reservationEvent } from '../automation/events.js';
 import { Reservation } from './reservation.model.js';
 
 /**
@@ -24,23 +26,29 @@ export async function expireStaleHolds({ now = new Date(), batchSize = 200 } = {
 
   let expired = 0;
   for (const { _id } of stale) {
-    const result = await Reservation.updateOne(
-      { _id, status: 'pending_confirmation', holdExpiresAt: op({ $lte: now }) },
-      {
-        $set: { status: 'expired', statusReason: 'Not confirmed before the hold expired' },
-        $push: {
-          statusHistory: {
-            from: 'pending_confirmation',
-            to: 'expired',
-            at: now,
-            actorType: 'system',
-            actor: null,
-            reason: 'Hold expired',
+    // The status change and its automation event commit together.
+    expired += await runTransaction(async (session) => {
+      const updated = await Reservation.findOneAndUpdate(
+        { _id, status: 'pending_confirmation', holdExpiresAt: op({ $lte: now }) },
+        {
+          $set: { status: 'expired', statusReason: 'Not confirmed before the hold expired' },
+          $push: {
+            statusHistory: {
+              from: 'pending_confirmation',
+              to: 'expired',
+              at: now,
+              actorType: 'system',
+              actor: null,
+              reason: 'Hold expired',
+            },
           },
         },
-      },
-    );
-    expired += result.modifiedCount;
+        { session, returnDocument: 'after' },
+      );
+      if (!updated) return 0;
+      await reservationEvent(session, 'reservation.expired', updated, { actorType: 'system' });
+      return 1;
+    });
   }
   return expired;
 }

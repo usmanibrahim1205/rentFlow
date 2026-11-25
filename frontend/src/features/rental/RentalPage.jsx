@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
+import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
@@ -123,6 +124,7 @@ export default function RentalPage() {
         setProblem({
           message: 'Some equipment is no longer available for these dates.',
           details: (error.details ?? []).map((d) => d.message),
+          waitlist: error.code === 'INSUFFICIENT_AVAILABILITY',
         });
       } else if (error.code === 'UNAUTHENTICATED') {
         navigate('/login', { state: { from: { pathname: '/rental' } } });
@@ -248,6 +250,9 @@ export default function RentalPage() {
                         )
                         .join(' ')}
                     </FormMessage>
+                    <div className="mt-3">
+                      <JoinWaitlistButton selection={selection} />
+                    </div>
                   </div>
                 )}
                 <QuoteBreakdown lines={quote.lines} pricing={quote.pricing} showAvailability />
@@ -264,6 +269,9 @@ export default function RentalPage() {
                     </span>
                   ))}
                 </FormMessage>
+              )}
+              {problem?.waitlist && quote?.available !== false && selection && (
+                <JoinWaitlistButton selection={selection} />
               )}
 
               {authStatus !== 'authenticated' ? (

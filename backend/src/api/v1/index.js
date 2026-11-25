@@ -13,6 +13,13 @@ import {
   createCustomerOperationsRoutes,
   createVendorOperationsRoutes,
 } from '../../modules/operations/operations.routes.js';
+import {
+  createCustomerWaitlistRoutes,
+  createNotificationRoutes,
+  createPreferenceRoutes,
+  createVendorAutomationRoutes,
+} from '../../modules/automation/automation.routes.js';
+import { createN8nRoutes } from '../../modules/automation/integrations.routes.js';
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
 import {
   createCustomerReservationRoutes,
@@ -22,11 +29,16 @@ import {
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 
-export function createApiV1Router(env, { imageStorage, evidenceStorage }) {
+export function createApiV1Router(env, { imageStorage, evidenceStorage, providers }) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
   const reservations = createReservationService({ holdMinutes: env.RESERVATION_HOLD_MINUTES });
+
+  // Service-to-service integration (n8n). Not a browser endpoint: authenticated
+  // with a service token + request signature instead of cookies/CSRF, so it is
+  // mounted before the CSRF guard.
+  router.use('/integrations/n8n', createN8nRoutes({ env }));
 
   // Every state-changing request (POST/PUT/PATCH/DELETE) must carry a valid CSRF token.
   router.use(csrf.protect);
@@ -34,6 +46,8 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage }) {
   router.use('/health', healthRoutes);
   router.use('/auth', createAuthRoutes({ env, csrf, authenticate }));
   router.use('/users', createUserRoutes({ authenticate }));
+  router.use('/users', createPreferenceRoutes({ authenticate }));
+  router.use('/notifications', createNotificationRoutes({ authenticate }));
 
   // Public, read-only catalogue, packages, quotations and aggregate availability.
   router.use('/catalog', createCatalogRoutes({ imageStorage }));
@@ -44,6 +58,7 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage }) {
   const customer = createPortalRoutes('customer', { authenticate });
   customer.use(createCustomerReservationRoutes({ reservations }));
   customer.use(createCustomerOperationsRoutes());
+  customer.use(createCustomerWaitlistRoutes());
   router.use('/customer', customer);
 
   const vendor = createPortalRoutes('vendor', { authenticate });
@@ -51,6 +66,7 @@ export function createApiV1Router(env, { imageStorage, evidenceStorage }) {
   vendor.use(createVendorPackageRoutes());
   vendor.use(createVendorReservationRoutes({ reservations }));
   vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
+  vendor.use(createVendorAutomationRoutes({ env, providers }));
   router.use('/vendor', vendor);
 
   return router;

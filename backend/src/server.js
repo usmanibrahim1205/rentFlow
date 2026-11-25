@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { supportsTransactions } from './config/transactions.js';
+import { startAutomationWorker } from './modules/automation/runner.js';
 import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
 
@@ -17,6 +18,7 @@ try {
 let server;
 let stopExpirySweeper = () => {};
 let stopOperationsSweeper = () => {};
+let stopAutomationWorker = () => {};
 let shuttingDown = false;
 
 async function shutdown(reason, exitCode = 0) {
@@ -33,6 +35,7 @@ async function shutdown(reason, exitCode = 0) {
   try {
     stopExpirySweeper();
     stopOperationsSweeper();
+    stopAutomationWorker();
     if (server?.listening) {
       // Stop accepting new connections and let in-flight requests finish.
       await new Promise((resolve, reject) => {
@@ -77,6 +80,8 @@ async function start() {
   }
   stopExpirySweeper = startExpirySweeper({ intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000 });
   // Overdue rentals and booking risks (same cadence; idempotent across servers).
+  // Events, notifications, reminders, waitlist (idempotent across processes).
+  stopAutomationWorker = startAutomationWorker({ env, providers: app.locals.providers });
   stopOperationsSweeper = startOperationsSweeper({
     intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
   });

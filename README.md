@@ -4,12 +4,12 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 5 — rental lifecycle.** On top of reservations (Phase 4), staff prepare
-> units, check them out with recorded condition, payment and deposit, handle extensions,
-> overdue rentals and late fees, record full or partial returns, inspect units (failures go
-> to maintenance and flag affected bookings), replace units, keep an append-only financial
-> ledger and complete rentals. Customers follow their rental, extend it and see charges.
-> Notifications, waitlists, online payments, automation and AI are not implemented yet.
+> **Status: Phase 6 — automation, notifications and smart waitlist.** On top of the rental
+> lifecycle (Phase 5), every business operation records a durable event in the same
+> transaction; a MongoDB outbox delivers in-app notifications, email (development capture or
+> Resend) and optional WhatsApp (WAHA, opt-in only), with reminders, missed-pickup alerts and a
+> smart waitlist. n8n workflows can orchestrate delivery. AI features, online payments and
+> promotional messaging are not implemented.
 
 ## Tech stack
 
@@ -70,6 +70,8 @@ on the MERN stack.
 ├── docs/INVENTORY.md            Inventory model, rules, images and catalogue API
 ├── docs/RESERVATIONS.md         Availability, pricing, concurrency strategy, reservation API
 ├── docs/LIFECYCLE.md            Checkout → return → inspection → settlement, late fees, ledger
+├── docs/AUTOMATION.md           Events, outbox, notifications, reminders, waitlist, n8n/Resend/WAHA
+├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
 └── package.json                 Workspace root and shared scripts
@@ -148,6 +150,13 @@ on the MERN stack.
 
    Uploaded product photos are stored in `backend/uploads/equipment/` (git-ignored).
 
+6. Notifications work out of the box in **capture mode**: nothing is sent; captured
+   messages appear under **Vendor portal → Automation → Captured messages**, and in-app
+   notifications under the bell. The automation worker runs inside the API process. To
+   deliver real email or WhatsApp, or to let n8n orchestrate delivery, follow
+   [docs/AUTOMATION.md](docs/AUTOMATION.md) (Resend, WAHA and n8n need your own accounts and
+   explicit setup; none is connected by default).
+
 The backend validates its environment on startup and exits with a readable message if a
 variable is missing or invalid. It also exits if it cannot reach MongoDB within 5 seconds.
 
@@ -171,6 +180,18 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 | `UPLOAD_DIR`                | no       | `uploads`               | Product image directory (relative to `backend/`)   |
 | `RESERVATION_HOLD_MINUTES`  | no       | `30`                    | How long a pending reservation holds its units     |
 | `RESERVATION_SWEEP_SECONDS` | no       | `60`                    | How often elapsed holds are marked expired         |
+| `APP_BASE_URL`              | no       | `http://localhost:5173` | Web app URL used in email/WhatsApp links           |
+| `AUTOMATION_WORKER_ENABLED` | no       | `true`                  | Background events/notifications/reminders worker   |
+| `AUTOMATION_WORKER_SECONDS` | no       | `5`                     | Worker interval                                    |
+| `DELIVERY_OWNER`            | no       | `express`               | `express` or `n8n` delivers email/WhatsApp jobs    |
+| `EMAIL_PROVIDER`            | no       | `capture`               | `capture` (send nothing), `resend` or `disabled`   |
+| `EMAIL_FROM`                | no       | example sender          | Sender for Resend (verified domain required)       |
+| `RESEND_API_KEY`            | resend   | —                       | Resend API key (never commit)                      |
+| `WHATSAPP_PROVIDER`         | no       | `disabled`              | `disabled`, `capture` or `waha` (unofficial)       |
+| `WAHA_BASE_URL`             | waha     | —                       | WAHA URL, e.g. `http://127.0.0.1:3000`             |
+| `WAHA_SESSION`              | no       | `default`               | WAHA session name                                  |
+| `WAHA_API_KEY`              | no       | —                       | WAHA `X-Api-Key`                                   |
+| `N8N_SERVICE_TOKEN`         | n8n      | —                       | ≥ 32 chars; enables the signed n8n integration API |
 
 In production the server refuses to start while either secret still contains the example
 placeholder text.

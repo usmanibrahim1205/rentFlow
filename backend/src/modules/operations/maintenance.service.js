@@ -12,6 +12,12 @@ import {
 import { toId } from './common.js';
 import { ACTIVE_MAINTENANCE, MaintenanceRecord } from './maintenance.model.js';
 import { getOperationalSettings } from './settings.model.js';
+import { recordEvent } from '../automation/events.js';
+import { Equipment } from '../inventory/equipment.model.js';
+
+async function equipmentName(id, session) {
+  return (await Equipment.findById(id, { name: 1 }).session(session).lean())?.name ?? 'Equipment';
+}
 
 const alreadyOpen = (unit) =>
   new ApiError(
@@ -91,6 +97,29 @@ export async function openMaintenanceInTx(
     session,
     message: `Unit ${unit.assetCode} is on maintenance hold: ${fault.slice(0, 120)}`,
   });
+  await recordEvent(session, {
+    type: 'maintenance.opened',
+    entity: { kind: 'maintenance', id: record._id },
+    reservation: source.reservation ?? null,
+    actorType: 'vendor',
+    actor,
+    data: {
+      equipmentName: await equipmentName(unit.equipment, session),
+      fault: fault.slice(0, 200),
+    },
+  });
+  for (const reservation of affected) {
+    await recordEvent(session, {
+      type: 'reservation.affected',
+      reservation: reservation._id,
+      entity: { kind: 'reservation', id: reservation._id },
+      actorType: 'system',
+      data: {
+        reference: reservation.reference,
+        message: `${reservation.reference}: an allocated unit is on maintenance hold. Replace it or contact the customer.`,
+      },
+    });
+  }
   return { record, affected };
 }
 
@@ -285,6 +314,14 @@ export const maintenanceService = {
           bufferMs: turnaroundMinutes * 60_000,
         });
       }
+      await recordEvent(session, {
+        type: 'maintenance.completed',
+        entity: { kind: 'maintenance', id: updated._id },
+        actorType: 'vendor',
+        actor: vendor._id,
+        // Restored units can satisfy waiting customers.
+        data: { equipment: outcome === 'restore' ? [String(updated.equipment)] : [], outcome },
+      });
       return updated;
     });
     await recountUnits(record.equipment);

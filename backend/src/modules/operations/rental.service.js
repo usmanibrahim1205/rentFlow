@@ -27,6 +27,7 @@ import {
 } from './lifecycle.js';
 import { openMaintenanceInTx } from './maintenance.service.js';
 import { getOperationalSettings } from './settings.model.js';
+import { reservationEvent } from '../automation/events.js';
 
 /** Units may be handed over at most this long before the booked start. */
 export const EARLY_PICKUP_MS = 2 * 60 * 60 * 1000;
@@ -97,6 +98,11 @@ export function createRentalService() {
       doc.preparation.startedAt = now;
       doc.preparation.startedBy = vendor._id;
       await bumpUnits(doc.allocatedUnits, session);
+      await reservationEvent(session, 'rental.preparing', doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: {},
+      });
       return persist(doc, session);
     });
   }
@@ -160,6 +166,11 @@ export function createRentalService() {
       doc.preparation.readyAt = now;
       doc.preparation.readyBy = vendor._id;
       await bumpUnits(doc.allocatedUnits, session);
+      await reservationEvent(session, 'rental.ready', doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: {},
+      });
       return persist(doc, session);
     });
   }
@@ -323,6 +334,19 @@ export function createRentalService() {
           idempotencyKey: `checkout:${idempotencyKey}:deposit`,
         });
       }
+      await refreshAttention(doc, { now, session, bufferMs: policy.turnaroundMinutes * 60_000 });
+      await reservationEvent(session, 'rental.checked_out', doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: {},
+      });
+      if (input.payment) {
+        await reservationEvent(session, 'payment.recorded', doc, {
+          actorType: 'vendor',
+          actor: vendor._id,
+          data: { amount: input.payment.amount },
+        });
+      }
       await persist(doc, session);
       return { reservation: doc, replayed: false };
     });
@@ -386,7 +410,9 @@ export function createRentalService() {
         if (fee.overdueMinutes > 0 && !allocation.overdueSince) allocation.overdueSince = doc.endAt;
         allocation.lateFee = {
           overdueMinutes: fee.overdueMinutes,
+          billableMinutes: fee.billableMinutes,
           billableHours: fee.billableHours,
+          method: fee.method,
           amount: fee.amount,
           finalizedAt: now,
         };
@@ -403,7 +429,9 @@ export function createRentalService() {
               returnedAt: now,
               overdueMinutes: fee.overdueMinutes,
               graceMinutes: policy.lateFee.graceMinutes,
+              billableMinutes: fee.billableMinutes,
               billableHours: fee.billableHours,
+              method: fee.method,
               hourlyFeePerUnit: policy.lateFee.hourlyFeePerUnit,
               policyVersion: policy.version,
             },
@@ -420,6 +448,20 @@ export function createRentalService() {
       doc.allocatedUnits = doc.allocatedUnits.filter((u) => !returnedIds.has(String(u)));
       syncRentalStatus(doc, vendorCtx(vendor, now, 'Units returned'));
       await refreshFlagsSourcedFrom(doc, { now, session });
+      {
+        const out = doc.allocations.filter((a) => a.state === 'checked_out').length;
+        const lateFees = listed.reduce((sum, a) => sum + (a.lateFee?.amount ?? 0), 0);
+        await reservationEvent(
+          session,
+          out === 0 ? 'rental.returned' : 'rental.unit_returned',
+          doc,
+          {
+            actorType: 'vendor',
+            actor: vendor._id,
+            data: { unitsReturned: listed.length, unitsOut: out, allReturned: out === 0, lateFees },
+          },
+        );
+      }
       await persist(doc, session);
       return { reservation: doc, replayed: false };
     });
@@ -541,6 +583,20 @@ export function createRentalService() {
       allocation.state = 'inspected';
       allocation.inspection = inspection._id;
       allocation.inspectionResult = input.result;
+      await reservationEvent(
+        session,
+        input.result === 'pass' ? 'inspection.passed' : 'inspection.failed',
+        doc,
+        {
+          actorType: 'vendor',
+          actor: vendor._id,
+          data: {
+            equipment: [String(allocation.equipment)],
+            equipmentName: doc.items[allocation.itemIndex].equipmentName,
+            affected: affected.length,
+          },
+        },
+      );
       await persist(doc, session);
       return { reservation: doc, inspection, affected, equipment: unit.equipment };
     });
@@ -626,6 +682,14 @@ export function createRentalService() {
         reason: input.reason,
       };
       await inspection.save({ session });
+      if (input.decision === 'charged') {
+        const amount = (input.damageAmount ?? 0) + (input.missingAccessoryAmount ?? 0);
+        await reservationEvent(session, 'charges.approved', doc, {
+          actorType: 'vendor',
+          actor: vendor._id,
+          data: { amount, reason: input.reason },
+        });
+      }
       await persist(doc, session);
       return { reservation: doc, inspection };
     });
@@ -698,6 +762,11 @@ export function createRentalService() {
         financialStatus: summary.balance > 0 ? 'outstanding' : 'settled',
         note,
       };
+      await reservationEvent(session, 'rental.completed', doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: { outstanding: Math.max(0, summary.balance) },
+      });
       return persist(doc, session);
     });
   }
@@ -814,6 +883,11 @@ export function createRentalService() {
         doc.preparation.readyBy = null;
       }
       await refreshAttention(doc, { now, session, bufferMs: await bufferMs(session) });
+      await reservationEvent(session, 'reservation.reassigned', doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: { equipment: [String(allocation.equipment)] },
+      });
       return persist(doc, session);
     });
   }

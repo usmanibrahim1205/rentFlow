@@ -13,6 +13,7 @@ import {
 import { Inspection } from './inspection.model.js';
 import { LedgerEntry } from './ledger.model.js';
 import { computeLateFee, summarizeLedger } from './lifecycle.js';
+import { reservationEvent } from '../automation/events.js';
 
 /** Entry types a vendor can record by hand (charges come from the workflow). */
 export const MANUAL_ENTRY_TYPES = Object.freeze([
@@ -191,6 +192,26 @@ export function createFinanceService() {
         idempotencyKey: key,
       });
       await persist(doc, session);
+      if (input.type === 'rental_payment') {
+        await reservationEvent(session, 'payment.recorded', doc, {
+          actorType: 'vendor',
+          actor: vendor._id,
+          data: { amount: input.amount },
+        });
+      }
+      if (['deposit_refund', 'deposit_deduction'].includes(input.type)) {
+        const after = await financialSummary(doc, session);
+        if (after.depositCollected > 0 && after.depositHeld === 0) {
+          await reservationEvent(session, 'deposit.settled', doc, {
+            actorType: 'vendor',
+            actor: vendor._id,
+            data: {
+              refunded: after.totals.deposit_refund,
+              deducted: after.totals.deposit_deduction,
+            },
+          });
+        }
+      }
       return { reservation: doc, entry, replayed: false };
     });
   }

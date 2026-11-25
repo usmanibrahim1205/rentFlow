@@ -13,6 +13,8 @@ import { Reservation, RESERVATION_TRANSITIONS } from './reservation.model.js';
 import { getOperationalSettings, policySnapshot } from '../operations/settings.model.js';
 import { effectiveStatus } from '../operations/lifecycle.js';
 import { queueFilter, queueSort } from '../operations/queues.js';
+import { reservationEvent } from '../automation/events.js';
+import { fulfillMatchingWaitlist } from '../automation/waitlistFulfillment.js';
 import { publicQuote } from './serializers.js';
 import { businessMidnight, daysOfMonth, nextDay } from './time.js';
 
@@ -68,7 +70,7 @@ export function validatePeriod({ startAt, endAt }, now, location = 'body') {
  * Turns the customer's selection (equipment slugs + package slugs) into
  * equipment line items. Packages expand into one line per component.
  */
-async function resolveSelection({ items, packages }, session) {
+export async function resolveSelection({ items, packages }, session) {
   const problems = [];
   const packageDocs = packages.length
     ? await RentalPackage.find({
@@ -158,7 +160,7 @@ function priceSelection(lines, { startAt, endAt }, hours) {
 }
 
 /** Total requested quantity per equipment item, in deterministic (id) order. */
-function demandByEquipment(lines) {
+export function demandByEquipment(lines) {
   const demand = new Map();
   for (const line of lines) {
     const key = String(line.equipment._id);
@@ -422,6 +424,13 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
             ],
             { session },
           );
+          // Phase 6: the automation event commits with the reservation, and a
+          // matching waitlist entry of this customer becomes fulfilled.
+          await reservationEvent(session, 'reservation.created', created, {
+            actorType: 'customer',
+            actor: user._id,
+          });
+          await fulfillMatchingWaitlist(session, created, now);
           return created;
         });
         return { reservation, replayed: false };
@@ -518,6 +527,12 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
         { session, returnDocument: 'after' },
       );
       if (!updated) throw writeConflict('Reservation changed');
+      await reservationEvent(session, `reservation.${to}`, updated, {
+        actorType,
+        actor,
+        // Rejection / cancellation reasons are written for the customer.
+        data: ['rejected', 'cancelled'].includes(to) ? { reason } : {},
+      });
 
       await EquipmentUnit.updateMany(
         { _id: op({ $in: [...current.allocatedUnits].sort(byIdString) }) },

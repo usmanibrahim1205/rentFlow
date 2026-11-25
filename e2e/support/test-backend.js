@@ -17,6 +17,7 @@ import mongoose from 'mongoose';
 import { createApp } from '../../backend/src/app.js';
 import { connectDatabase, disconnectDatabase } from '../../backend/src/config/database.js';
 import { loadEnv } from '../../backend/src/config/env.js';
+import { startAutomationWorker } from '../../backend/src/modules/automation/runner.js';
 import { runOperationsSweep } from '../../backend/src/modules/operations/overdue.js';
 import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
 import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
@@ -42,12 +43,21 @@ const env = loadEnv({
   // Every e2e request comes from one IP; keep the global limit out of the way.
   API_RATE_LIMIT_MAX: '10000',
   UPLOAD_DIR: uploadDir,
+  // Phase 6: capture providers only — automated tests never send real messages.
+  EMAIL_PROVIDER: 'capture',
+  WHATSAPP_PROVIDER: 'capture',
+  DELIVERY_OWNER: 'express',
+  AUTOMATION_WORKER_SECONDS: '1',
+  APP_BASE_URL: E2E_WEB_URL,
 });
 
 await connectDatabase(env.MONGODB_URI);
 const app = createApp(env);
 await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 await createUser(E2E_VENDOR, 'vendor');
+
+// Events, notifications, reminders and waitlist evaluation, as in production.
+const stopAutomation = startAutomationWorker({ env, providers: app.locals.providers });
 
 const server = app.listen(env.PORT, () => {
   console.log(`E2E API listening on http://localhost:${env.PORT}`);
@@ -88,6 +98,7 @@ const control = http
   .listen(E2E_CONTROL_PORT, '127.0.0.1');
 
 async function stop() {
+  stopAutomation();
   server.close();
   control.close();
   await disconnectDatabase();

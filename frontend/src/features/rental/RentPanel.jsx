@@ -4,6 +4,7 @@ import FormMessage from '../../components/form/FormMessage.jsx';
 import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
 import { formatPKR } from '../../lib/format.js';
 import { checkPeriod } from '../../lib/time.js';
+import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import PeriodPicker from './PeriodPicker.jsx';
 import { rentalApi } from './rental.api.js';
 import { useRentalCart } from './RentalCartContext.js';
@@ -104,6 +105,18 @@ export default function RentPanel({ equipment }) {
                   ? 'Fully booked for these dates'
                   : `Only ${availability.availableQuantity} available for these dates`}
               </p>
+            )}
+            {!availability.available && (
+              <div className="mt-3">
+                <JoinWaitlistButton
+                  selection={{
+                    startAt: period.startAt,
+                    endAt: period.endAt,
+                    items: [{ equipment: equipment.slug, quantity }],
+                    packages: [],
+                  }}
+                />
+              </div>
             )}
             <p className="mt-1 text-ink-soft">
               Rental {formatPKR(quote.pricing.rentalSubtotal)} + refundable deposit{' '}

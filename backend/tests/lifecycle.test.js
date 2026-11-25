@@ -362,8 +362,8 @@ describe('returns, partial returns and late fees', () => {
 
   it('charges Rs 100 per started hour per unit after a 30-minute grace period', async () => {
     const { id, reservation } = await checkedOutRental(vendor, customer, { units: 2 });
-    // 90 minutes late → 2 started hours → Rs 200 per unit.
-    await makeOverdue(id, 90);
+    // 100 minutes late − 30 min grace = 70 billable minutes → 2 started hours → Rs 200 per unit.
+    await makeOverdue(id, 100);
 
     const before = await financeOf(vendor, id);
     expect(before.lateFees.finalized).toBe(0);
@@ -377,7 +377,7 @@ describe('returns, partial returns and late fees', () => {
     );
     for (const allocation of res.body.reservation.allocations) {
       expect(allocation.lateFee).toMatchObject({ billableHours: 2, amount: 200 });
-      expect(allocation.lateFee.overdueMinutes).toBeGreaterThanOrEqual(90);
+      expect(allocation.lateFee.overdueMinutes).toBeGreaterThanOrEqual(100);
     }
     const fees = (await entriesOf(id)).filter((e) => e.type === 'late_fee');
     expect(fees.map((e) => e.amount)).toEqual([200, 200]);
@@ -385,6 +385,7 @@ describe('returns, partial returns and late fees', () => {
       graceMinutes: 30,
       hourlyFeePerUnit: 100,
       billableHours: 2,
+      method: 'deductible_grace_hourly_v2',
     });
     const after = await financeOf(vendor, id);
     expect(after.lateFees).toMatchObject({ finalized: 400, estimated: 0 });
@@ -426,7 +427,7 @@ describe('returns, partial returns and late fees', () => {
       }),
       200,
     );
-    await makeOverdue(id, 90);
+    await makeOverdue(id, 100);
     const res = await expectStatus(
       vendor.post(`/vendor/reservations/${id}/returns`, returnBody(unitIdsOf(reservation)), idem()),
       200,
@@ -868,7 +869,7 @@ describe('extensions', () => {
 
   it('blocks customers from extending overdue rentals; vendors may, charging late fees so far', async () => {
     const { id, reservation } = await checkedOutRental(vendor, customer);
-    await makeOverdue(id, 150);
+    await makeOverdue(id, 140);
     const endAt = new Date(Date.now() + 2 * HOUR).toISOString();
     const refused = await expectStatus(
       customer.post(`/customer/reservations/${reservation.reference}/extension-quote`, { endAt }),
@@ -889,9 +890,10 @@ describe('extensions', () => {
       200,
     );
     expect(extended.body.reservation.status).toBe('active');
-    expect(extended.body.reservation.extensions[0].lateFeesPosted).toBe(300); // 2.5 h late → 3 h
+    // 140 min late − 30 min grace = 110 billable minutes → 2 started hours.
+    expect(extended.body.reservation.extensions[0].lateFeesPosted).toBe(200);
     const fees = (await entriesOf(id)).filter((e) => e.type === 'late_fee');
-    expect(fees.map((e) => e.amount)).toEqual([300]);
+    expect(fees.map((e) => e.amount)).toEqual([200]);
   });
 });
 

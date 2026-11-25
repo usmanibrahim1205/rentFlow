@@ -2,6 +2,12 @@ import { op } from '../../utils/query.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { businessMidnight, nextDay } from '../reservations/time.js';
 import { ACTIVE_MAINTENANCE, MaintenanceRecord } from './maintenance.model.js';
+import {
+  ACTIVE_WAITLIST,
+  BusinessEvent,
+  NotificationJob,
+  WaitlistEntry,
+} from '../automation/automation.models.js';
 
 /**
  * Vendor work queues. Each is a plain filter over reservations, computed from
@@ -105,6 +111,25 @@ export async function vendorDashboard(now = new Date(), previewSize = 5) {
       counts.maintenance = await MaintenanceRecord.countDocuments({
         status: op({ $in: ACTIVE_MAINTENANCE }),
       });
+    })(),
+    // Phase 6: automation items that need a person.
+    (async () => {
+      counts.failedNotifications = await NotificationJob.countDocuments({
+        status: op({ $in: ['failed', 'uncertain'] }),
+      });
+    })(),
+    (async () => {
+      counts.activeWaitlist = await WaitlistEntry.countDocuments({
+        status: op({ $in: ACTIVE_WAITLIST }),
+      });
+    })(),
+    (async () => {
+      counts.missedPickups = await Reservation.countDocuments({
+        attention: op({ $elemMatch: { type: 'missed_pickup', resolvedAt: null } }),
+      });
+    })(),
+    (async () => {
+      counts.automationFailures = await BusinessEvent.countDocuments({ status: 'failed' });
     })(),
     (async () => {
       counts.outstandingBalances = await Reservation.countDocuments({

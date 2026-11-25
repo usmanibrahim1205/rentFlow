@@ -237,7 +237,8 @@ describe('signed-in users', () => {
     type('Full name', 'Casey Renter');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect((await screen.findByRole('status', { name: '' })).textContent).toBe('Profile updated.');
+    // (The profile page also has a notification-preferences section with its own status.)
+    expect((await screen.findByText('Profile updated.')).getAttribute('role')).toBe('status');
     const header = screen.getByRole('banner');
     await waitFor(() => expect(within(header).getByText('Casey Renter')).toBeTruthy());
     expect(bodyOf(callsTo(fetchMock, 'PATCH /users/me')[0])).toEqual({ fullName: 'Casey Renter' });

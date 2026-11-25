@@ -72,6 +72,20 @@ export default function RentalCartProvider({ children }) {
     [],
   );
   const clear = useCallback(() => setCart((c) => ({ ...EMPTY, period: c.period })), []);
+  // Replaces the whole selection (e.g. restoring a waitlist request).
+  const restore = useCallback(
+    ({ period, items = [], packages = [] }) =>
+      setCart({
+        period: { start: period.start, end: period.end },
+        items: items.map((x) => ({ slug: x.slug, name: x.name, quantity: clamp(x.quantity) })),
+        packages: packages.map((x) => ({
+          slug: x.slug,
+          name: x.name,
+          quantity: clamp(x.quantity),
+        })),
+      }),
+    [],
+  );
 
   const value = useMemo(
     () => ({
@@ -86,8 +100,9 @@ export default function RentalCartProvider({ children }) {
       setQuantity,
       remove,
       clear,
+      restore,
     }),
-    [cart, setPeriod, addItem, addPackage, setQuantity, remove, clear],
+    [cart, setPeriod, addItem, addPackage, setQuantity, remove, clear, restore],
   );
 
   return <RentalCartContext.Provider value={value}>{children}</RentalCartContext.Provider>;
