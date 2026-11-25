@@ -162,6 +162,36 @@ export default function VendorDashboardPage() {
               to="/vendor/reservations?status=completed"
             />
           </dl>
+          <section aria-labelledby="automation-heading" className="mt-8">
+            <h2 id="automation-heading" className="text-sm font-semibold">
+              Automation
+            </h2>
+            <dl className="mt-3 grid grid-cols-2 gap-6 sm:grid-cols-4">
+              <Stat
+                label="Failed notifications"
+                value={dashboard.data.counts.failedNotifications ?? 0}
+                to="/vendor/automation?tab=delivery&status=attention"
+                urgent
+              />
+              <Stat
+                label="Missed pickups"
+                value={dashboard.data.counts.missedPickups ?? 0}
+                to="/vendor/automation?tab=missed"
+                urgent
+              />
+              <Stat
+                label="Active waitlist"
+                value={dashboard.data.counts.activeWaitlist ?? 0}
+                to="/vendor/automation?tab=waitlist"
+              />
+              <Stat
+                label="Automation errors"
+                value={dashboard.data.counts.automationFailures ?? 0}
+                to="/vendor/automation"
+                urgent
+              />
+            </dl>
+          </section>
           <div className="mt-10 grid gap-8 lg:grid-cols-2">
             {QUEUE_ORDER.map((name) => (
               <Queue

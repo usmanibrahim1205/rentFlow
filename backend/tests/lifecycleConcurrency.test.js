@@ -75,7 +75,7 @@ describe('lifecycle concurrency', () => {
 
   it('return vs duplicate return: one return, one set of late fees', async () => {
     const { id, reservation } = await checkedOutRental(vendor, customer, { units: 2 });
-    await makeOverdue(id, 90);
+    await makeOverdue(id, 100);
     const body = returnBody(unitIdsOf(reservation));
     const results = await Promise.all([
       vendor.post(`/vendor/reservations/${id}/returns`, body, idem()),

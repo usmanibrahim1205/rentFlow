@@ -191,7 +191,7 @@ test.describe.serial('rental lifecycle end to end', () => {
   });
 
   test('9. the rental becomes overdue (server-side detection)', async () => {
-    await shift(vendor, reference, -390, -90); // ended 90 minutes ago
+    await shift(vendor, reference, -400, -100); // ended 100 minutes ago
     await customer.reload();
     await expect(customer.getByText('Overdue').first()).toBeVisible();
     await expect(customer.getByText(/cannot be extended online/)).toBeVisible();
@@ -220,7 +220,7 @@ test.describe.serial('rental lifecycle end to end', () => {
     await expect(unitRow(CODES[0]).getByText('Returned', { exact: true })).toBeVisible();
     await expect(vendor.getByText('Overdue').first()).toBeVisible();
     await expect(unitRow(CODES[0]).getByText('Returned')).toBeVisible();
-    // 90 min late → 2 started hours × Rs 100.
+    // 100 min late − 30 min grace → 2 started hours × Rs 100.
     await expect(unitRow(CODES[0]).getByText(/Late \d+ min → Rs\s?200/)).toBeVisible();
     await expect(unitRow(CODES[1]).getByText('With customer')).toBeVisible();
 

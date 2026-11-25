@@ -193,7 +193,11 @@ export async function refreshAttention(doc, { now, session, bufferMs = 0 }) {
     let resolution = null;
     const stillAllocated = (doc.allocatedUnits ?? []).some((u) => String(u) === String(flag.unit));
     if (closed) resolution = `Reservation ${doc.status}`;
-    else if (!stillAllocated) resolution = 'Unit no longer allocated (reassigned)';
+    else if (flag.type === 'missed_pickup') {
+      if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(doc.status)) {
+        resolution = 'Picked up';
+      }
+    } else if (!stillAllocated) resolution = 'Unit no longer allocated (reassigned)';
     else if (flag.type === 'unit_unavailable') {
       const unit = await EquipmentUnit.findById(flag.unit, { status: 1 })
         .session(session ?? null)

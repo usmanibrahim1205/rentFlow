@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, ScrollRestoration, useNavigation } from 'react-router';
 import { useAuth } from '../../features/auth/AuthContext.js';
 import ApiStatus from '../status/ApiStatus.jsx';
+import NotificationBell from '../../features/notifications/NotificationBell.jsx';
 import AccountMenu from './AccountMenu.jsx';
 
 function navClass({ isActive }) {
@@ -60,7 +61,10 @@ export default function AppShell() {
               ))}
             </nav>
           </div>
-          <AccountMenu />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <AccountMenu />
+          </div>
         </div>
       </header>
 

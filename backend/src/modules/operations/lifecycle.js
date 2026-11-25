@@ -83,30 +83,44 @@ export function syncRentalStatus(doc, context) {
   return setStatus(doc, derived, context);
 }
 
+/** Identifies the late-fee formula recorded with every late-fee ledger entry. */
+export const LATE_FEE_METHOD = 'deductible_grace_hourly_v2';
+
 /**
- * Late fee for one unit.
+ * Late fee for one unit — DEDUCTIBLE grace period (approved policy):
  *
- * - Returned (or still out) at or before expected return + grace → no fee.
- * - Otherwise the fee counts every STARTED hour since the expected return
- *   time (the grace period forgives short delays; it does not shift the
- *   clock): fee = ⌈late time / 1 h⌉ × hourly fee per unit.
+ *   billable = max(0, actual overdue duration − grace period)
+ *   fee      = ⌈billable / 1 h⌉ × hourly fee per unit
  *
- * Example (grace 30 min, Rs 100/h): 30 min late → Rs 0; 31 min → Rs 100;
- * 60 min → Rs 100; 61 min → Rs 200.
+ * Example (grace 30 min, Rs 100/h): 15 or 30 min late → Rs 0; 31 min → Rs 100;
+ * 90 min → Rs 100; 91 min → Rs 200; 150 min → Rs 200.
+ *
+ * (Before Phase 6 the hours were counted from the expected return time. Ledger
+ * entries finalised with that formula keep their recorded amount and
+ * calculation; history is never rewritten.)
  */
 export function computeLateFee(expectedReturnAt, returnedAt, lateFeePolicy) {
   const lateMs = returnedAt.getTime() - expectedReturnAt.getTime();
-  if (lateMs <= 0) return { overdueMinutes: 0, billableHours: 0, amount: 0, withinGrace: false };
+  const none = { overdueMinutes: 0, billableMinutes: 0, billableHours: 0, amount: 0 };
+  if (lateMs <= 0) return { ...none, withinGrace: false, method: LATE_FEE_METHOD };
   const overdueMinutes = Math.ceil(lateMs / MINUTE);
-  if (overdueMinutes <= lateFeePolicy.graceMinutes) {
-    return { overdueMinutes, billableHours: 0, amount: 0, withinGrace: true };
+  const billableMs = Math.max(0, lateMs - lateFeePolicy.graceMinutes * MINUTE);
+  if (billableMs === 0) {
+    return { ...none, overdueMinutes, withinGrace: true, method: LATE_FEE_METHOD };
   }
-  const billableHours = Math.ceil(lateMs / HOUR);
+  const billableHours = Math.ceil(billableMs / HOUR);
   const amount = billableHours * lateFeePolicy.hourlyFeePerUnit;
   if (!Number.isSafeInteger(amount)) {
     throw new ApiError(422, 'AMOUNT_OUT_OF_RANGE', 'Late fee is outside the supported range');
   }
-  return { overdueMinutes, billableHours, amount, withinGrace: false };
+  return {
+    overdueMinutes,
+    billableMinutes: Math.ceil(billableMs / MINUTE),
+    billableHours,
+    amount,
+    withinGrace: false,
+    method: LATE_FEE_METHOD,
+  };
 }
 
 /**

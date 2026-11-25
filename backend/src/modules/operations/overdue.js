@@ -1,4 +1,6 @@
+import { runTransaction } from '../../config/transactions.js';
 import { op } from '../../utils/query.js';
+import { reservationEvent } from '../automation/events.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { flagLateReturnRisk, flagTurnaroundRisks } from './attention.js';
 import { getOperationalSettings } from './settings.model.js';
@@ -27,34 +29,43 @@ export async function markOverdueRentals({ now = new Date(), batchSize = 200 } =
 
   let marked = 0;
   for (const { _id, status, endAt } of due) {
-    const result = await Reservation.updateOne(
-      {
-        _id,
-        status,
-        endAt,
-        allocations: op({ $elemMatch: { state: 'checked_out' } }),
-      },
-      {
-        $set: {
-          status: 'overdue',
-          statusReason: 'Not returned by the expected time',
-          'allocations.$[out].overdueSince': endAt,
+    // Status change + rental.overdue event in one transaction.
+    marked += await runTransaction(async (session) => {
+      const updated = await Reservation.findOneAndUpdate(
+        {
+          _id,
+          status,
+          endAt,
+          allocations: op({ $elemMatch: { state: 'checked_out' } }),
         },
-        $push: {
-          statusHistory: {
-            from: status,
-            to: 'overdue',
-            at: now,
-            actorType: 'system',
-            actor: null,
-            reason: 'Expected return time passed',
+        {
+          $set: {
+            status: 'overdue',
+            statusReason: 'Not returned by the expected time',
+            'allocations.$[out].overdueSince': endAt,
           },
+          $push: {
+            statusHistory: {
+              from: status,
+              to: 'overdue',
+              at: now,
+              actorType: 'system',
+              actor: null,
+              reason: 'Expected return time passed',
+            },
+          },
+          $inc: { __v: 1 },
         },
-        $inc: { __v: 1 },
-      },
-      { arrayFilters: [{ 'out.state': 'checked_out', 'out.overdueSince': null }] },
-    );
-    marked += result.modifiedCount;
+        {
+          arrayFilters: [{ 'out.state': 'checked_out', 'out.overdueSince': null }],
+          session,
+          returnDocument: 'after',
+        },
+      );
+      if (!updated) return 0;
+      await reservationEvent(session, 'rental.overdue', updated, { actorType: 'system' });
+      return 1;
+    });
   }
   return marked;
 }

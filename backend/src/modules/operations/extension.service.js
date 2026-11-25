@@ -11,6 +11,7 @@ import {
   syncRentalStatus,
 } from './lifecycle.js';
 import { extensionQuoteView } from './serializers.js';
+import { reservationEvent } from '../automation/events.js';
 import { getOperationalSettings } from './settings.model.js';
 
 const CUSTOMER_EXTENDABLE = ['active', 'partially_returned'];
@@ -197,7 +198,9 @@ export function createExtensionService() {
               chargedUntil: now,
               overdueMinutes: fee.overdueMinutes,
               graceMinutes: policy.lateFee.graceMinutes,
+              billableMinutes: fee.billableMinutes,
               billableHours: fee.billableHours,
+              method: fee.method,
               hourlyFeePerUnit: policy.lateFee.hourlyFeePerUnit,
               policyVersion: policy.version,
             },
@@ -239,6 +242,11 @@ export function createExtensionService() {
       }
       doc.endAt = endAt;
       syncRentalStatus(doc, { actorType, actor, reason: 'Rental extended', now });
+      await reservationEvent(session, 'rental.extended', doc, {
+        actorType,
+        actor,
+        data: { charge: result.totalCharge, lateFeesPosted },
+      });
       await persist(doc, session);
       return { reservation: doc, extension, replayed: false };
     });

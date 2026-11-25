@@ -11,6 +11,13 @@ const secret = (name) =>
     .string({ error: `${name} is required` })
     .min(32, `${name} must be at least 32 characters (use a long random value)`);
 
+// Optional values: an empty string in .env means 'not set'.
+const optional = (schema) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    schema.optional(),
+  );
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -47,6 +54,25 @@ const envSchema = z
     // Reservations
     RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
     RESERVATION_SWEEP_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+
+    // Automation and notifications (Phase 6). See docs/AUTOMATION.md.
+    APP_BASE_URL: z.url({ error: 'APP_BASE_URL must be a URL' }).default('http://localhost:5173'),
+    AUTOMATION_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    AUTOMATION_WORKER_SECONDS: z.coerce.number().int().min(1).max(3600).default(5),
+    // Who delivers external (email / WhatsApp) jobs: the Express worker or n8n.
+    DELIVERY_OWNER: z.enum(['express', 'n8n']).default('express'),
+    EMAIL_PROVIDER: z.enum(['capture', 'resend', 'disabled']).default('capture'),
+    EMAIL_FROM: z.string().trim().max(200).default('RentFlow <notifications@example.test>'),
+    RESEND_API_KEY: optional(z.string().trim()),
+    WHATSAPP_PROVIDER: z.enum(['disabled', 'capture', 'waha']).default('disabled'),
+    WAHA_BASE_URL: optional(z.url()),
+    WAHA_SESSION: z.string().trim().max(100).default('default'),
+    WAHA_API_KEY: optional(z.string().trim()),
+    // Service credential for n8n → RentFlow integration calls (Bearer + HMAC signature).
+    N8N_SERVICE_TOKEN: optional(z.string().trim()),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {
@@ -54,6 +80,34 @@ const envSchema = z
         code: 'custom',
         path: ['CSRF_SECRET'],
         message: 'CSRF_SECRET must differ from JWT_SECRET',
+      });
+    }
+    if (env.EMAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RESEND_API_KEY'],
+        message: 'Required when EMAIL_PROVIDER=resend',
+      });
+    }
+    if (env.WHATSAPP_PROVIDER === 'waha' && !env.WAHA_BASE_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WAHA_BASE_URL'],
+        message: 'Required when WHATSAPP_PROVIDER=waha',
+      });
+    }
+    if (env.N8N_SERVICE_TOKEN !== undefined && env.N8N_SERVICE_TOKEN.length < 32) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['N8N_SERVICE_TOKEN'],
+        message: 'Must be at least 32 characters',
+      });
+    }
+    if (env.DELIVERY_OWNER === 'n8n' && !env.N8N_SERVICE_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['N8N_SERVICE_TOKEN'],
+        message: 'Required when DELIVERY_OWNER=n8n',
       });
     }
     if (env.NODE_ENV === 'production') {

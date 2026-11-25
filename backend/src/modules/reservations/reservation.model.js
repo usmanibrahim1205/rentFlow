@@ -180,7 +180,9 @@ const allocationSchema = new mongoose.Schema({
   overdueSince: { type: Date, default: null },
   lateFee: {
     overdueMinutes: { type: Number, default: 0 },
+    billableMinutes: { type: Number, default: 0 },
     billableHours: { type: Number, default: 0 },
+    method: { type: String, default: null },
     amount: { type: Number, default: 0 },
     finalizedAt: { type: Date, default: null },
   },
@@ -215,10 +217,11 @@ const extensionSchema = new mongoose.Schema({
 const attentionSchema = new mongoose.Schema({
   type: {
     type: String,
-    enum: ['unit_unavailable', 'late_return_risk', 'turnaround_risk'],
+    enum: ['unit_unavailable', 'late_return_risk', 'turnaround_risk', 'missed_pickup'],
     required: true,
   },
-  unit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
+  // Null for reservation-level flags (missed_pickup).
+  unit: { type: ObjectId, ref: 'EquipmentUnit', default: null },
   allocation: { type: ObjectId, default: null },
   maintenance: { type: ObjectId, ref: 'MaintenanceRecord', default: null },
   sourceReservation: { type: ObjectId, ref: 'Reservation', default: null },

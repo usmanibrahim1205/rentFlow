@@ -4,6 +4,7 @@ import SubmitButton from '../../components/form/SubmitButton.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import { checks, formErrorsFrom, validateFields } from '../../lib/forms.js';
 import { useAuth } from '../auth/AuthContext.js';
+import PreferencesSection from '../notifications/PreferencesSection.jsx';
 
 const ROLE_LABELS = { customer: 'Customer', vendor: 'Vendor staff' };
 
@@ -70,6 +71,7 @@ export default function ProfilePage() {
       <p className="mt-6 text-xs text-muted">
         Changing your email address or password is not available yet.
       </p>
+      {user.role === 'customer' && <PreferencesSection />}
     </section>
   );
 }

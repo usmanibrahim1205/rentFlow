@@ -49,7 +49,13 @@ export default defineConfig([
 
   // Tooling config files and end-to-end tests run in Node
   {
-    files: ['*.config.js', 'frontend/*.config.js', 'backend/*.config.js', 'e2e/**/*.js'],
+    files: [
+      '*.config.js',
+      'frontend/*.config.js',
+      'backend/*.config.js',
+      'e2e/**/*.js',
+      'integrations/**/*.{js,mjs}',
+    ],
     languageOptions: { globals: globals.node },
   },
   {

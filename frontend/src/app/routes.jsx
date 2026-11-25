@@ -10,6 +10,7 @@ const lazyPage = (load) => async () => ({ Component: (await load()).default });
 const ProfilePage = lazyPage(() => import('../features/account/ProfilePage.jsx'));
 const EquipmentFormPage = lazyPage(() => import('../features/inventory/EquipmentFormPage.jsx'));
 const UnitFormPage = lazyPage(() => import('../features/inventory/UnitFormPage.jsx'));
+const NotificationsPage = lazyPage(() => import('../features/notifications/NotificationsPage.jsx'));
 
 export const routes = [
   {
@@ -76,6 +77,11 @@ export const routes = [
                     path: 'reservations/:reference',
                     lazy: lazyPage(() => import('../features/rental/ReservationDetailPage.jsx')),
                   },
+                  { path: 'notifications', lazy: NotificationsPage },
+                  {
+                    path: 'waitlist',
+                    lazy: lazyPage(() => import('../features/notifications/WaitlistPage.jsx')),
+                  },
                 ],
               },
             ],
@@ -104,6 +110,11 @@ export const routes = [
                   {
                     path: 'maintenance',
                     lazy: lazyPage(() => import('../features/operations/MaintenancePage.jsx')),
+                  },
+                  { path: 'notifications', lazy: NotificationsPage },
+                  {
+                    path: 'automation',
+                    lazy: lazyPage(() => import('../features/notifications/AutomationPage.jsx')),
                   },
                   {
                     path: 'settings',

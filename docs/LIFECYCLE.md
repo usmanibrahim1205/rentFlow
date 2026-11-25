@@ -130,14 +130,19 @@ Policy (stored in MongoDB, vendor-editable, **snapshotted on each reservation at
 confirmation**): grace **30 minutes**, **Rs 100 per started hour per outstanding unit**.
 
 ```
-late = returnedAt − expectedReturnAt            (server clock)
-late ≤ grace                      → Rs 0
-otherwise billableHours = ⌈late / 1 h⌉ (from the expected return, not from the end of grace)
-fee = billableHours × hourlyFeePerUnit           (integer rupees)
+late     = returnedAt − expectedReturnAt               (server clock)
+billable = max(0, late − grace)                        (deductible grace period)
+fee      = ⌈billable / 1 h⌉ × hourlyFeePerUnit          (integer rupees)
 ```
 
-Examples (30 min grace, Rs 100/h): 30 min → Rs 0; 31 min → Rs 100; 60 min → Rs 100;
-61 min → Rs 200; 90 min → Rs 200.
+Examples (30 min grace, Rs 100/h): 15 or 30 min → Rs 0; 31 min → Rs 100; 90 min → Rs 100;
+91 min → Rs 200; 150 min → Rs 200.
+
+Each late-fee ledger entry records its calculation, including
+`method: deductible_grace_hourly_v2`. Phase 5 counted hours from the expected return time
+instead; any entry finalised before Phase 6 keeps its recorded amount and calculation
+(history is never rewritten — use an `adjustment_credit` with a reason if a correction is
+wanted).
 
 Fees are finalised per unit at its return and posted to the ledger with the full
 calculation (`late_fee:<allocation>:return`). While units are still out, APIs show an

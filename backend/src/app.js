@@ -10,6 +10,7 @@ import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import { createLocalImageStorage } from './storage/localImageStorage.js';
+import { createProviders } from './modules/automation/providers.js';
 import { ApiError } from './utils/ApiError.js';
 
 /**
@@ -31,11 +32,14 @@ export function createApp(
       directory: path.join(env.uploadDir, 'evidence'),
       publicPath: null,
     }),
+    // Notification delivery providers (capture / Resend / WAHA), from env.
+    providers = createProviders(env),
   } = {},
 ) {
   const app = express();
 
   app.set('env', env.NODE_ENV);
+  app.locals.providers = providers;
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -56,7 +60,15 @@ export function createApp(
     app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   }
 
-  app.use(express.json({ limit: '100kb' }));
+  app.use(
+    express.json({
+      limit: '100kb',
+      // Integration requests are signed over the exact bytes received.
+      verify: (req, res, buf) => {
+        if (req.originalUrl.startsWith('/api/v1/integrations/')) req.rawBody = Buffer.from(buf);
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
 
@@ -73,7 +85,7 @@ export function createApp(
     }),
   );
 
-  app.use('/api/v1', createApiV1Router(env, { imageStorage, evidenceStorage }));
+  app.use('/api/v1', createApiV1Router(env, { imageStorage, evidenceStorage, providers }));
 
   // Uploaded product images (local storage adapter only). Files are served
   // read-only with generated names; no directory listings or dotfiles.

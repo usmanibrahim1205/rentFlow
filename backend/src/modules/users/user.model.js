@@ -32,6 +32,17 @@ const userSchema = new mongoose.Schema(
       default: 'customer',
       required: true,
     },
+    // Phase 6: optional phone (normalised E.164, e.g. +923001234567) and
+    // notification preferences. Nobody is opted into WhatsApp by default.
+    phone: { type: String, default: null, match: /^\+[1-9]\d{7,14}$/ },
+    notificationPreferences: {
+      emailUpdates: { type: Boolean, default: true },
+      emailReminders: { type: Boolean, default: true },
+      inAppReminders: { type: Boolean, default: true },
+      whatsappOptIn: { type: Boolean, default: false },
+      whatsappOptInAt: { type: Date, default: null },
+      whatsappReminders: { type: Boolean, default: true },
+    },
     status: {
       type: String,
       enum: USER_STATUSES,
