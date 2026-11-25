@@ -32,6 +32,19 @@ import { escapeRegex } from '../../utils/query.js';
  */
 
 const MAX_TEXT = 300;
+
+/** Customer-facing time in Pakistan (the business time zone), e.g. "Thu 3 Dec 2026, 00:00 PKT". */
+const PKT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Karachi',
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+export const pkt = (value) => (value ? `${PKT.format(new Date(value))} PKT` : null);
 const text = (value, max = MAX_TEXT) => String(value ?? '').slice(0, max);
 const slugSchema = z
   .string()
@@ -152,6 +165,7 @@ function availabilityView(quote) {
   return {
     startAt: quote.startAt.toISOString(),
     endAt: quote.endAt.toISOString(),
+    period: `${pkt(quote.startAt)} → ${pkt(quote.endAt)}`,
     allAvailable: quote.available,
     items: quote.availability.map((a) => ({
       equipment: a.equipment.slug,
@@ -175,6 +189,7 @@ function quoteView(quote) {
     quoteVersion: quote.quoteVersion,
     startAt: quote.startAt.toISOString(),
     endAt: quote.endAt.toISOString(),
+    period: `${pkt(quote.startAt)} → ${pkt(quote.endAt)}`,
     billableHours: quote.billableHours,
     lines: quote.lines.map((line) => ({
       equipment: line.equipment.slug,
@@ -607,6 +622,8 @@ const TOOLS = [
           status: view.status,
           startAt: view.startAt,
           endAt: view.endAt,
+          pickupTime: pkt(view.startAt),
+          returnTime: pkt(view.endAt),
           items: view.items.map((i) => `${i.quantity} × ${text(i.equipment.name, 80)}`),
           totalPayable: view.pricing.totalPayable,
         };
@@ -642,8 +659,10 @@ const TOOLS = [
             status: r.status,
             startAt: r.startAt,
             endAt: r.endAt,
-            originalEndAt: r.originalEndAt,
-            holdExpiresAt: r.holdExpiresAt,
+            pickupTime: pkt(r.startAt),
+            returnTime: pkt(r.endAt),
+            originalReturnTime: pkt(r.originalEndAt),
+            holdExpiresTime: pkt(r.holdExpiresAt),
             statusReason: text(r.statusReason, 200),
             items: r.items.map((i) => ({
               name: text(i.equipment.name, 80),
@@ -705,6 +724,8 @@ const TOOLS = [
           reference,
           fromEndAt: quote.fromEndAt,
           toEndAt: quote.toEndAt,
+          currentReturnTime: pkt(quote.fromEndAt),
+          newReturnTime: pkt(quote.toEndAt),
           additionalHours: quote.additionalHours,
           totalCharge: quote.totalCharge,
           available: quote.available,
@@ -733,6 +754,8 @@ const TOOLS = [
             status: e.status,
             startAt: e.startAt,
             endAt: e.endAt,
+            fromTime: pkt(e.startAt),
+            toTime: pkt(e.endAt),
             items: e.demand.map((d) => `${d.quantity} × ${text(d.name, 80)}`),
             notifiedAt: e.notifiedAt ?? null,
           })),

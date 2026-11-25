@@ -208,6 +208,27 @@ describe('Gemini adapter: failures', () => {
     );
   });
 
+  it('overload (503) is retried patiently, honouring Retry-After (found in the live run)', async () => {
+    const overloaded = () =>
+      json(
+        503,
+        {
+          error: {
+            code: 503,
+            message: 'This model is currently experiencing high demand.',
+            status: 'UNAVAILABLE',
+          },
+        },
+        { 'Retry-After': '0.05' },
+      );
+    const { fetchImpl, calls } = recordingFetch([overloaded(), overloaded(), json(200, success)]);
+    const started = Date.now();
+    const result = await provider(fetchImpl, { maxRetries: 2 }).generate(request());
+    expect(calls).toHaveLength(3);
+    expect(Date.now() - started).toBeLessThan(1500); // used Retry-After, not the long backoff
+    expect(result.calls[0].name).toBe('searchEquipment');
+  });
+
   it('network failures are retryable provider errors', async () => {
     const calls = await failsWith([new TypeError('fetch failed')], 'PROVIDER_ERROR');
     expect(calls).toHaveLength(2);

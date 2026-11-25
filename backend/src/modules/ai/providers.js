@@ -258,7 +258,12 @@ export function createGeminiProvider({
       signal?.removeEventListener('abort', onAbort);
     }
     const json = await response.json().catch(() => null);
-    if (!response.ok) throw classifyHttpError(response.status, json);
+    if (!response.ok) {
+      const error = classifyHttpError(response.status, json);
+      const after = Number(response.headers?.get?.('retry-after'));
+      if (Number.isFinite(after) && after > 0) error.retryAfterMs = Math.min(after * 1000, 10_000);
+      throw error;
+    }
     return parseGeminiResponse(json, model);
   }
 
@@ -307,8 +312,11 @@ export function createGeminiProvider({
             !signal?.aborted;
           if (!retry) throw error;
           attempt += 1;
-          // Bounded exponential backoff with jitter: ~1 s, ~2 s, ~4 s.
-          await sleep(Math.round(1000 * 2 ** (attempt - 1) * (0.8 + random() * 0.4)), signal);
+          // Bounded exponential backoff with jitter (~2 s, ~4 s, ~8 s), or the
+          // provider's Retry-After (capped at 10 s). Overload (503) and rate
+          // limits (429) are usually brief spikes on Gemini.
+          const backoff = Math.round(2000 * 2 ** (attempt - 1) * (0.8 + random() * 0.4));
+          await sleep(error.retryAfterMs ?? backoff, signal);
         }
       }
     },

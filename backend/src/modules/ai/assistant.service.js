@@ -5,7 +5,13 @@ import { createExtensionService } from '../operations/extension.service.js';
 import { createFinanceService } from '../operations/finance.service.js';
 import { AiConversation, AiMessage, AiRequestLog } from './ai.models.js';
 import { AiProviderError } from './providers.js';
-import { collectNumbers, groundResponse, sanitizeText, unverifiableResponse } from './responses.js';
+import {
+  availabilityFor,
+  collectNumbers,
+  groundResponse,
+  sanitizeText,
+  unverifiableResponse,
+} from './responses.js';
 import { createToolContext, executeTool, isKnownTool, toolDeclarations } from './tools.js';
 
 /**
@@ -40,6 +46,8 @@ export function systemInstruction(now = new Date()) {
     '- If no suitable equipment exists in the catalogue, say so plainly.',
     '- Without rental dates you must not claim date-specific availability; ask for dates instead (followUpQuestions).',
     '- Always distinguish the rental charge from the refundable security deposit. Prices for a period come from calculateQuote.',
+    '- When you propose a bundle and rental dates are known (message or page context), call calculateQuote for exactly the bundle items before responding. List each item once, with a quantity.',
+    '- Show dates and times to the customer in Pakistan time using the *Time / period fields from tools (they end in PKT). Never show UTC or ISO timestamps.',
     '- Ask short, focused follow-up questions when the intended use, dates, quantities or budget are missing.',
     '- State uncertainty clearly. Say compatibility is unknown unless the catalogue text confirms it.',
     '- Do not recommend accessories that are already included with the selected equipment, and avoid unnecessary upselling.',
@@ -92,6 +100,40 @@ const withTimeout = (promise, ms, onTimeout) =>
   ]);
 
 const sum = (a, b) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+
+/**
+ * A bundle proposed for known dates but not quoted by the model gets the
+ * authoritative quote from the quotation service (server-side, no extra model
+ * call). Prices still come only from RentFlow, never from the model.
+ */
+async function quoteBundle(response, ctx, selection, toolLog) {
+  const bundle = response.bundle;
+  if (!bundle || bundle.quote || !bundle.items.length || !selection?.startAt || !selection?.endAt)
+    return;
+  const started = Date.now();
+  const result = await executeTool(
+    {
+      name: 'calculateQuote',
+      args: {
+        items: bundle.items.map((i) => ({ equipment: i.equipment.slug, quantity: i.quantity })),
+        startAt: selection.startAt,
+        endAt: selection.endAt,
+      },
+    },
+    ctx,
+  );
+  toolLog.push({
+    name: 'calculateQuote',
+    ok: Boolean(result.ok),
+    errorCode: result.ok ? null : (result.error?.code ?? 'ERROR'),
+    durationMs: Date.now() - started,
+  });
+  if (!result.ok) return;
+  bundle.quote = result.data.quote;
+  for (const item of bundle.items)
+    item.availability = availabilityFor(ctx.verified, item.equipment.slug);
+  response.quote = result.data.quote;
+}
 
 export function createAssistantService({ env, provider, storage, reservations }) {
   const services = {
@@ -249,7 +291,7 @@ export function createAssistantService({ env, provider, storage, reservations })
 
   // ---- the loop ---------------------------------------------------------------------------
 
-  async function runLoop({ user, turns, system, signal, selection }) {
+  async function runLoop({ user, turns, system, signal, selection, progress = {} }) {
     const ctx = createToolContext({
       user,
       services,
@@ -259,6 +301,8 @@ export function createAssistantService({ env, provider, storage, reservations })
     const tools = toolDeclarations();
     const toolLog = [];
     const usage = { inputTokens: null, outputTokens: null, totalTokens: null };
+    // Shared with the caller so a failed request still records what it used.
+    Object.assign(progress, { usage, toolLog, providerCalls: 0 });
     const seen = new Map();
     let providerCalls = 0;
     let model = provider.model;
@@ -277,6 +321,7 @@ export function createAssistantService({ env, provider, storage, reservations })
         signal,
       });
       providerCalls += 1;
+      progress.providerCalls = providerCalls;
       model = result.model ?? model;
       usage.inputTokens = sum(usage.inputTokens, result.usage?.inputTokens ?? null);
       usage.outputTokens = sum(usage.outputTokens, result.usage?.outputTokens ?? null);
@@ -310,6 +355,7 @@ export function createAssistantService({ env, provider, storage, reservations })
       if (respondCall) {
         const grounded = await groundResponse(respondCall.args, ctx, { selection });
         if (grounded.response) {
+          await quoteBundle(grounded.response, ctx, selection, toolLog);
           return {
             response: grounded.response,
             toolLog,
@@ -428,6 +474,7 @@ export function createAssistantService({ env, provider, storage, reservations })
     const started = Date.now();
     const clean = sanitizeText(text);
     let outcome;
+    const progress = {};
     try {
       const turns = await buildTurns(conversation, clean, context);
       const summary = conversation.summary
@@ -439,13 +486,22 @@ export function createAssistantService({ env, provider, storage, reservations })
         system: systemInstruction(now) + summary,
         signal,
         selection: context?.selection ?? null,
+        progress,
       });
     } catch (error) {
       const code = error instanceof AiProviderError ? error.code : 'INTERNAL_ERROR';
       await AiRequestLog.updateOne(
         { _id: log._id },
         {
-          $set: { state: 'finished', ok: false, errorCode: code, durationMs: Date.now() - started },
+          $set: {
+            state: 'finished',
+            ok: false,
+            errorCode: code,
+            durationMs: Date.now() - started,
+            providerCalls: progress.providerCalls ?? 0,
+            toolCalls: progress.toolLog?.length ?? 0,
+            ...(progress.usage ?? {}),
+          },
         },
       );
       await AiConversation.updateOne({ _id: conversation._id }, { $set: { busyUntil: null } });
