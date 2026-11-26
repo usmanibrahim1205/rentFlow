@@ -736,6 +736,33 @@ describe('AI business insights and analytics questions', () => {
     await expectStatus(alice.api.post('/vendor/analytics/insights', { preset: '30d' }), 403);
   });
 
+  it('dates without a preset are a custom range, and answers cannot cite other dates (live finding)', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+    const weekAgo = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(
+      new Date(Date.now() - 6 * 86_400_000),
+    );
+    vendorAi.use(
+      createScriptedAiProvider([
+        respond('financialSummary', { from: weekAgo, to: today }),
+        respond('answerQuestion', {
+          answer: `From 2020-01-01 to ${today} nothing is outstanding.`,
+        }),
+        respond('answerQuestion', {
+          answer: `From ${weekAgo} to ${today}, see the financial summary.`,
+        }),
+      ]),
+    );
+    const res = await expectStatus(
+      vendor.api.post('/vendor/analytics/questions', {
+        question: 'Outstanding this week?',
+        preset: '30d',
+      }),
+      201,
+    );
+    expect(res.body.answer.result.sources[0].period).toEqual({ from: weekAgo, to: today });
+    expect(res.body.answer.result.answer).toContain(weekAgo);
+  });
+
   it('text analysis has its own per-vendor rate limit', async () => {
     const limited = await createAiApp({
       vendorAiProviders: { text: mock, image: mock },

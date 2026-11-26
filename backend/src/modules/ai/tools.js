@@ -930,8 +930,10 @@ const COMPACT = {
   listCategories: 'Active categories (name, slug, count).',
   getEquipmentDetails: 'Public details of one item by slug.',
   compareEquipment: '2-4 items side by side; with dates also availability and period prices.',
-  checkAvailability: 'Aggregate availability for items and real customer dates.',
-  calculateQuote: 'Authoritative rental charges, deposits and totals for items and dates.',
+  checkAvailability:
+    'Availability only (when no price is needed) for items and real customer dates.',
+  calculateQuote:
+    'Authoritative rental charges, deposits and totals for items and dates; ALSO returns their availability (no separate checkAvailability needed).',
   searchPackages: 'Vendor-defined packages.',
   getRentalPolicies:
     'Late fee, turnaround, hold, cancellation, extension, deposit, waitlist rules.',

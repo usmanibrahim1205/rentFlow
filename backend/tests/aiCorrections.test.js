@@ -366,6 +366,23 @@ describe('efficiency bounds', () => {
     await tight.cleanup();
   });
 
+  it('catalogue searches are capped per answer (live finding: one search per round)', async () => {
+    let n = 0;
+    const scripted = ai.use(
+      createScriptedAiProvider([
+        () => callTool('searchEquipment', { query: `term ${(n += 1)}` }),
+        () => callTool('searchEquipment', { query: `term ${(n += 1)}` }),
+        () => callTool('searchEquipment', { query: `term ${(n += 1)}` }),
+        respondWith({ message: 'Here are some options.' }),
+      ]),
+    );
+    answerOf(await ask(alice.api, 'Many searches'));
+    const third = scripted.requests[3].turns.at(-1).results[0].response;
+    expect(third.error.code).toBe('TOOL_LIMIT');
+    expect(scripted.requests[3].allowedTools).toEqual(['respond']);
+    expect(scripted.requests).toHaveLength(4);
+  });
+
   it('a total request deadline stops a slow loop', async () => {
     const slow = {
       kind: 'mock',

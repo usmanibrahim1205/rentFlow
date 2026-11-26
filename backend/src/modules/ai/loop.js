@@ -40,6 +40,8 @@ export async function runToolLoop({
   limits,
   signal,
   progress = {},
+  // Optional per-tool caps, e.g. { searchEquipment: 2 } (live run: one search per round).
+  perToolLimits = {},
 }) {
   const toolLog = [];
   const usage = { inputTokens: null, outputTokens: null, totalTokens: null };
@@ -138,8 +140,23 @@ export async function runToolLoop({
         // Same call in the same request: reuse the result, do not run it again.
         response = { ...cache.get(signature), note: 'Same call already answered; result reused.' };
         cached = true;
-        if (cache.get(`${signature}#n`) >= 1) forceFinal = true;
+        // A repeat brings no new information: the next round must be the answer
+        // (live run: repeats otherwise cost whole extra rounds).
+        forceFinal = true;
         cache.set(`${signature}#n`, (cache.get(`${signature}#n`) ?? 0) + 1);
+      } else if (
+        perToolLimits[call.name] !== undefined &&
+        toolLog.filter((t) => t.name === call.name && !t.cached && !t.auto).length >=
+          perToolLimits[call.name]
+      ) {
+        response = {
+          ok: false,
+          error: {
+            code: 'TOOL_LIMIT',
+            message: `${call.name} was already used enough. Answer with the results you have.`,
+          },
+        };
+        forceFinal = true;
       } else if (dataCalls() >= limits.maxToolCalls) {
         response = {
           ok: false,
