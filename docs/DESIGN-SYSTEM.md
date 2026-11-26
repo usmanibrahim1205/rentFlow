@@ -1,0 +1,246 @@
+# RentFlow design system (Phase 9A)
+
+Industrial minimalism with contemporary editorial styling: professional, precise, restrained.
+One brand foundation, two experiences — an editorial, product-led **customer portal** and a
+compact, action-oriented **vendor portal**.
+
+- Tokens: [`frontend/src/styles/index.css`](../frontend/src/styles/index.css)
+- Components: `frontend/src/components/{ui,form,feedback}/`
+- Chart theme: [`frontend/src/lib/chartTheme.js`](../frontend/src/lib/chartTheme.js)
+- Live preview (development only): `npm run dev`, then <http://localhost:5173/dev/design>
+- Audit and redesign plan: [FRONTEND-AUDIT.md](FRONTEND-AUDIT.md)
+
+## 1. Principles
+
+1. **Information first.** Layout follows the task; decoration has to earn its place.
+2. **Flat, with rules.** Group with whitespace and 1px separators. Cards only when a group is
+   an independent, interactive object (a product tile, a draggable item) — never a box around
+   a whole page or every section.
+3. **One accent.** Electric lime marks the single most important brand moment in a view
+   (primary customer CTA, active vendor nav item, unread count). Never text on light surfaces.
+4. **Semantic colour means state.** Green/amber/red/blue only for operational meaning, always
+   paired with text.
+5. **Two densities.** Customer screens breathe (editorial type, photography, 48px CTAs);
+   vendor screens are compact (24px titles, 40px rows, tables over cards).
+6. **Accessible by construction.** Primitives own labels, focus, keyboard and ARIA so screens
+   cannot forget them.
+7. **No new behaviour for looks.** Visual work never changes API contracts or business rules.
+
+## 2. Colour tokens
+
+Utilities are generated from the tokens (`bg-canvas`, `text-muted`, `border-line-strong` …).
+Never use raw hex values or Tailwind's default palette in components.
+
+### Brand and neutrals
+
+| Token      | Hex       | Role                                      | On white | On canvas |
+| ---------- | --------- | ----------------------------------------- | -------: | --------: |
+| `carbon`   | `#141414` | Primary text, primary button, vendor rail |   18.4:1 |    17.2:1 |
+| `graphite` | `#262626` | Raised dark surface, hover on carbon      |   15.1:1 |    14.1:1 |
+| `canvas`   | `#F7F7F5` | Page background                           |        — |         — |
+| `surface`  | `#FFFFFF` | Panels, inputs, tables, dialogs           |        — |         — |
+| `lime`     | `#C8F34B` | Brand accent — **dark text only**         |    1.3:1 |     1.2:1 |
+| `slate`    | `#737373` | Icons, large text, text **on white only** |    4.7:1 |   4.4:1 ✗ |
+| `mist`     | `#E5E5E2` | Separators (decorative)                   |    1.3:1 |         — |
+
+### Roles (what components use)
+
+| Token                            | Value                 | Use                                          | Contrast                         |
+| -------------------------------- | --------------------- | -------------------------------------------- | -------------------------------- |
+| `ink`                            | carbon                | Primary text                                 | 17.2:1 on canvas                 |
+| `ink-soft`                       | `#3D3D3B`             | Secondary text                               | 10.2:1 on canvas                 |
+| `muted`                          | `#636360`             | Hints, captions, metadata                    | 5.6:1 on canvas, 5.2:1 on sunken |
+| `line`                           | mist                  | Separators, table row rules                  | decorative                       |
+| `line-strong`                    | `#8A8A87`             | Form-control borders (UI component boundary) | 3.5:1 on white                   |
+| `sunken`                         | `#EFEFEC`             | Table headers, wells, neutral badges         | —                                |
+| `hover` / `selected`             | `#F0F0ED` / `#E9E9E5` | Row and control hover / selection            | —                                |
+| `inverse`, `inverse-raised`      | carbon / graphite     | Vendor sidebar, toasts, tooltips             | —                                |
+| `on-inverse`, `on-inverse-muted` | `#F7F7F5` / `#A3A3A3` | Text on dark                                 | 17:1 / 7.3:1 (6.0:1 on graphite) |
+| `focus`                          | carbon                | 2px focus outline, 2px offset                | 17:1                             |
+
+`slate` fails AA on canvas for small text, so body-size muted text uses `muted` instead.
+Legacy pre-9A names remain as aliases so unredesigned screens keep working: `paper` (= canvas)
+and `accent`/`accent-strong` (= warning amber). **New code must not use `accent`**; screens
+migrate in 9B–9E.
+
+### Semantic status
+
+| State   | Fill (icons, borders, chart) | Text on tint (`-ink`) | Tint (`-soft`) | Text-on-tint contrast |
+| ------- | ---------------------------- | --------------------- | -------------- | --------------------- |
+| success | `#15803D` (5.0:1 on white)   | `#166534`             | `#ECF5EF`      | 6.4:1                 |
+| warning | `#B45309` (5.0:1)            | `#92400E`             | `#FBF1E6`      | 6.4:1                 |
+| danger  | `#DC2626` (4.8:1)            | `#B91C1C`             | `#FCEFEE`      | 5.8:1                 |
+| info    | `#2563EB` (5.2:1)            | `#1D4ED8`             | `#EDF2FD`      | 6.0:1                 |
+
+On dark surfaces: `lime` for success, `danger-on-inverse` `#F87171` (6.7:1), `info-on-inverse`
+`#93C5FD` (10.2:1).
+
+### Lime rules
+
+- Allowed: `bg-lime text-carbon` (14.4:1); lime marks on carbon/graphite (14.4 / 11.8:1); the
+  focus ring on dark surfaces; text selection; one chart highlight with a carbon outline.
+- Not allowed: lime text or lime-only borders on white/canvas; lime as a status colour; more
+  than one lime CTA in a view.
+
+### Chart colours
+
+`chart-1` carbon, `chart-2` info blue, `chart-3` amber, `chart-4` slate (all ≥ 3:1 on white),
+`chart-grid` mist, `chart-highlight` lime **with a carbon outline**. Use the helpers in
+`chartTheme.js` (`axisProps`, `gridProps`, `tooltipProps`, `legendProps`, `barProps`): horizontal
+guides only, square bars, carbon tooltip, legend in series order. Every chart offers a data
+table toggle and an `aria-label` summary.
+
+## 3. Typography
+
+Fonts are self-hosted variable fonts bundled by Vite — no runtime font CDN:
+`@fontsource-variable/inter` and `@fontsource-variable/space-grotesk` (both **SIL OFL 1.1**),
+imported in `main.jsx`. Unicode-range subsets mean only the Latin files load for English text.
+Urdu (assistant) falls back to the system font, which has the right script coverage.
+
+- **Space Grotesk** — brand headings only: wordmark, customer display/headlines.
+- **Inter** — everything else, with `cv05`/`cv08` (tailed `l`, serifed `I`) so asset codes such
+  as `IL-1l` are unambiguous.
+
+| Utility         | Font / weight     | Size / line height          | Use                            |
+| --------------- | ----------------- | --------------------------- | ------------------------------ |
+| `type-display`  | Space Grotesk 600 | 40→68px fluid / 1.02, −3.5% | Customer hero only             |
+| `type-headline` | Space Grotesk 600 | 30→44px fluid / 1.08        | Customer page titles           |
+| `type-title`    | Inter 600         | 24 / 32                     | Vendor page titles (no larger) |
+| `type-section`  | Inter 600         | 18 / 26                     | Section headings               |
+| `text-base`     | Inter 400         | 16 / 24                     | Customer body copy             |
+| `text-sm`       | Inter 400         | 14 / 20                     | Vendor body, forms, secondary  |
+| `type-label`    | Inter 500         | 13 / 20                     | Form labels                    |
+| `text-table`    | Inter 400         | 13 / 20                     | Table cells                    |
+| `type-caption`  | Inter 400         | 12 / 16                     | Hints, metadata                |
+| `type-overline` | Inter 600 caps    | 12 / 16, +8% tracking       | Eyebrows, nav group labels     |
+| `type-metric`   | Inter 600 tabular | 28 / 34                     | Operational figures            |
+
+Rules: figures, money, dates in tables and references use `tabular-nums`; references and asset
+codes use `font-mono`. Reading width is capped at `max-w-reading` (42rem). Vendor screens never
+use display or headline sizes.
+
+## 4. Spacing, layout and elevation
+
+- **Scale:** Tailwind's 4px grid. Common steps: 4, 8, 12, 16, 24, 32, 48, 64.
+- **Gutters:** `px-4` (16px) below 640px, `px-6` (24px) from `sm`. Tokens `gutter-sm`/`gutter`.
+- **Widths:** `max-w-reading` 42rem (prose, forms), `max-w-content` 72rem (customer pages and
+  current shell), `max-w-wide` 90rem (vendor workspace with sidebar).
+- **Section spacing:** 40px between page sections (`py-10`), 24px between groups, 16px inside.
+- **Forms:** 20px between fields (`gap-y-5`), label→control 6px, control→hint 6px; two columns
+  from `md` for short fields only.
+- **Tables:** compact rows (`py-2`, ≈40px) for vendor lists, comfortable (`py-3`, ≈48px) for
+  customer lists; header separated by a 1px carbon rule.
+- **Navigation:** customer top bar 56px (`topbar`); vendor sidebar 240px (`sidebar`), collapsing
+  to a drawer below `lg`.
+- **Breakpoints:** Tailwind defaults — `sm` 640, `md` 768, `lg` 1024, `xl` 1280. Design at 390px
+  first; no screen may scroll horizontally at 360px (tables scroll inside their own region).
+- **Radii:** `xs` 2px (badges), `sm` 3px, `md` 4px (buttons, inputs, menus), `lg` 6px (dialogs),
+  `xl` 8px (media). No pill-shaped containers; `rounded-full` only for genuinely circular
+  things.
+- **Elevation:** none by default. `shadow-overlay` only for things above the page (dialogs,
+  menus, toasts, popovers); `shadow-raised` sparingly for draggable items. No glass, no
+  gradients behind content.
+
+## 5. Components
+
+One component per job. Before adding UI, use or extend these.
+
+| Need                  | Component                                                                               | Notes                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Button                | `ui/Button`                                                                             | `variant` primary, accent, secondary, danger, ghost, link · `size` sm/md/lg · `loading`, `icon`, `iconEnd` |
+| Button look on a link | `buttonStyles.*` / `buttonClass(v, s)`                                                  | Same strings as `Button`; keeps the ~40 existing call sites working                                        |
+| Icon-only button      | `ui/IconButton`                                                                         | `label` required (accessible name + title)                                                                 |
+| Text / number / email | `form/TextField`                                                                        | All fields share `FieldShell` (label, hint, error, `aria-*`)                                               |
+| Select / textarea     | `form/SelectField`, `form/TextAreaField`                                                |                                                                                                            |
+| Date and time         | `form/DateTimeField`                                                                    | Native picker; default hint "Pakistan time (PKT)"                                                          |
+| Search                | `form/SearchField`                                                                      | Icon, hidden label, clear button                                                                           |
+| Checkbox / radio      | `form/CheckboxField`, `form/RadioGroup`                                                 | Native controls, fieldset + legend for radios                                                              |
+| Form-level message    | `form/FormMessage`                                                                      | `role=alert` for errors, `status` for success                                                              |
+| Submit (short forms)  | `form/SubmitButton`                                                                     | Full-width `Button` with loading                                                                           |
+| Status                | `ui/StatusBadge`                                                                        | Tones positive/warning/negative/info/neutral/accent (+ aliases success, danger); marker + text             |
+| Dialog / drawer       | `ui/Dialog`                                                                             | Native `<dialog>`; `placement="right"` = drawer                                                            |
+| Confirmation          | `ui/ConfirmDialog` · `ui/ConfirmButton`                                                 | Dialog for irreversible actions; inline button for low-risk ones                                           |
+| Menu                  | `ui/DropdownMenu`                                                                       | Menu-button pattern; items are actions or links                                                            |
+| Tabs                  | `ui/Tabs` + `TabPanel` · `ui/TabLinks`                                                  | `Tabs` for in-page views; `TabLinks` for URL sections (`aria-current`)                                     |
+| Table                 | `ui/DataTable`                                                                          | Caption required, numeric columns, `hideBelow`, scroll region                                              |
+| Pagination            | `ui/Pagination`                                                                         |                                                                                                            |
+| Page / section header | `ui/PageHeader` · `ui/SectionHeader`                                                    | `PageHeader size="headline"` for customer pages                                                            |
+| Figures               | `ui/Metric`                                                                             | Inside a `<dl>`; optional link and tone                                                                    |
+| Loading               | `feedback/LoadingState`, `Skeleton`                                                     | `inline` for sections                                                                                      |
+| Empty                 | `ui/EmptyState`                                                                         | Title, reason, at most one action                                                                          |
+| Errors                | `ui/LoadError` (retry), `feedback/ErrorState` (page), `ui/ActionError` (blocked action) |                                                                                                            |
+| Toast                 | `ui/ToastProvider` + `useToast()`                                                       | Not yet mounted at the root (9B); never the only copy of information                                       |
+| Tooltip               | `ui/Tooltip`                                                                            | Hover **and** focus; supplementary text only                                                               |
+
+### Reuse requirements
+
+- Do not hand-assemble buttons, inputs, badges, tabs or tables in screens; extend the primitive
+  (new variant or prop) instead of adding a local copy.
+- Do not add a second component for the same job (e.g. another `Status`, `Stat` or tab bar).
+- Status → tone maps live next to their labels (`lib/format.js`, feature `*.api.js`), not inside
+  screens.
+- Keep component contracts stable; when a prop must change, update every call site in the same
+  change.
+- New shared behaviour needs a test in `frontend/tests/designSystem.test.jsx`.
+
+### Icons
+
+**Lucide** (`lucide-react`, ISC) is the only icon family. 16px in buttons and tables, 20px in
+navigation, stroke 1.75. Icons are `aria-hidden` unless they are the only content (then use
+`IconButton` with a label). No emoji or text glyphs (`←`, `→`, `✓`) as interface icons; no
+decorative icon beside every heading.
+
+## 6. Accessibility requirements
+
+- **Keyboard:** everything reachable and operable; visible order matches DOM order; menus and
+  tabs follow WAI-ARIA keyboard patterns; Escape closes overlays.
+- **Focus:** 2px carbon outline with 2px offset (`:focus-visible`), lime on dark surfaces; never
+  removed without a replacement.
+- **Semantics:** one `h1` per page, ordered headings, landmarks (`header`, `nav` with labels,
+  `main`), lists for lists, tables for tabular data.
+- **Forms:** every control has a visible label; hints and errors linked by `aria-describedby`;
+  `aria-invalid` on errors; errors stated in text.
+- **Dialogs:** labelled by their title; focus moves in and returns to the trigger; the page
+  behind is inert (native modal).
+- **Screen readers:** icon-only controls have names; live regions for loading, form results
+  and toasts; decorative images `alt=""`, product photos descriptive alt.
+- **Contrast:** AA — 4.5:1 text, 3:1 large text and UI boundaries (see tables above).
+- **Motion:** honour `prefers-reduced-motion` (global rule in `index.css`).
+- **Targets:** 40px minimum for standalone controls, 32px for dense table actions (above the
+  WCAG 2.2 AA 24px minimum); 48px for primary customer CTAs on phones.
+- **Data:** every chart has a text summary and a data table; status is never colour alone.
+
+## 7. Motion
+
+CSS only — no animation library.
+
+| Token                                          | Value                        | Use                        |
+| ---------------------------------------------- | ---------------------------- | -------------------------- |
+| `--duration-fast`                              | 120ms                        | Hover, colour, small state |
+| `--duration-base`                              | 200ms                        | Overlays, panels, toasts   |
+| `ease-standard`                                | `cubic-bezier(0.2, 0, 0, 1)` | Entrances                  |
+| `ease-exit`                                    | `cubic-bezier(0.4, 0, 1, 1)` | Exits                      |
+| `animate-overlay-in` / `panel-in` / `toast-in` | fade + 4–16px move           | Dialog, drawer, toast      |
+
+Allowed: feedback, state transitions, overlay entrances, disclosure, progress. Not allowed:
+parallax, scroll-triggered reveals, animated backgrounds, staggered page entrances.
+
+## 8. Customer portal direction (9B–9C)
+
+- Editorial top bar: wordmark (Space Grotesk), Equipment, Packages, Ask RentFlow, then
+  notifications, rental cart (count) and account menu; on phones a menu drawer.
+- Large, honest product photography (4:3, `rounded-xl` at most), generous whitespace,
+  `type-display`/`type-headline` for page titles, `text-base` copy.
+- One lime CTA per view (e.g. "Add to rental"); prices with tabular numerals; deposit always
+  shown separately from rental charges.
+- Product tiles are the one place cards are appropriate.
+
+## 9. Vendor portal direction (9D–9E)
+
+- Dark monochrome sidebar (`bg-inverse`, `data-surface="inverse"`) with grouped navigation,
+  lime active marker; light canvas workspace; a top bar with breadcrumb/page context,
+  notifications and account.
+- `type-title` page headings with actions on the right; compact `DataTable`s; `Metric` rows
+  instead of stat cards; `StatusBadge` for every status; `ConfirmDialog` for irreversible
+  operations; drawers for quick detail where it saves navigation.
+- Minimal ornament: no hero text, no illustrations, no decorative icons.

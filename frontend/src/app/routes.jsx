@@ -16,7 +16,15 @@ const supportPage = (name) => async () => ({
 });
 const VendorSupportPage = lazyPage(() => import('../features/assistant/VendorSupportPage.jsx'));
 
+// Development-only design preview (Phase 9A). `import.meta.env.DEV` is
+// statically false in production builds, so the route and its chunk are
+// removed entirely there (verified in the build output).
+const devRoutes = import.meta.env.DEV
+  ? [{ path: '/dev/design', lazy: lazyPage(() => import('../dev/DesignPreviewPage.jsx')) }]
+  : [];
+
 export const routes = [
+  ...devRoutes,
   {
     path: '/',
     Component: AppShell,

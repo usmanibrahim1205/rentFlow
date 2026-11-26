@@ -24,7 +24,8 @@
     "test": "npm run test --workspaces",
     "test:backend": "npm run test -w backend",
     "test:frontend": "npm run test -w frontend",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "design:screens": "playwright test -c playwright.screens.config.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

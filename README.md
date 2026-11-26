@@ -4,7 +4,12 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 8 — vendor AI and business intelligence.** Vendors get deterministic
+> **Status: Phase 9A — frontend audit and design foundation** (on top of Phase 8). Design
+> tokens, self-hosted Inter / Space Grotesk, Lucide icons and shared accessible primitives are in
+> place, with a development-only preview at `/dev/design`; screen redesigns follow in 9B–9F. See
+> [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) and [docs/FRONTEND-AUDIT.md](docs/FRONTEND-AUDIT.md).
+>
+> **Phase 8 — vendor AI and business intelligence.** Vendors get deterministic
 > analytics (ledger-accurate money, rental activity, utilization, demand — Pakistan-time periods
 > with previous-period comparison), evidence-based maintenance review classifications, and
 > explicitly requested AI assistance: before/after inspection photo analysis with human review,
@@ -78,6 +83,8 @@ on the MERN stack.
 ├── docs/AI-VENDOR.md            Vendor AI: inspection assist, maintenance review, insights, questions
 ├── docs/ANALYTICS.md            Analytics metric definitions, money rules, utilization method
 ├── docs/ai-evaluation/          Scenario set for a later live-model evaluation
+├── docs/DESIGN-SYSTEM.md        Tokens, typography, components, accessibility, motion (Phase 9)
+├── docs/FRONTEND-AUDIT.md       Route/component audit and the 9B–9F screen redesign plan
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
@@ -227,23 +234,24 @@ placeholder text.
 
 Run from the repository root.
 
-| Command                            | Description                                        |
-| ---------------------------------- | -------------------------------------------------- |
-| `npm run dev`                      | Backend (with `--watch`) and frontend dev servers  |
-| `npm run dev:backend`              | Backend only                                       |
-| `npm run dev:frontend`             | Frontend only                                      |
-| `npm run build`                    | Production build of the frontend (`frontend/dist`) |
-| `npm start`                        | Start the backend without file watching            |
-| `npm run db:dev -w backend`        | Persistent local MongoDB replica set               |
-| `npm run vendor:create -w backend` | Create a vendor account (development only)         |
-| `npm run lint`                     | ESLint across the whole repository                 |
-| `npm run lint:fix`                 | ESLint with automatic fixes                        |
-| `npm run format`                   | Format all files with Prettier                     |
-| `npm run format:check`             | Check formatting without writing                   |
-| `npm test`                         | Backend and frontend unit/integration tests        |
-| `npm run test:backend`             | Backend tests only                                 |
-| `npm run test:frontend`            | Frontend tests only                                |
-| `npm run test:e2e`                 | Playwright end-to-end tests (isolated stack)       |
+| Command                            | Description                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run dev`                      | Backend (with `--watch`) and frontend dev servers                                     |
+| `npm run dev:backend`              | Backend only                                                                          |
+| `npm run dev:frontend`             | Frontend only                                                                         |
+| `npm run build`                    | Production build of the frontend (`frontend/dist`)                                    |
+| `npm start`                        | Start the backend without file watching                                               |
+| `npm run db:dev -w backend`        | Persistent local MongoDB replica set                                                  |
+| `npm run vendor:create -w backend` | Create a vendor account (development only)                                            |
+| `npm run lint`                     | ESLint across the whole repository                                                    |
+| `npm run lint:fix`                 | ESLint with automatic fixes                                                           |
+| `npm run format`                   | Format all files with Prettier                                                        |
+| `npm run format:check`             | Check formatting without writing                                                      |
+| `npm test`                         | Backend and frontend unit/integration tests                                           |
+| `npm run test:backend`             | Backend tests only                                                                    |
+| `npm run test:frontend`            | Frontend tests only                                                                   |
+| `npm run test:e2e`                 | Playwright end-to-end tests (isolated stack)                                          |
+| `npm run design:screens`           | Design-review screenshots to `design-review/` (local, git-ignored; `SCREENS_LABEL=…`) |
 
 ## Testing
 

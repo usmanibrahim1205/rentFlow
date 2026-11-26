@@ -15,7 +15,7 @@ export default function ActionError({ error }) {
   return (
     <div
       role="alert"
-      className="rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
+      className="border-l-2 border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"
     >
       <p>{error.message}</p>
       {blocking.length > 0 && (

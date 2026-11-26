@@ -7,6 +7,7 @@ import globals from 'globals';
 
 export default defineConfig([
   globalIgnores([
+    'design-review/',
     '**/node_modules/',
     '**/dist/',
     '**/coverage/',
@@ -54,13 +55,14 @@ export default defineConfig([
       'frontend/*.config.js',
       'backend/*.config.js',
       'e2e/**/*.js',
+      'e2e-screens/**/*.js',
       'integrations/**/*.{js,mjs}',
     ],
     languageOptions: { globals: globals.node },
   },
   {
     // Playwright specs also contain callbacks that run inside the browser (page.evaluate).
-    files: ['e2e/**/*.spec.js'],
+    files: ['e2e/**/*.spec.js', 'e2e-screens/**/*.spec.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 

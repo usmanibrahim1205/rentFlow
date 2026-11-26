@@ -1,38 +1,250 @@
 @import 'tailwindcss';
 
 /*
- * RentFlow visual foundation.
- * A restrained, neutral palette with a single accent. Detailed screen design
- * comes in later phases; extend these tokens rather than adding ad-hoc colors.
+ * RentFlow design tokens (Phase 9A) — industrial minimalism.
+ * Single source of truth for colour, type, spacing, radius, elevation and
+ * motion. Components use the ROLE tokens (canvas, surface, ink, muted, line,
+ * success/warning/danger/info …), never raw hex values. Documented with
+ * contrast ratios in docs/DESIGN-SYSTEM.md.
+ *
+ * Legacy names (paper, ink-soft, accent, accent-strong) are kept as aliases so
+ * screens not yet redesigned keep working; new code must not use `accent`.
  */
 @theme {
+  /* ── Type ─────────────────────────────────────────────────────────── */
   --font-sans:
-    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial,
+    'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Arial,
     sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 
-  --color-paper: #fafaf9;
+  /* Scale: Tailwind's xs/sm/base/lg stay for body copy; these are the named roles. */
+  --text-display: clamp(2.5rem, 1.6rem + 3.2vw, 4.25rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+  --text-headline: clamp(1.875rem, 1.45rem + 1.6vw, 2.75rem);
+  --text-headline--line-height: 1.08;
+  --text-headline--letter-spacing: -0.025em;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-title--letter-spacing: -0.015em;
+  --text-section: 1.125rem;
+  --text-section--line-height: 1.625rem;
+  --text-section--letter-spacing: -0.01em;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.25rem;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-table: 0.8125rem;
+  --text-table--line-height: 1.25rem;
+  --text-metric: 1.75rem;
+  --text-metric--line-height: 2.125rem;
+  --text-metric--letter-spacing: -0.02em;
+
+  /* ── Brand palette (raw) ──────────────────────────────────────────── */
+  --color-carbon: #141414;
+  --color-graphite: #262626;
+  --color-canvas: #f7f7f5;
+  --color-white: #ffffff;
+  --color-lime: #c8f34b;
+  --color-lime-soft: #eefbd0;
+  --color-slate: #737373; /* icons, large text and text on white only (4.74:1) */
+  --color-mist: #e5e5e2;
+
+  /* ── Roles: backgrounds and surfaces ─────────────────────────────── */
   --color-surface: #ffffff;
-  --color-ink: #1c1917;
-  --color-ink-soft: #44403c;
-  --color-muted: #78716c;
-  --color-line: #e7e5e4;
-  --color-accent: #c2410c;
-  --color-accent-strong: #9a3412;
+  --color-sunken: #efefec; /* table headers, selected rows, wells */
+  --color-inverse: #141414; /* vendor sidebar, dark bands */
+  --color-inverse-raised: #262626;
+
+  /* ── Roles: text ──────────────────────────────────────────────────── */
+  --color-ink: #141414; /* primary text           17.2:1 on canvas */
+  --color-ink-soft: #3d3d3b; /* secondary text      10.2:1 on canvas */
+  --color-muted: #636360; /* tertiary text, hints  5.6:1 on canvas */
+  --color-on-inverse: #f7f7f5;
+  --color-on-inverse-muted: #a3a3a3; /* 7.3:1 on carbon, 6.0:1 on graphite */
+
+  /* ── Roles: borders ───────────────────────────────────────────────── */
+  --color-line: #e5e5e2; /* separators (decorative) */
+  --color-line-strong: #8a8a87; /* form-control boundaries, 3.5:1 on white */
+  --color-line-inverse: #3a3a3a;
+
+  /* ── Semantic status (fill / text on tint / tint) ─────────────────── */
   --color-success: #15803d;
-  --color-danger: #b91c1c;
+  --color-success-ink: #166534;
+  --color-success-soft: #ecf5ef;
+  --color-warning: #b45309;
+  --color-warning-ink: #92400e;
+  --color-warning-soft: #fbf1e6;
+  --color-danger: #dc2626;
+  --color-danger-ink: #b91c1c;
+  --color-danger-soft: #fcefee;
+  --color-info: #2563eb;
+  --color-info-ink: #1d4ed8;
+  --color-info-soft: #edf2fd;
+  --color-danger-on-inverse: #f87171;
+  --color-info-on-inverse: #93c5fd;
+
+  /* ── Interaction ──────────────────────────────────────────────────── */
+  --color-focus: #141414; /* 2px outline, 17:1 — lime on dark surfaces */
+  --color-hover: #f0f0ed;
+  --color-selected: #e9e9e5;
+
+  /* ── Charts (all ≥ 3:1 against white except the lime highlight) ───── */
+  --color-chart-1: #141414;
+  --color-chart-2: #2563eb;
+  --color-chart-3: #b45309;
+  --color-chart-4: #737373;
+  --color-chart-grid: #e5e5e2;
+  --color-chart-highlight: #c8f34b; /* always with a carbon outline */
+
+  /* ── Legacy aliases (pre-9A names; migrate in 9B–9E) ──────────────── */
+  --color-paper: #f7f7f5;
+  --color-accent: #b45309;
+  --color-accent-strong: #92400e;
+
+  /* ── Layout ───────────────────────────────────────────────────────── */
+  --container-reading: 42rem;
+  --container-content: 72rem;
+  --container-wide: 90rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-gutter-sm: 1rem;
+  --spacing-sidebar: 15rem;
+  --spacing-topbar: 3.5rem;
+
+  /* ── Radius: square-ish, never pill-shaped containers ─────────────── */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.1875rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+
+  /* ── Elevation: only for things that float above the page ─────────── */
+  --shadow-overlay: 0 12px 32px -8px rgb(20 20 20 / 0.24), 0 0 0 1px rgb(20 20 20 / 0.08);
+  --shadow-raised: 0 1px 2px rgb(20 20 20 / 0.08);
+
+  /* ── Motion ───────────────────────────────────────────────────────── */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+
+  --animate-overlay-in: overlay-in var(--duration-base) var(--ease-standard);
+  --animate-panel-in: panel-in var(--duration-base) var(--ease-standard);
+  --animate-toast-in: toast-in var(--duration-base) var(--ease-standard);
+
+  @keyframes overlay-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      transform: translateX(16px);
+      opacity: 0;
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* Named type roles, so screens never hand-assemble size + weight + font. */
+@utility type-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  line-height: var(--text-display--line-height);
+  letter-spacing: var(--text-display--letter-spacing);
+  font-weight: 600;
+  text-wrap: balance;
+}
+@utility type-headline {
+  font-family: var(--font-display);
+  font-size: var(--text-headline);
+  line-height: var(--text-headline--line-height);
+  letter-spacing: var(--text-headline--letter-spacing);
+  font-weight: 600;
+  text-wrap: balance;
+}
+@utility type-title {
+  font-size: var(--text-title);
+  line-height: var(--text-title--line-height);
+  letter-spacing: var(--text-title--letter-spacing);
+  font-weight: 600;
+}
+@utility type-section {
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+  letter-spacing: var(--text-section--letter-spacing);
+  font-weight: 600;
+}
+@utility type-label {
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 500;
+}
+@utility type-caption {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+}
+@utility type-overline {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+@utility type-metric {
+  font-size: var(--text-metric);
+  line-height: var(--text-metric--line-height);
+  letter-spacing: var(--text-metric--letter-spacing);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    @apply bg-paper font-sans text-ink;
+    @apply bg-canvas font-sans text-ink;
+    /* Inter: tailed l and serifed I, so asset codes like IL-1l are unambiguous. */
+    font-feature-settings: 'cv05', 'cv08';
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Dark surfaces (vendor sidebar) switch the focus ring to lime (14:1). */
+  [data-surface='inverse'] :focus-visible {
+    outline-color: var(--color-lime);
+  }
+
+  ::selection {
+    background: var(--color-lime);
+    color: var(--color-carbon);
+  }
+
+  dialog::backdrop {
+    background: rgb(20 20 20 / 0.45);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

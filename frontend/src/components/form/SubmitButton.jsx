@@ -1,11 +1,16 @@
+import Button from '../ui/Button.jsx';
+
+/** Full-width form submit (auth and short forms). Built on <Button>. */
 export default function SubmitButton({ pending, pendingLabel, children }) {
   return (
-    <button
+    <Button
       type="submit"
-      disabled={pending}
-      className="w-full rounded-md bg-ink px-4 py-2.5 text-sm font-medium text-paper hover:bg-ink-soft disabled:cursor-wait disabled:opacity-70"
+      size="lg"
+      className="w-full"
+      loading={pending}
+      loadingLabel={pendingLabel}
     >
-      {pending ? pendingLabel : children}
-    </button>
+      {children}
+    </Button>
   );
 }

@@ -1,6 +1,7 @@
-import { buttonStyles } from './styles.js';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Button from './Button.jsx';
 
-/** Previous/next pagination with a "page X of Y" summary. */
+/** Previous/next pagination with a "Showing X–Y of Z" summary. */
 export default function Pagination({ pagination, onPageChange, label = 'items' }) {
   if (!pagination) return null;
   const { page, totalPages, total, limit } = pagination;
@@ -12,28 +13,32 @@ export default function Pagination({ pagination, onPageChange, label = 'items' }
       aria-label="Pagination"
       className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm text-ink-soft"
     >
-      <p>{total === 0 ? `No ${label}` : `Showing ${first}–${last} of ${total} ${label}`}</p>
+      <p className="tabular-nums">
+        {total === 0 ? `No ${label}` : `Showing ${first}–${last} of ${total} ${label}`}
+      </p>
       {totalPages > 1 && (
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={buttonStyles.small}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={ChevronLeft}
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
             Previous
-          </button>
-          <span className="px-1 text-xs">
+          </Button>
+          <span className="px-1 text-xs tabular-nums">
             Page {page} of {totalPages}
           </span>
-          <button
-            type="button"
-            className={buttonStyles.small}
+          <Button
+            variant="secondary"
+            size="sm"
+            iconEnd={ChevronRight}
             disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </nav>

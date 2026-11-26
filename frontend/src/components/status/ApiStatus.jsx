@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { getHealth } from '../../lib/api/health.js';
 
 const TONES = {
-  checking: 'bg-line',
+  checking: 'bg-line-strong',
   online: 'bg-success',
-  degraded: 'bg-accent',
+  degraded: 'bg-warning',
   offline: 'bg-danger',
 };
 

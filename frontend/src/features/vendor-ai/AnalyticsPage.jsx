@@ -17,6 +17,7 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { buttonStyles, filterSelectStyles, inputStyles } from '../../components/ui/styles.js';
+import { CHART_SERIES } from '../../lib/chartTheme.js';
 import { formatPKR } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
@@ -37,9 +38,9 @@ const PRESETS = [
   ['month', 'Current month'],
   ['custom', 'Custom range'],
 ];
-const INK = 'var(--color-ink, #1f2328)';
-const ACCENT = 'var(--color-accent, #b45309)';
-const MUTED = 'var(--color-muted, #8b8f96)';
+// Series colours from the shared chart tokens (lib/chartTheme.js); the full
+// chart restyle (axes, grid, tooltip) is part of Phase 9E.
+const [INK, ACCENT, , MUTED] = CHART_SERIES;
 
 const value = (unit, v) =>
   v === null || v === undefined

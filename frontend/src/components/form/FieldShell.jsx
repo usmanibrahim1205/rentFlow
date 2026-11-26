@@ -1,37 +1,38 @@
 import { useId } from 'react';
+import { controlStyles } from '../ui/styles.js';
 
 /**
- * Label + hint + error wrapper shared by form controls. `children` receives
- * the accessibility props to spread onto the control.
+ * Label + hint + error wrapper shared by every form control. `children`
+ * receives the accessibility props to spread onto the control: the id the
+ * label points at, aria-invalid, and aria-describedby for hint and error.
+ * The error is text (with an "Error:" prefix for screen readers), never colour alone.
  */
-export default function FieldShell({ label, error, hint, className = '', children }) {
+export default function FieldShell({ label, error, hint, className = '', optional, children }) {
   const id = useId();
-  const hintId = hint ? `${id}-hint` : undefined;
+  // The hint is hidden while an error shows, so only reference what is rendered.
+  const hintId = hint && !error ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-sm font-medium text-ink">
+      <label htmlFor={id} className="block type-label text-ink">
         {label}
+        {optional && <span className="ml-1 font-normal text-muted">(optional)</span>}
       </label>
       {children({
         id,
         'aria-invalid': error ? true : undefined,
         'aria-describedby': [hintId, errorId].filter(Boolean).join(' ') || undefined,
-        className: [
-          'mt-1.5 block w-full rounded-md border bg-surface px-3 py-2 text-sm text-ink',
-          'placeholder:text-muted focus:border-ink focus:outline-none',
-          'disabled:cursor-not-allowed disabled:bg-paper disabled:text-muted',
-          error ? 'border-danger' : 'border-line',
-        ].join(' '),
+        className: `mt-1.5 block min-h-10 w-full ${controlStyles}`,
       })}
       {hint && !error && (
-        <p id={hintId} className="mt-1.5 text-xs text-muted">
+        <p id={hintId} className="mt-1.5 type-caption text-muted">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} className="mt-1.5 text-xs text-danger">
+        <p id={errorId} className="mt-1.5 type-caption font-medium text-danger-ink">
+          <span className="sr-only">Error: </span>
           {error}
         </p>
       )}
