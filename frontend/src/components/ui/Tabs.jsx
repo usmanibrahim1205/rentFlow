@@ -1,0 +1,122 @@
+import { useId, useRef } from 'react';
+import { NavLink } from 'react-router';
+
+const tabClass = (active) =>
+  [
+    '-mb-px inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 text-sm whitespace-nowrap',
+    'transition-colors duration-(--duration-fast)',
+    active
+      ? 'border-ink font-medium text-ink'
+      : 'border-transparent text-muted hover:border-line-strong hover:text-ink',
+  ].join(' ');
+
+function Count({ value }) {
+  if (value === undefined || value === null) return null;
+  return (
+    <span className="rounded-xs bg-sunken px-1.5 text-xs font-medium text-ink-soft tabular-nums">
+      {value}
+    </span>
+  );
+}
+
+/**
+ * In-page tabs (WAI-ARIA tabs pattern) for views of the same data.
+ * Controlled: `value` + `onChange(id)`. Arrow keys / Home / End move between
+ * tabs (automatic activation); only the selected tab is in the tab order.
+ * Render the content with <TabPanel> using the same `idBase`.
+ *
+ * `items`: [{ id, label, count? }]
+ */
+export function Tabs({ items, value, onChange, label, idBase, className = '' }) {
+  const generated = useId();
+  const base = idBase ?? generated;
+  const refs = useRef({});
+
+  function onKeyDown(event, index) {
+    const last = items.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = items[next];
+    onChange(target.id);
+    refs.current[target.id]?.focus();
+  }
+
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className={`flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line ${className}`}
+    >
+      {items.map((item, index) => {
+        const selected = item.id === value;
+        return (
+          <button
+            key={item.id}
+            ref={(node) => {
+              refs.current[item.id] = node;
+            }}
+            type="button"
+            role="tab"
+            id={`${base}-tab-${item.id}`}
+            aria-selected={selected}
+            aria-controls={`${base}-panel-${item.id}`}
+            tabIndex={selected ? 0 : -1}
+            className={tabClass(selected)}
+            onClick={() => onChange(item.id)}
+            onKeyDown={(event) => onKeyDown(event, index)}
+          >
+            {item.label}
+            <Count value={item.count} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The panel for one tab of <Tabs> (same `idBase`). */
+export function TabPanel({ idBase, id, children, className = '' }) {
+  return (
+    <div
+      role="tabpanel"
+      id={`${idBase}-panel-${id}`}
+      aria-labelledby={`${idBase}-tab-${id}`}
+      tabIndex={0}
+      className={`focus-visible:outline-offset-4 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Section navigation that LOOKS like tabs but changes the URL (account area,
+ * automation sections). These are links, so they use aria-current="page",
+ * not the tabs role. `items`: [{ to, label, end?, count? }]
+ */
+export function TabLinks({ items, label, className = '' }) {
+  return (
+    <nav
+      aria-label={label}
+      className={`flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line ${className}`}
+    >
+      {items.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          className={({ isActive }) => tabClass(isActive)}
+        >
+          {item.label}
+          <Count value={item.count} />
+        </NavLink>
+      ))}
+    </nav>
+  );
+}

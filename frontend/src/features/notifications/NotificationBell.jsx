@@ -1,3 +1,4 @@
+import { Bell } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
@@ -43,23 +44,14 @@ export default function NotificationBell() {
       to={to}
       aria-label={label}
       title={label}
-      className="relative inline-flex size-9 items-center justify-center rounded-md text-ink-soft hover:bg-paper hover:text-ink"
+      className="relative inline-flex size-10 items-center justify-center rounded-md text-ink-soft hover:bg-hover hover:text-ink"
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="size-5"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      >
-        <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8" strokeLinejoin="round" />
-        <path d="M10.3 20a1.9 1.9 0 0 0 3.4 0" strokeLinecap="round" />
-      </svg>
+      <Bell aria-hidden="true" className="size-5" strokeWidth={1.75} />
       {unread > 0 && (
+        // Lime count with carbon text (14:1); the count is also in the label.
         <span
           data-testid="unread-count"
-          className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-paper"
+          className="absolute top-0.5 right-0.5 min-w-4 rounded-xs bg-lime px-1 text-center text-[10px] leading-4 font-semibold text-carbon tabular-nums ring-2 ring-surface"
         >
           {unread > 99 ? '99+' : unread}
         </span>

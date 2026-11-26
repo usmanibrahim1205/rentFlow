@@ -37,3 +37,6 @@ backend/uploads/
 
 # Local development MongoDB data (npm run db:dev)
 backend/.mongodb-data/
+
+# Phase 9 design-review screenshots (local only, regenerate with npm run design:screens)
+design-review/

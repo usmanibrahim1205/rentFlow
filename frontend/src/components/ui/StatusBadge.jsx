@@ -1,9 +1,18 @@
+// Status indicator: a small square marker plus the status TEXT. The text always
+// carries the meaning; colour and marker shape only reinforce it, so status is
+// never communicated by colour alone.
 const TONES = {
-  positive: 'bg-success/10 text-success',
-  warning: 'bg-accent/10 text-accent-strong',
-  neutral: 'bg-line/70 text-ink-soft',
-  negative: 'bg-danger/10 text-danger',
+  positive: { box: 'bg-success-soft text-success-ink', mark: 'bg-success' },
+  warning: { box: 'bg-warning-soft text-warning-ink', mark: 'bg-warning' },
+  negative: { box: 'bg-danger-soft text-danger-ink', mark: 'bg-danger' },
+  info: { box: 'bg-info-soft text-info-ink', mark: 'bg-info' },
+  neutral: { box: 'bg-sunken text-ink-soft', mark: 'bg-slate' },
+  // Brand emphasis (e.g. "New"): dark text on lime, never lime text.
+  accent: { box: 'bg-lime-soft text-carbon', mark: 'bg-carbon' },
 };
+
+// Accepted synonyms, so callers can use semantic names.
+const ALIASES = { success: 'positive', danger: 'negative', error: 'negative' };
 
 // Maps known status values to tones; unknown values render neutral.
 const STATUS_TONES = {
@@ -14,12 +23,15 @@ const STATUS_TONES = {
   retired: 'neutral',
 };
 
-export default function StatusBadge({ status, tone, children }) {
-  const resolved = tone ?? STATUS_TONES[status] ?? 'neutral';
+export default function StatusBadge({ status, tone, children, marker = true }) {
+  const key = ALIASES[tone] ?? tone ?? STATUS_TONES[status] ?? 'neutral';
+  const resolved = TONES[key] ?? TONES.neutral;
   return (
     <span
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[resolved]}`}
+      data-tone={key}
+      className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${resolved.box}`}
     >
+      {marker && <span aria-hidden="true" className={`size-1.5 shrink-0 ${resolved.mark}`} />}
       {children ?? status}
     </span>
   );
