@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
@@ -81,11 +82,26 @@ export default function ReservationDetailPage() {
       </Link>
 
       {location.state?.justCreated && r.status === 'pending_confirmation' && (
-        <div role="status" className="mt-4 border-l-2 border-success bg-surface px-4 py-3 text-sm">
-          <p className="font-medium">Reservation request received</p>
-          <p className="text-ink-soft">
-            We will confirm it shortly. You can follow its status here.
-          </p>
+        // Phase 9B submission result: accurate "pending" wording — never "confirmed".
+        <div
+          role="status"
+          className="mt-4 flex gap-4 border border-line border-l-4 border-l-ink bg-surface px-5 py-5"
+        >
+          <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-ink" />
+          <div className="min-w-0 text-sm">
+            <p className="type-section">Reservation request received</p>
+            <p className="mt-1 text-ink-soft">
+              Reference <span className="font-mono font-medium text-ink">{r.reference}</span> ·{' '}
+              <StatusBadge tone={RESERVATION_STATUS_TONES[r.status]}>
+                {RESERVATION_STATUS_LABELS[r.status]}
+              </StatusBadge>
+            </p>
+            <p className="mt-2 max-w-reading text-ink-soft">
+              It is not confirmed yet: the rental team reviews it and you will get a notification
+              when it is confirmed. Nothing has been charged online. You can follow its status on
+              this page.
+            </p>
+          </div>
         </div>
       )}
 

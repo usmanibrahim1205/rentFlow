@@ -260,14 +260,15 @@ describe('equipment page rent panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check availability' }));
 
     const status = await screen.findByText('Available: 3 free for these dates');
-    expect(within(status.parentElement).getByText(/53,200/)).toBeTruthy();
+    expect(within(status.closest('[role="status"]')).getByText(/53,200/)).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'POST /catalog/quotes')[0]).items).toEqual([
       { equipment: 'sony-a7-iv', quantity: 2 },
     ]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add to rental' }));
     expect(await screen.findByRole('link', { name: /Review rental \(2\)/ })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^Rental\s?2$/ })).toBeTruthy();
+    // Header cart link announces the actual count.
+    expect(screen.getByRole('link', { name: 'Rental cart, 2 items' })).toBeTruthy();
   });
 });
 

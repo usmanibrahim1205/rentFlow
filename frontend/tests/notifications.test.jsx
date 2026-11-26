@@ -50,7 +50,7 @@ describe('notification bell', () => {
     unmount();
     mockApi({});
     renderApp('/');
-    await screen.findByRole('link', { name: 'Rentals' });
+    await screen.findByRole('link', { name: 'Equipment' });
     expect(screen.queryByRole('link', { name: /^Notifications/ })).toBeNull();
   });
 });

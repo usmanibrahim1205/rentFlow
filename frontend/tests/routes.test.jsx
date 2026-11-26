@@ -17,7 +17,7 @@ describe('application routes', () => {
     renderApp('/');
 
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(
-      /equipment rentals/i,
+      /Create more.s*Own less./,
     );
     expect(screen.getByRole('link', { name: 'Browse all equipment' }).getAttribute('href')).toBe(
       '/equipment',
@@ -33,7 +33,8 @@ describe('application routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
     expect(screen.getByText('/no/such/page')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'RentFlow' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back to RentFlow' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'rentflow home' })).toBeTruthy();
   });
 
   it('shows backend connectivity in the footer', async () => {

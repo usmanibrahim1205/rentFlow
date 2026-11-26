@@ -106,6 +106,7 @@
   /* ── Layout ───────────────────────────────────────────────────────── */
   --container-reading: 42rem;
   --container-content: 72rem;
+  --container-storefront: 80rem; /* customer portal frame (9B) */
   --container-wide: 90rem;
   --spacing-gutter: 1.5rem;
   --spacing-gutter-sm: 1rem;

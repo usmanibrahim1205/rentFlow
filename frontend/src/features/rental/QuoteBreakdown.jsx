@@ -44,7 +44,7 @@ export default function QuoteBreakdown({ lines, pricing, showAvailability = fals
               <span className="tabular-nums">Deposit {formatPKR(line.pricing.deposit)}</span>
             </div>
             {showAvailability && line.available === false && (
-              <p className="mt-0.5 text-xs font-medium text-danger">Not enough available</p>
+              <p className="mt-0.5 text-xs font-medium text-danger-ink">Not enough available</p>
             )}
           </li>
         ))}

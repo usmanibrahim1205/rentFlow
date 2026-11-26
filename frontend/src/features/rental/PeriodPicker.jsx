@@ -1,4 +1,4 @@
-import TextField from '../../components/form/TextField.jsx';
+import DateTimeField from '../../components/form/DateTimeField.jsx';
 import { checkPeriod, durationLabel, nextHourInput } from '../../lib/time.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -7,7 +7,7 @@ const HOUR = 60 * 60 * 1000;
  * Pickup/return inputs for the common rental period (Asia/Karachi time).
  * `showErrors` delays messages until the customer has interacted.
  */
-export default function PeriodPicker({ period, onChange, showErrors = true, compact = false }) {
+export default function PeriodPicker({ period, onChange, showErrors = true }) {
   const check = checkPeriod(period);
   const hours = check.valid
     ? Math.ceil((new Date(check.endAt) - new Date(check.startAt)) / HOUR)
@@ -15,21 +15,21 @@ export default function PeriodPicker({ period, onChange, showErrors = true, comp
 
   return (
     <div>
-      <div className={`grid gap-4 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2'}`}>
-        <TextField
+      <div className="grid gap-4 min-[480px]:grid-cols-2">
+        <DateTimeField
           label="Pickup"
-          type="datetime-local"
           name="start"
+          hint={null}
           min={nextHourInput()}
           step={900}
           value={period.start}
           onChange={(event) => onChange({ start: event.target.value })}
           error={showErrors && period.start ? check.errors.start : undefined}
         />
-        <TextField
+        <DateTimeField
           label="Return"
-          type="datetime-local"
           name="end"
+          hint={null}
           min={period.start || nextHourInput(2)}
           step={900}
           value={period.end}

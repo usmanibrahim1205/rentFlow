@@ -43,14 +43,17 @@ test.describe('customer', () => {
 
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'E2E Customer' })).toBeVisible();
+    // Phase 9B: the customer's name opens the account menu in the header.
+    await expect(page.getByRole('button', { name: 'E2E Customer' })).toBeVisible();
   });
 
   test('signs out, and the old session cookie no longer works', async ({ page, context }) => {
     await registerCustomer(page);
     const before = await sessionCookie(context);
 
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    // Sign out lives in the header account menu (Phase 9B customer shell).
+    await page.getByRole('button', { name: 'E2E Customer' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
     expect(await sessionCookie(context)).toBeUndefined();
@@ -97,7 +100,7 @@ test.describe('customer', () => {
 
     await page.reload();
     await expect(page.getByLabel('Full name')).toHaveValue('Renamed Customer');
-    await expect(page.getByRole('link', { name: 'Renamed Customer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Renamed Customer' })).toBeVisible();
   });
 
   test('is denied the vendor portal in the UI and the API', async ({ page }) => {

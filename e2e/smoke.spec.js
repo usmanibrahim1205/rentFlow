@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('app shell loads and links to both portals', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle('RentFlow');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/equipment rentals/i);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Create more\.\s*Own less\./);
   await expect(page.getByRole('link', { name: 'Browse all equipment' })).toBeVisible();
   await expect(page.getByText('API online · Database connected')).toBeVisible();
 

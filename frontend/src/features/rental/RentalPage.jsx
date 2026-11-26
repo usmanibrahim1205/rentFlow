@@ -1,21 +1,24 @@
+import { ArrowRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
-import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
+import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
-import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
-import { checkPeriod } from '../../lib/time.js';
+import IconButton from '../../components/ui/IconButton.jsx';
+import { buttonClass, filterSelectStyles } from '../../components/ui/styles.js';
+import { checkPeriod, formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
+import AssistantEntry from '../assistant/AssistantEntry.jsx';
+import { cartContext } from '../assistant/assistant.api.js';
 import { useAuth } from '../auth/AuthContext.js';
+import ProductImage from '../catalog/ProductImage.jsx';
+import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import PeriodPicker from './PeriodPicker.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import { toSelection, useRentalCart } from './RentalCartContext.js';
-import AssistantEntry from '../assistant/AssistantEntry.jsx';
-import { cartContext } from '../assistant/assistant.api.js';
 
 const QUANTITIES = Array.from({ length: 20 }, (_, i) => i + 1);
 const RETRYABLE = new Set([
@@ -26,40 +29,49 @@ const RETRYABLE = new Set([
   'INTERNAL_ERROR',
 ]);
 
-function SelectionRow({ entry, kind, onQuantity, onRemove }) {
+function SelectionRow({ entry, kind, onQuantity, onRemove, unavailable }) {
   const href = kind === 'packages' ? `/packages/${entry.slug}` : `/equipment/${entry.slug}`;
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
-      <div className="min-w-0">
-        <Link to={href} className="font-medium underline-offset-4 hover:underline">
-          {entry.name}
-        </Link>
-        {kind === 'packages' && <p className="text-xs text-muted">Rental package</p>}
-      </div>
-      <div className="flex items-center gap-2">
-        <label className="sr-only" htmlFor={`qty-${kind}-${entry.slug}`}>
-          Quantity of {entry.name}
-        </label>
-        <select
-          id={`qty-${kind}-${entry.slug}`}
-          className={filterSelectStyles}
-          value={entry.quantity}
-          onChange={(event) => onQuantity(Number(event.target.value))}
-        >
-          {QUANTITIES.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className={buttonStyles.ghost}
-          onClick={onRemove}
-          aria-label={`Remove ${entry.name}`}
-        >
-          Remove
-        </button>
+    <li className="flex items-start gap-4 py-4">
+      <ProductImage
+        image={entry.image ? { url: entry.image } : null}
+        alt=""
+        ratio="aspect-square"
+        sizes="80px"
+        className="w-16 shrink-0 sm:w-20 [&_span]:hidden"
+      />
+      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <p className="type-caption text-muted">
+            {kind === 'packages' ? 'Rental package' : 'Equipment'}
+          </p>
+          <Link to={href} className="font-medium break-words underline-offset-4 hover:underline">
+            {entry.name}
+          </Link>
+          {unavailable && (
+            <p className="mt-1 text-xs font-medium text-danger-ink">
+              Not available in this quantity for your dates
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          <label className="sr-only" htmlFor={`qty-${kind}-${entry.slug}`}>
+            Quantity of {entry.name}
+          </label>
+          <select
+            id={`qty-${kind}-${entry.slug}`}
+            className={`${filterSelectStyles} w-20! min-h-9!`}
+            value={entry.quantity}
+            onChange={(event) => onQuantity(Number(event.target.value))}
+          >
+            {QUANTITIES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <IconButton icon={Trash2} label={`Remove ${entry.name}`} size="sm" onClick={onRemove} />
+        </div>
       </div>
     </li>
   );
@@ -91,6 +103,9 @@ export default function RentalPage() {
   );
   const quote = quoteResource.data && ready ? quoteResource.data : null;
   const quoteIsCurrent = quoteResource.status === 'success' && quote;
+  const unavailableSlugs = new Set(
+    (quote?.availability ?? []).filter((a) => !a.available).map((a) => a.equipment.slug),
+  );
 
   function edit(action) {
     setProblem(null);
@@ -143,53 +158,75 @@ export default function RentalPage() {
 
   if (cart.isEmpty) {
     return (
-      <div>
-        <PageHeader title="Your rental" />
-        <EmptyState
-          title="Nothing selected yet"
-          action={
-            <div className="flex flex-wrap justify-center gap-3">
-              <Link to="/equipment" className={buttonStyles.primary}>
-                Browse equipment
-              </Link>
-              <Link to="/packages" className={buttonStyles.secondary}>
-                Browse packages
-              </Link>
-            </div>
-          }
-        >
-          Add equipment or a rental package, then choose your dates here.
-        </EmptyState>
+      <div className="pt-10 sm:pt-14">
+        <p className="type-overline text-muted">Rental cart</p>
+        <h1 className="mt-2 type-headline">Your rental</h1>
+        <div className="mt-8">
+          <EmptyState
+            title="Nothing selected yet"
+            action={
+              <div className="flex flex-wrap justify-center gap-3">
+                <Link to="/equipment" className={buttonClass('primary')}>
+                  Browse equipment
+                </Link>
+                <Link to="/packages" className={buttonClass('secondary')}>
+                  Browse packages
+                </Link>
+              </div>
+            }
+          >
+            Add equipment or a rental package, then choose your dates here.
+          </EmptyState>
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="pb-12">
-      <PageHeader
-        title="Your rental"
-        meta={<span>One pickup and return time applies to everything in this reservation.</span>}
-      />
+  const lineCount = cart.items.length + cart.packages.length;
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="space-y-8">
+  return (
+    <div className="pt-10 pb-4 sm:pt-14">
+      <header className="border-b border-line pb-8">
+        <p className="type-overline text-muted">Rental cart</p>
+        <h1 className="mt-2 type-headline">Your rental</h1>
+        <p className="mt-3 max-w-2xl text-ink-soft">
+          One pickup and return time applies to everything in this reservation. Prices and
+          availability below are checked live for your dates.
+        </p>
+      </header>
+
+      <div className="grid gap-12 pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <div className="min-w-0 space-y-10">
           <section aria-labelledby="period-heading">
-            <h2 id="period-heading" className="mb-3 text-base font-semibold">
-              Rental period
+            <h2 id="period-heading" className="type-section">
+              <span className="mr-2 font-mono text-sm text-muted">01</span>Rental period
             </h2>
-            <PeriodPicker period={cart.period} onChange={(p) => edit(() => cart.setPeriod(p))} />
+            <div className="mt-4">
+              <PeriodPicker period={cart.period} onChange={(p) => edit(() => cart.setPeriod(p))} />
+            </div>
           </section>
 
           <section aria-labelledby="items-heading">
-            <h2 id="items-heading" className="text-base font-semibold">
-              Selected items
-            </h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="items-heading" className="type-section">
+                <span className="mr-2 font-mono text-sm text-muted">02</span>Selected items{' '}
+                <span className="text-sm font-normal text-muted tabular-nums">({lineCount})</span>
+              </h2>
+              <Link
+                to="/equipment"
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline underline-offset-4"
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                Add more equipment
+              </Link>
+            </div>
             <ul className="mt-2 divide-y divide-line border-y border-line">
               {cart.items.map((entry) => (
                 <SelectionRow
                   key={`i-${entry.slug}`}
                   entry={entry}
                   kind="items"
+                  unavailable={unavailableSlugs.has(entry.slug)}
                   onQuantity={(n) => edit(() => cart.setQuantity('items', entry.slug, n))}
                   onRemove={() => edit(() => cart.remove('items', entry.slug))}
                 />
@@ -204,97 +241,128 @@ export default function RentalPage() {
                 />
               ))}
             </ul>
-            <Link
-              to="/equipment"
-              className="mt-3 inline-block text-sm text-accent underline-offset-4 hover:underline"
-            >
-              + Add more equipment
-            </Link>
-            <div className="mt-4 flex flex-wrap gap-2" aria-label="Assistant">
-              <AssistantEntry
-                prompt="Check my rental selection for missing essentials."
-                context={{ intent: 'missing_essentials', selection: cartContext(cart) }}
-              >
-                Check missing essentials
-              </AssistantEntry>
-              <AssistantEntry
-                prompt="Build a complete rental package around my selection for: "
-                context={{ intent: 'package', selection: cartContext(cart) }}
-              >
-                Build a package with AI
-              </AssistantEntry>
-            </div>
-          </section>
 
-          <TextAreaField
-            label="Notes for the rental team (optional)"
-            name="customerNotes"
-            rows={3}
-            maxLength={1000}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </div>
-
-        <section aria-labelledby="quote-heading" className="lg:sticky lg:top-6 lg:self-start">
-          <h2 id="quote-heading" className="mb-3 text-base font-semibold">
-            Quotation
-          </h2>
-          <div className="border border-line bg-surface p-5">
-            {!period.valid ? (
-              <p className="text-sm text-muted">
-                Choose pickup and return times to see availability and prices.
-              </p>
-            ) : quoteResource.status === 'error' ? (
-              <FormMessage>{quoteResource.error.message}</FormMessage>
-            ) : !quote ? (
-              <LoadingState label="Calculating" />
-            ) : (
-              <div
-                className={quoteResource.status === 'loading' ? 'opacity-50' : ''}
-                aria-busy={quoteResource.status === 'loading'}
-              >
-                {!quote.available && (
-                  <div className="mb-4">
-                    <FormMessage>
-                      Not everything is available for these dates.{' '}
-                      {quote.availability
-                        .filter((a) => !a.available)
-                        .map(
-                          (a) =>
-                            `${a.equipment.name}: ${a.availableQuantity} of ${a.requestedQuantity} free.`,
-                        )
-                        .join(' ')}
-                    </FormMessage>
-                    <div className="mt-3">
-                      <JoinWaitlistButton selection={selection} />
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {quote.availability
-                        .filter((a) => !a.available)
-                        .slice(0, 3)
-                        .map((a) => (
-                          <AssistantEntry
-                            key={a.equipment.slug}
-                            prompt={`Find alternatives to ${a.equipment.name} for my dates.`}
-                            context={{
-                              intent: 'alternatives',
-                              equipment: [a.equipment.slug],
-                              quantity: a.requestedQuantity,
-                              selection: cartContext(cart),
-                            }}
-                          >
-                            Find alternatives to {a.equipment.name}
-                          </AssistantEntry>
-                        ))}
-                    </div>
-                  </div>
-                )}
-                <QuoteBreakdown lines={quote.lines} pricing={quote.pricing} showAvailability />
+            {user?.role !== 'vendor' && (
+              <div className="mt-6 flex flex-wrap items-start gap-x-6 gap-y-3 bg-surface px-4 py-4">
+                <p className="flex min-w-48 flex-1 items-start gap-2 text-sm text-ink-soft">
+                  <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" />
+                  <span>
+                    Not sure you have everything? Ask RentFlow to review this selection. Nothing is
+                    added automatically.
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-2" aria-label="Assistant">
+                  <AssistantEntry
+                    prompt="Check my rental selection for missing essentials."
+                    context={{ intent: 'missing_essentials', selection: cartContext(cart) }}
+                  >
+                    Check missing essentials
+                  </AssistantEntry>
+                  <AssistantEntry
+                    prompt="Build a complete rental package around my selection for: "
+                    context={{ intent: 'package', selection: cartContext(cart) }}
+                  >
+                    Build a package with AI
+                  </AssistantEntry>
+                </div>
               </div>
             )}
+          </section>
 
-            <div className="mt-6 space-y-3 border-t border-line pt-5">
+          <section aria-labelledby="notes-heading">
+            <h2 id="notes-heading" className="type-section">
+              <span className="mr-2 font-mono text-sm text-muted">03</span>Notes
+            </h2>
+            <TextAreaField
+              className="mt-4"
+              label="Notes for the rental team (optional)"
+              name="customerNotes"
+              rows={3}
+              maxLength={1000}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </section>
+        </div>
+
+        <section
+          aria-labelledby="quote-heading"
+          className="min-w-0 lg:sticky lg:top-24 lg:self-start"
+        >
+          <div className="border border-line bg-surface">
+            <div className="border-b border-line px-5 py-4">
+              <h2 id="quote-heading" className="type-section">
+                Quotation
+              </h2>
+              {period.valid ? (
+                <p className="mt-1 text-sm text-ink-soft tabular-nums">
+                  {formatDateTime(period.startAt)}
+                  <ArrowRight aria-label="to" className="mx-1.5 inline size-3.5 align-[-2px]" />
+                  {formatDateTime(period.endAt)}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-muted">No dates selected</p>
+              )}
+            </div>
+
+            <div className="px-5 py-5">
+              {!period.valid ? (
+                <p className="text-sm text-muted">
+                  Choose pickup and return times to see availability and prices.
+                </p>
+              ) : quoteResource.status === 'error' ? (
+                <FormMessage>{quoteResource.error.message}</FormMessage>
+              ) : !quote ? (
+                <LoadingState label="Calculating" inline />
+              ) : (
+                <div
+                  className={`transition-opacity ${quoteResource.status === 'loading' ? 'opacity-50' : ''}`}
+                  aria-busy={quoteResource.status === 'loading'}
+                  aria-live="polite"
+                >
+                  {!quote.available && (
+                    <div className="mb-5 space-y-3">
+                      <FormMessage>
+                        Not everything is available for these dates.{' '}
+                        {quote.availability
+                          .filter((a) => !a.available)
+                          .map(
+                            (a) =>
+                              `${a.equipment.name}: ${a.availableQuantity} of ${a.requestedQuantity} free.`,
+                          )
+                          .join(' ')}
+                      </FormMessage>
+                      <p className="text-sm text-ink-soft">
+                        Change your dates or quantities, remove the item, or:
+                      </p>
+                      <JoinWaitlistButton selection={selection} />
+                      <div className="flex flex-wrap gap-2">
+                        {quote.availability
+                          .filter((a) => !a.available)
+                          .slice(0, 3)
+                          .map((a) => (
+                            <AssistantEntry
+                              key={a.equipment.slug}
+                              prompt={`Find alternatives to ${a.equipment.name} for my dates.`}
+                              context={{
+                                intent: 'alternatives',
+                                equipment: [a.equipment.slug],
+                                quantity: a.requestedQuantity,
+                                selection: cartContext(cart),
+                              }}
+                            >
+                              Find alternatives to {a.equipment.name}
+                            </AssistantEntry>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                  <QuoteBreakdown lines={quote.lines} pricing={quote.pricing} showAvailability />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-3 border-t border-line bg-canvas px-5 py-5">
               {problem && (
                 <FormMessage>
                   {problem.message}
@@ -310,22 +378,22 @@ export default function RentalPage() {
               )}
 
               {authStatus !== 'authenticated' ? (
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <p className="text-sm text-ink-soft">
                     Sign in to submit your reservation. Your selection is kept.
                   </p>
-                  <div className="flex flex-wrap gap-3">
+                  <div className="grid gap-2 min-[380px]:grid-cols-2">
                     <Link
                       to="/login"
                       state={{ from: { pathname: '/rental' } }}
-                      className={buttonStyles.primary}
+                      className={buttonClass('primary', 'lg')}
                     >
                       Sign in to reserve
                     </Link>
                     <Link
                       to="/register"
                       state={{ from: { pathname: '/rental' } }}
-                      className={buttonStyles.secondary}
+                      className={buttonClass('secondary', 'lg')}
                     >
                       Create account
                     </Link>
@@ -337,17 +405,20 @@ export default function RentalPage() {
                 </p>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    className={`${buttonStyles.primary} w-full py-2.5`}
-                    disabled={!quoteIsCurrent || !quote.available || submitting}
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    disabled={!quoteIsCurrent || !quote.available}
+                    loading={submitting}
+                    loadingLabel="Submitting…"
                     onClick={submit}
                   >
-                    {submitting ? 'Submitting…' : 'Submit reservation request'}
-                  </button>
+                    Submit reservation request
+                  </Button>
                   <p className="text-xs text-muted">
-                    Your equipment is held for a limited time while the rental team confirms the
-                    request. No payment is taken online.
+                    This sends a request — it is not confirmed yet. Your equipment is held for a
+                    limited time while the rental team confirms it. No payment is taken online; the
+                    deposit is refunded after return and inspection.
                   </p>
                 </>
               )}

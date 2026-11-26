@@ -127,21 +127,27 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
   test('6. customers can find it in the public catalogue without signing in', async ({ page }) => {
     await page.goto('/equipment');
     await page.getByLabel('Search equipment').fill(run);
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
 
-    const card = page.getByRole('link', { name: new RegExp(RENAMED) });
+    // Phase 9B tile: a list item whose name link covers the tile.
+    const card = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: new RegExp(RENAMED) }) });
     await expect(card).toBeVisible();
     await expect(card.getByText('In stock · 1 unit')).toBeVisible();
     await expect(card.getByText(/7,000/)).toBeVisible();
 
-    await page.getByLabel('Category').selectOption({ label: CATEGORY });
+    await page
+      .getByRole('navigation', { name: 'Categories' })
+      .getByRole('link', { name: new RegExp(CATEGORY) })
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: CATEGORY })).toBeVisible();
   });
 
   test('7. customers see the equipment detail page without internal data', async ({ page }) => {
     await page.goto('/equipment');
     await page.getByLabel('Search equipment').fill(run);
-    await page.getByRole('button', { name: 'Search' }).click();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByRole('link', { name: new RegExp(RENAMED) }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: RENAMED })).toBeVisible();
@@ -167,8 +173,11 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
 
     await page.goto('/equipment');
     await page.getByLabel('Search equipment').fill(run);
-    await page.getByRole('button', { name: 'Search' }).click();
-    const card = page.getByRole('link', { name: new RegExp(RENAMED) });
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // Phase 9B tile: a list item whose name link covers the tile.
+    const card = page
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name: new RegExp(RENAMED) }) });
     await expect(card.getByText('Currently unavailable')).toBeVisible();
 
     await vendor.getByRole('button', { name: 'Return to service' }).click();

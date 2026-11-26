@@ -1,5 +1,6 @@
-import AppShell from '../components/layout/AppShell.jsx';
 import LoadingState from '../components/feedback/LoadingState.jsx';
+import CustomerShell from '../components/layout/customer/CustomerShell.jsx';
+import VendorFrame from '../components/layout/VendorFrame.jsx';
 import RequireAuth from '../features/auth/RequireAuth.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import RouteErrorPage, { RootErrorPage } from '../pages/RouteErrorPage.jsx';
@@ -23,13 +24,17 @@ const devRoutes = import.meta.env.DEV
   ? [{ path: '/dev/design', lazy: lazyPage(() => import('../dev/DesignPreviewPage.jsx')) }]
   : [];
 
+const fallback = () => <LoadingState label="Loading RentFlow" />;
+
 export const routes = [
   ...devRoutes,
+
+  // ---- Customer storefront and account (customer shell, Phase 9B) ----------
   {
     path: '/',
-    Component: AppShell,
+    Component: CustomerShell,
     // Shown while the first lazily loaded route resolves.
-    HydrateFallback: () => <LoadingState label="Loading RentFlow" />,
+    HydrateFallback: fallback,
     // Last-resort boundary if the shell itself fails to render.
     ErrorBoundary: RootErrorPage,
     children: [
@@ -37,9 +42,11 @@ export const routes = [
         // Errors inside a page render within the shell, keeping navigation usable.
         ErrorBoundary: RouteErrorPage,
         children: [
-          // Customer portal (public)
+          // Public
           {
             index: true,
+            // The homepage composes its own full-width bands.
+            handle: { fullBleed: true },
             lazy: lazyPage(() => import('../portals/customer/CustomerHomePage.jsx')),
           },
           {
@@ -72,7 +79,7 @@ export const routes = [
             lazy: lazyPage(() => import('../features/rental/RentalPage.jsx')),
           },
 
-          // Customer portal (signed-in customers only)
+          // Signed-in customers only
           {
             element: <RequireAuth role="customer" loginPath="/login" />,
             children: [
@@ -106,13 +113,27 @@ export const routes = [
             ],
           },
 
-          // Vendor (business staff) portal
+          { path: '*', Component: NotFoundPage },
+        ],
+      },
+    ],
+  },
+
+  // ---- Vendor (business staff) portal: separate interim frame until 9D ------
+  {
+    path: '/vendor',
+    Component: VendorFrame,
+    HydrateFallback: fallback,
+    ErrorBoundary: RootErrorPage,
+    children: [
+      {
+        ErrorBoundary: RouteErrorPage,
+        children: [
           {
-            path: 'vendor/login',
+            path: 'login',
             lazy: lazyPage(() => import('../features/auth/VendorLoginPage.jsx')),
           },
           {
-            path: 'vendor',
             element: <RequireAuth role="vendor" loginPath="/vendor/login" />,
             children: [
               {
@@ -197,7 +218,6 @@ export const routes = [
               },
             ],
           },
-
           { path: '*', Component: NotFoundPage },
         ],
       },
