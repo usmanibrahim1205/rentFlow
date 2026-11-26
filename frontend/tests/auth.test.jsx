@@ -15,7 +15,8 @@ describe('session restoration', () => {
     const fetchMock = mockApi({ 'GET /auth/me': { body: { user: customerUser } } });
     renderApp('/');
 
-    expect(await screen.findByRole('link', { name: /Casey Customer/ })).toBeTruthy();
+    // Phase 9B: the signed-in customer's name opens the account menu.
+    expect(await screen.findByRole('button', { name: /Casey Customer/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
     // The session is identified by the cookie only: no token in storage.
     // (sessionStorage only holds the anonymous rental selection.)
@@ -30,8 +31,10 @@ describe('session restoration', () => {
     mockApi({ 'GET /auth/me': UNAUTHENTICATED });
     renderApp('/');
 
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
+    // Header actions (the footer repeats them, so look in the banner).
+    const header = await screen.findByRole('banner');
+    expect(await within(header).findByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(within(header).getByRole('link', { name: 'Create account' })).toBeTruthy();
   });
 });
 
@@ -216,9 +219,13 @@ describe('signed-in users', () => {
     const { router } = renderApp('/account');
 
     await screen.findByRole('heading', { name: 'Your profile' });
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    // Sign out lives in the account menu (Phase 9B customer shell).
+    fireEvent.click(screen.getByRole('button', { name: /Casey Customer/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(
+      await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' }),
+    ).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
     expect(callsTo(fetchMock, 'POST /auth/logout')[0][1].headers['X-CSRF-Token']).toBeTruthy();
   });

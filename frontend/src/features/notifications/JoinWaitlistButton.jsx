@@ -21,7 +21,7 @@ export default function JoinWaitlistButton({ selection }) {
         <Link
           to="/login"
           state={{ from: { pathname: location.pathname } }}
-          className="font-medium text-accent underline-offset-4 hover:underline"
+          className="font-medium text-ink underline underline-offset-4"
         >
           Sign in to join the waitlist
         </Link>{' '}
@@ -31,7 +31,7 @@ export default function JoinWaitlistButton({ selection }) {
   }
   if (state.joined) {
     return (
-      <p role="status" className="text-sm text-success">
+      <p role="status" className="text-sm text-success-ink">
         You’re on the waitlist. We’ll notify you if everything becomes available —{' '}
         <Link to="/account/waitlist" className="underline underline-offset-2">
           view your waitlist

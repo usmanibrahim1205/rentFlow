@@ -360,3 +360,17 @@ Each subphase uses only the primitives and tokens. API calls and business rules 
 - `SCREENS_LABEL=preview npm run design:screens` for the preview.
 
 Both run on the isolated e2e stack (in-memory MongoDB, mock AI, capture-only notifications) with synthetic data.
+
+## 10. Phase 9B status (customer storefront)
+
+Done:
+
+- **Shell:** customer routes under `CustomerShell`; `/vendor/*` moved to an interim `VendorFrame`, so the customer header no longer sits above the vendor tabs. All routes are unchanged.
+- **Screens:** homepage, catalogue (sidebar filters on desktop, filter drawer on phones, live result count), equipment details, packages, package details (new: dates, a whole-package quote and an explanation when one item blocks the package), rental cart, and the submission result banner.
+- **Consolidated:** one `EquipmentTile` for every storefront listing, plus `ProductImage`, `PackageTile` and `QuoteSummary`/`AvailabilityLine`. The assistant's `EquipmentCard` (inside `StructuredAnswer`) stays for 9C.
+- **Overflow:** none at 320 / 390 / 768 / 1024 / 1440 px on the redesigned routes. `design-review/screenshots/after-9b/overflow-9b.json` records this, and `e2e/storefront.spec.js` asserts it.
+
+Still open:
+
+- The availability calendar legend, account area, assistant, auth screens and reservation details (apart from its submission banner) keep their 9A look until 9C.
+- The vendor portal keeps its tab strip until 9D. The Categories table overflow at phone width is still a 9D item.

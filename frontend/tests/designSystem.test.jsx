@@ -377,7 +377,12 @@ describe('design system primitives (Phase 9A)', () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/dev/design'] });
     render(<RouterProvider router={router} />);
     expect(
-      await screen.findByRole('heading', { level: 1, name: /Industrial minimalism/ }),
+      // The preview lazy-loads Recharts; allow for a slow first import under load.
+      await screen.findByRole(
+        'heading',
+        { level: 1, name: /Industrial minimalism/ },
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('tablist', { name: 'Reservation views' })).toBeTruthy();

@@ -51,15 +51,18 @@ describe('public catalogue', () => {
     });
     renderApp('/equipment');
 
-    const sony = (await screen.findByRole('heading', { name: 'Sony A7 IV' })).closest('a');
-    expect(sony.getAttribute('href')).toBe('/equipment/sony-a7-iv');
+    // Phase 9B tile: the name is the link (stretched over the tile); the tile is the list item.
+    const sony = (await screen.findByRole('heading', { name: 'Sony A7 IV' })).closest('li');
+    expect(within(sony).getByRole('link', { name: 'Sony A7 IV' }).getAttribute('href')).toBe(
+      '/equipment/sony-a7-iv',
+    );
     expect(within(sony).getByText(/6,500/)).toBeTruthy();
     expect(within(sony).getByText('In stock · 2 units')).toBeTruthy();
     expect(within(sony).getByRole('img').getAttribute('src')).toMatch(
       /^http:\/\/localhost:5000\/uploads\/equipment\/a\.png$/,
     );
 
-    const godox = screen.getByRole('heading', { name: 'Godox SL60' }).closest('a');
+    const godox = screen.getByRole('heading', { name: 'Godox SL60' }).closest('li');
     expect(within(godox).getByText('Currently unavailable')).toBeTruthy();
     expect(within(godox).getByText('No photo')).toBeTruthy();
   });
@@ -73,8 +76,8 @@ describe('public catalogue', () => {
     await screen.findByRole('heading', { name: 'Sony A7 IV' });
     const last = () => queryOf(callsTo(fetchMock, 'GET /catalog/equipment').at(-1));
 
-    await screen.findByRole('option', { name: 'Lighting' });
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'lighting' } });
+    // Categories are links in the filter sidebar (Phase 9B).
+    fireEvent.click(await screen.findByRole('link', { name: /^Lighting/ }));
     await waitFor(() => expect(last().category).toBe('lighting'));
 
     fireEvent.click(screen.getByLabelText('In stock only'));

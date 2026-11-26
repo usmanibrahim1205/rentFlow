@@ -10,7 +10,7 @@ const POLL_MS = 30_000;
  * Bell with the unread count. Polls every 30 s while the tab is visible
  * (no WebSockets needed for a count), and refreshes on navigation.
  */
-export default function NotificationBell() {
+export default function NotificationBell({ tone = 'default' }) {
   const { status, user } = useAuth();
   const location = useLocation();
   const [unread, setUnread] = useState(0);
@@ -44,14 +44,18 @@ export default function NotificationBell() {
       to={to}
       aria-label={label}
       title={label}
-      className="relative inline-flex size-10 items-center justify-center rounded-md text-ink-soft hover:bg-hover hover:text-ink"
+      className={`relative inline-flex size-10 items-center justify-center rounded-md ${
+        tone === 'inverse'
+          ? 'text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse'
+          : 'text-ink-soft hover:bg-hover hover:text-ink'
+      }`}
     >
       <Bell aria-hidden="true" className="size-5" strokeWidth={1.75} />
       {unread > 0 && (
         // Lime count with carbon text (14:1); the count is also in the label.
         <span
           data-testid="unread-count"
-          className="absolute top-0.5 right-0.5 min-w-4 rounded-xs bg-lime px-1 text-center text-[10px] leading-4 font-semibold text-carbon tabular-nums ring-2 ring-surface"
+          className={`absolute top-0.5 right-0.5 min-w-4 rounded-xs bg-lime px-1 text-center text-[10px] leading-4 font-semibold text-carbon tabular-nums ring-2 ${tone === 'inverse' ? 'ring-inverse' : 'ring-surface'}`}
         >
           {unread > 99 ? '99+' : unread}
         </span>

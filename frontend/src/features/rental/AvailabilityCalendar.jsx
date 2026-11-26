@@ -1,14 +1,22 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import LoadError from '../../components/ui/LoadError.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import IconButton from '../../components/ui/IconButton.jsx';
 import { useResource } from '../../lib/useResource.js';
 import { rentalApi } from './rental.api.js';
 
+// Colour is backed by a marker shape AND visually hidden text per day.
 const STATUS_STYLES = {
-  available: 'bg-success/10 text-success',
-  partial: 'bg-accent/10 text-accent-strong',
-  unavailable: 'bg-danger/10 text-danger line-through',
-  past: 'text-line',
+  available: 'bg-success-soft text-success-ink',
+  partial: 'bg-warning-soft text-warning-ink',
+  unavailable: 'bg-danger-soft text-danger-ink line-through',
+  past: 'text-line-strong',
+};
+const STATUS_TEXT = {
+  available: 'available all day',
+  partial: 'partly booked',
+  unavailable: 'fully booked',
+  past: 'past',
 };
 const LEGEND = [
   ['available', 'Available all day'],
@@ -47,31 +55,27 @@ export default function AvailabilityCalendar({ slug }) {
 
   return (
     <section aria-labelledby="calendar-heading">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="calendar-heading" className="text-base font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="calendar-heading" className="type-section">
           Availability
         </h2>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className={buttonStyles.small}
+          <IconButton
+            icon={ChevronLeft}
+            label="Previous month"
+            size="sm"
             disabled={month <= currentMonth()}
             onClick={() => setMonth((m) => shiftMonth(m, -1))}
-            aria-label="Previous month"
-          >
-            ←
-          </button>
-          <span className="w-32 text-center text-sm" aria-live="polite">
+          />
+          <span className="min-w-28 text-center text-sm tabular-nums" aria-live="polite">
             {label}
           </span>
-          <button
-            type="button"
-            className={buttonStyles.small}
+          <IconButton
+            icon={ChevronRight}
+            label="Next month"
+            size="sm"
             onClick={() => setMonth((m) => shiftMonth(m, 1))}
-            aria-label="Next month"
-          >
-            →
-          </button>
+          />
         </div>
       </div>
 
@@ -100,9 +104,16 @@ export default function AvailabilityCalendar({ slug }) {
                   ? undefined
                   : `${day.date}: ${day.availableUnits} unit${day.availableUnits === 1 ? '' : 's'} free all day`
               }
-              className={`rounded py-1.5 tabular-nums ${STATUS_STYLES[day.status]}`}
+              className={`relative rounded-xs py-1.5 tabular-nums ${STATUS_STYLES[day.status]}`}
             >
               {Number(day.date.slice(8))}
+              <span className="sr-only">, {STATUS_TEXT[day.status]}</span>
+              {day.status === 'partial' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 bg-warning"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -110,7 +121,7 @@ export default function AvailabilityCalendar({ slug }) {
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
         {LEGEND.map(([status, text]) => (
           <li key={status} className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={`size-3 rounded ${STATUS_STYLES[status]}`} />
+            <span aria-hidden="true" className={`size-3 rounded-xs ${STATUS_STYLES[status]}`} />
             {text}
           </li>
         ))}

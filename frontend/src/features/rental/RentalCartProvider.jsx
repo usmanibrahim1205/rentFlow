@@ -28,7 +28,17 @@ function upsert(list, entry, quantity) {
       x.slug === entry.slug ? { ...x, quantity: clamp(x.quantity + quantity) } : x,
     );
   }
-  return [...list, { slug: entry.slug, name: entry.name, quantity: clamp(quantity) }];
+  // `image` is presentation only (a photo path for the cart row); prices and
+  // availability always come from the API.
+  return [
+    ...list,
+    {
+      slug: entry.slug,
+      name: entry.name,
+      ...(entry.image && { image: entry.image }),
+      quantity: clamp(quantity),
+    },
+  ];
 }
 
 export default function RentalCartProvider({ children }) {
