@@ -1019,9 +1019,12 @@ export function createVendorAnalysisService({ env, provider }) {
         };
       }
       let p = defaultPeriod;
-      if (!tool.noPeriod && (call.args?.preset || call.args?.from)) {
+      if (!tool.noPeriod && (call.args?.preset || call.args?.from || call.args?.to)) {
         try {
-          p = resolvePeriod(parsed.data);
+          // Explicit dates mean a custom range (found in the live run: dates without a
+          // preset silently fell back to the default 30 days).
+          const d = parsed.data;
+          p = resolvePeriod(d.from || d.to ? { preset: 'custom', from: d.from, to: d.to } : d);
         } catch (error) {
           if (error instanceof PeriodError)
             return { ok: false, error: { code: 'INVALID_PERIOD', message: error.message } };
@@ -1062,6 +1065,17 @@ export function createVendorAnalysisService({ env, provider }) {
           };
         const texts = [parsed.data.answer, ...parsed.data.limitations];
         const problems = forbidden(texts, NO_FORECAST);
+        // Dates in the answer must be the bounds of a period that was actually queried.
+        const periodDates = new Set(
+          sources.flatMap((x) => (x.period ? [x.period.from, x.period.to] : [])),
+        );
+        const strayDates = texts
+          .flatMap((t) => String(t).match(/\b\d{4}-\d{2}-\d{2}\b/g) ?? [])
+          .filter((d) => !periodDates.has(d));
+        if (strayDates.length)
+          problems.push(
+            `dates not matching the queried period: ${[...new Set(strayDates)].slice(0, 3).join(', ')}`,
+          );
         const bad = unverifiedNumbers(texts, allowed);
         if (bad.length)
           problems.push(`numbers not in the tool results: ${bad.slice(0, 4).join(', ')}`);

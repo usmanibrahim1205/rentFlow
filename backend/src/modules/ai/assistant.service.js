@@ -45,6 +45,7 @@ export function systemInstruction(now = new Date()) {
     '- List each bundle item once, with a quantity. RentFlow itself adds verified prices, quotes, availability and budget checks to your answer: interpret, do not restate figures you did not get from tools.',
     '- Budgets: compare the COMBINED total for all items, quantities and days, never single items. Say whether a figure is rental only or the total upfront payment (rental + refundable deposit). Never call something within budget unless the combined verified total is.',
     '- Tool dates: ISO 8601 with offset, e.g. 2026-12-03T10:00:00+05:00.',
+    '- Be efficient: request independent lookups together in ONE round (several function calls at once). Search results already include specifications, accessories and prices, so do not fetch details again. At most 2 catalogue searches per answer.',
     '- Show dates and times to the customer in Pakistan time using the *Time / period fields from tools (they end in PKT). Never show UTC or ISO timestamps.',
     '- Ask short, focused follow-up questions when the intended use, dates, quantities or budget are missing.',
     '- State uncertainty clearly. Say compatibility is unknown unless the catalogue text confirms it.',
@@ -282,6 +283,7 @@ export function createAssistantService({ env, provider, storage, reservations })
       },
       fallback: unverifiableResponse,
       limits,
+      perToolLimits: { searchEquipment: 2 },
       signal,
       progress,
     });
