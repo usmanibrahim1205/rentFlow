@@ -317,3 +317,51 @@ Estimated late fees appear only as a labelled estimate and are never added to to
   - bundle totals use the shared `QuoteSummary`;
   - comparison tables scroll inside a labelled, focusable region;
   - long badges use `StatusBadge wrap` so nothing widens the page.
+
+## 11. Vendor workspace (Phase 9D)
+
+### Shell
+
+`components/layout/vendor/VendorShell.jsx` contains no customer header or footer.
+
+| Area                  | What it holds                                                                                                                                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidebar (`lg` and up) | 240 px, carbon, `data-surface="inverse"` with a lime focus ring. Grouped navigation built from existing routes only. The current item gets `bg-inverse-raised` and a 2 px lime rule, plus `aria-current="page"` |
+| Top bar               | 56 px, white: page context ("Inventory / Equipment"), notification bell (real unread count) and account menu (Profile, Notifications, Customer storefront, Sign out)                                            |
+| Below `lg`            | A menu button opens the same navigation in a `Dialog` drawer, rendered only while open; focus is trapped and restored on close                                                                                  |
+
+Sidebar groups:
+
+- **Operations:** Overview, Reservations, Calendar.
+- **Inventory:** Equipment (also active on `/vendor/units/*`), Categories, Packages, Stock summary.
+- **Service:** Maintenance, Support.
+- **Insight:** Analytics, Automation.
+- **System:** Settings.
+
+`/vendor/login` stands alone: a carbon frame around a light sign-in panel, visually unlike customer registration. Nested light surfaces (`[data-surface='default']`, dialogs, menus) switch the focus ring back to carbon.
+
+### Patterns
+
+- **Page titles:** `type-title` (24 px). The workspace is `max-w-wide`.
+- **Dashboard:** a work queue, not analytics.
+  - A six-figure `Metric` row.
+  - "Requires attention", listing only non-zero signals, each linking to the filtered view.
+  - Today's schedule (pickups and returns), then the other work queues as compact lists.
+  - Automation counts.
+  - No revenue.
+- **Tables:** `DataTable` with a caption, numeric columns, a `minWidth`, and scrolling inside its focusable region. The region is `relative`, so visually hidden (absolutely positioned) cells cannot escape and widen the page; this was the root cause of the old Categories overflow.
+- **Reservation detail, in order:**
+  1. Reference and status, customer and period, agreed total.
+  2. "Needs attention".
+  3. Next step: only the server's `allowedActions`. Reject and cancel are dialogs with the required reason, and server errors stay inside them.
+  4. Equipment and units, with the progress line ("1 of 2 unit(s) prepared", "1 out · 1 returned") and evidence grouped by checkout, return and inspection.
+  5. The current workflow form.
+  6. Money.
+  7. Pricing, notes and history.
+
+  A failed action keeps the page mounted while it reloads.
+
+- **Money (`FinancePanel`):** the server summary is grouped into Charges, Payments and balance, and Security deposit ("Refundable — never counted as revenue"). Estimated late fees stay outside the totals. The chronological, read-only ledger tags each entry as Charge, Payment, Refund, Credit or Deposit.
+- **Completion:** a "Before completing" checklist (units inspected, deposit, unpaid balance) built from data the page already has; the server still enforces the rules. Completing is not the same as being paid.
+- **Calendar:** read-only unit × day bars by booking status — held, confirmed, with customer, inspection — plus hatched "unit not in service" rows. Each bar has a legend entry and screen-reader text.
+- **Extension conflicts** (vendor and customer) use neutral wording ("cannot be accommodated"), because the quote does not say why the units are busy.

@@ -184,7 +184,7 @@ export default function EquipmentDetailPage() {
           </p>
         )}
         {categoryArchived && (
-          <p className="border-l-2 border-accent pl-3 text-sm text-ink-soft">
+          <p className="border-l-2 border-warning pl-3 text-sm text-ink-soft">
             Its category “{equipment.category.name}” is archived, so this item is hidden from the
             catalogue. Restore the category or move the item to an active category.
           </p>

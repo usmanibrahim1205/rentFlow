@@ -3,8 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
-import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
+import { buttonClass, filterSelectStyles } from '../../components/ui/styles.js';
 import { UNIT_STATUS_LABELS } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
@@ -23,10 +22,39 @@ const dayLabel = (isoDate) =>
     new Date(`${isoDate}T00:00:00Z`),
   );
 
-const BAR_STYLES = {
-  confirmed: 'bg-ink text-paper',
-  pending_confirmation: 'border border-dashed border-accent-strong bg-accent/15 text-accent-strong',
-};
+// Booking bars by the booking's own status (as the calendar API returns it).
+// Each style is paired with a legend entry and screen-reader text — never colour alone.
+const BAR_KINDS = [
+  {
+    key: 'held',
+    label: 'Pending (held)',
+    statuses: ['pending_confirmation'],
+    style: 'border border-dashed border-warning bg-warning-soft text-warning-ink',
+  },
+  {
+    key: 'booked',
+    label: 'Confirmed',
+    statuses: ['confirmed', 'preparing', 'ready_for_pickup'],
+    style: 'bg-ink text-canvas',
+  },
+  {
+    key: 'custody',
+    label: 'With customer',
+    statuses: ['active', 'overdue', 'partially_returned'],
+    style: 'border-l-4 border-lime bg-graphite text-canvas',
+  },
+  {
+    key: 'inspection',
+    label: 'Returned — inspection',
+    statuses: ['awaiting_inspection'],
+    style: 'border border-line-strong bg-sunken text-ink',
+  },
+];
+const kindOf = (status) =>
+  BAR_KINDS.find((k) => k.statuses.includes(status)) ?? {
+    label: status,
+    style: 'border border-line-strong bg-surface text-ink',
+  };
 
 /** `/vendor/calendar`: unit-by-unit schedule of pending and confirmed bookings. */
 export default function VendorCalendarPage() {
@@ -72,12 +100,15 @@ export default function VendorCalendarPage() {
 
   return (
     <div className="pb-12">
-      <PageHeader
-        title="Availability calendar"
-        meta={<span>Physical units and their pending and confirmed bookings (PKT).</span>}
-      />
+      <div className="pt-6 sm:pt-8">
+        <h1 className="type-title">Availability calendar</h1>
+        <p className="mt-1 text-sm text-ink-soft">
+          Physical units and their bookings, 14 days at a time (PKT). Read-only: open a booking to
+          act on it.
+        </p>
+      </div>
 
-      <div className="flex flex-wrap items-end gap-3 border-y border-line py-4">
+      <div className="mt-6 flex flex-wrap items-end gap-3 border-y border-line py-4">
         <label className="text-sm">
           <span className="block text-xs text-muted">Equipment</span>
           <select
@@ -99,33 +130,42 @@ export default function VendorCalendarPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className={buttonStyles.small}
+            className={buttonClass('secondary', 'sm')}
             onClick={() => setFrom(addDays(from, -7))}
           >
-            ← Week
+            Previous week
           </button>
-          <button type="button" className={buttonStyles.small} onClick={() => setFrom(today())}>
+          <button
+            type="button"
+            className={buttonClass('secondary', 'sm')}
+            onClick={() => setFrom(today())}
+          >
             Today
           </button>
           <button
             type="button"
-            className={buttonStyles.small}
+            className={buttonClass('secondary', 'sm')}
             onClick={() => setFrom(addDays(from, 7))}
           >
-            Week →
+            Next week
           </button>
         </div>
-        <ul className="ml-auto flex gap-4 text-xs text-ink-soft">
-          <li className="flex items-center gap-1.5">
-            <span aria-hidden="true" className={`h-3 w-5 rounded ${BAR_STYLES.confirmed}`} />
-            Confirmed
-          </li>
+        <ul
+          className="flex w-full flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft lg:ml-auto lg:w-auto"
+          aria-label="Legend"
+        >
+          {BAR_KINDS.map((k) => (
+            <li key={k.key} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={`h-3 w-5 rounded-xs ${k.style}`} />
+              {k.label}
+            </li>
+          ))}
           <li className="flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className={`h-3 w-5 rounded ${BAR_STYLES.pending_confirmation}`}
+              className="h-3 w-5 rounded-xs border border-line-strong bg-[repeating-linear-gradient(45deg,var(--color-sunken)_0,var(--color-sunken)_3px,var(--color-surface)_3px,var(--color-surface)_6px)]"
             />
-            Pending (held)
+            Unit not in service
           </li>
         </ul>
       </div>
@@ -176,7 +216,7 @@ export default function VendorCalendarPage() {
                   )}
                 </div>
                 <div
-                  className={`relative h-12 ${unit.status !== 'available' ? 'bg-line/40' : ''}`}
+                  className={`relative h-12 ${unit.status !== 'available' ? 'bg-[repeating-linear-gradient(45deg,var(--color-sunken)_0,var(--color-sunken)_4px,transparent_4px,transparent_8px)]' : ''}`}
                   style={{
                     backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent calc(100% / ${DAYS} - 1px), var(--color-line) calc(100% / ${DAYS} - 1px), var(--color-line) calc(100% / ${DAYS}))`,
                   }}
@@ -185,12 +225,22 @@ export default function VendorCalendarPage() {
                     <Link
                       key={booking.reservationId}
                       to={`/vendor/reservations/${booking.reservationId}`}
+                      aria-describedby={`bar-${unit.id}-${booking.reservationId}`}
                       title={`${booking.reference} · ${booking.customerName} · ${formatDateTime(booking.startAt)} → ${formatDateTime(booking.endAt)}`}
-                      className={`absolute top-2 flex h-8 items-center overflow-hidden rounded px-1.5 text-xs whitespace-nowrap ${BAR_STYLES[booking.status]}`}
+                      className={`absolute top-2 flex h-8 items-center overflow-hidden rounded-xs px-1.5 text-xs whitespace-nowrap ${kindOf(booking.status).style}`}
                       style={position(booking)}
                     >
                       {booking.reference}
                     </Link>
+                  ))}
+                  {unit.bookings.map((booking) => (
+                    <span
+                      key={booking.reservationId}
+                      id={`bar-${unit.id}-${booking.reservationId}`}
+                      className="sr-only"
+                    >
+                      {`${kindOf(booking.status).label}, ${booking.customerName}, ${formatDateTime(booking.startAt)} to ${formatDateTime(booking.endAt)}`}
+                    </span>
                   ))}
                 </div>
               </div>

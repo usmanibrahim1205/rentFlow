@@ -155,7 +155,7 @@ test('5–9. active rental, extension quote and conflict, overdue state and char
   await customer.getByRole('button', { name: 'Check price' }).click();
   const quote = customer.getByTestId('extension-quote');
   await expect(quote).toContainText('Additional charge');
-  await expect(quote).toContainText('booked by someone else');
+  await expect(quote).toContainText('cannot be accommodated');
   await expect(quote.getByRole('button', { name: 'Confirm extension' })).toHaveCount(0);
 
   // The rental becomes overdue (server-side status).

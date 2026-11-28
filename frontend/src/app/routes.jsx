@@ -1,6 +1,7 @@
 import LoadingState from '../components/feedback/LoadingState.jsx';
 import CustomerShell from '../components/layout/customer/CustomerShell.jsx';
-import VendorFrame from '../components/layout/VendorFrame.jsx';
+import { Outlet, ScrollRestoration } from 'react-router';
+import VendorShell from '../components/layout/vendor/VendorShell.jsx';
 import RequireAuth from '../features/auth/RequireAuth.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import RouteErrorPage, { RootErrorPage } from '../pages/RouteErrorPage.jsx';
@@ -25,6 +26,16 @@ const devRoutes = import.meta.env.DEV
   : [];
 
 const fallback = () => <LoadingState label="Loading RentFlow" />;
+
+/** /vendor root: no customer chrome. Sign-in stands alone; everything else is in VendorShell. */
+function VendorRoot() {
+  return (
+    <>
+      <Outlet />
+      <ScrollRestoration />
+    </>
+  );
+}
 
 export const routes = [
   ...devRoutes,
@@ -122,10 +133,10 @@ export const routes = [
     ],
   },
 
-  // ---- Vendor (business staff) portal: separate interim frame until 9D ------
+  // ---- Vendor (business staff) portal: VendorShell (Phase 9D) --------------
   {
     path: '/vendor',
-    Component: VendorFrame,
+    Component: VendorRoot,
     HydrateFallback: fallback,
     ErrorBoundary: RootErrorPage,
     children: [
@@ -140,7 +151,7 @@ export const routes = [
             element: <RequireAuth role="vendor" loginPath="/vendor/login" />,
             children: [
               {
-                lazy: lazyPage(() => import('../portals/vendor/VendorLayout.jsx')),
+                Component: VendorShell,
                 children: [
                   {
                     index: true,

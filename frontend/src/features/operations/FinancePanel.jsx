@@ -1,8 +1,11 @@
+import { Check, CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import Button from '../../components/ui/Button.jsx';
 import { buttonStyles } from '../../components/ui/styles.js';
 import {
   formatPKR,
@@ -25,6 +28,22 @@ const MANUAL_TYPES = [
   'adjustment_charge',
   'adjustment_credit',
 ];
+// What each ledger entry is, so deposits are never read as revenue (append-only; no edit/delete).
+const ENTRY_KIND = {
+  rental_charge: ['Charge', 'neutral'],
+  extension_charge: ['Charge', 'neutral'],
+  late_fee: ['Charge', 'warning'],
+  damage_charge: ['Charge', 'warning'],
+  missing_accessory_charge: ['Charge', 'warning'],
+  adjustment_charge: ['Charge', 'neutral'],
+  adjustment_credit: ['Credit', 'info'],
+  rental_payment: ['Payment', 'positive'],
+  refund: ['Refund', 'info'],
+  deposit_collected: ['Deposit', 'accent'],
+  deposit_deduction: ['Deposit', 'accent'],
+  deposit_refund: ['Deposit', 'accent'],
+};
+
 const NEEDS_METHOD = new Set(['rental_payment', 'deposit_collected', 'deposit_refund', 'refund']);
 
 function Row({ label, value, strong, tone }) {
@@ -130,7 +149,7 @@ function ChargeDecision({ reservationId, inspection, onDone }) {
   const hasDamage = inspection.result === 'fail' || inspection.damageDescription;
 
   return (
-    <div className="space-y-2 rounded-md border border-accent/40 p-3 text-sm">
+    <div className="space-y-2 border-l-2 border-warning bg-warning-soft p-4 text-sm">
       <p className="font-medium">Charge decision needed</p>
       <p className="text-ink-soft">
         {inspection.damageDescription && `Damage: ${inspection.damageDescription}. `}
@@ -202,6 +221,46 @@ function CompleteForm({ reservation, summary, onDone }) {
         );
       }}
     >
+      <h3 className="type-section">Complete rental</h3>
+      <ul className="space-y-1 text-sm" aria-label="Before completing">
+        {[
+          [
+            reservation.allocations.every((x) => x.state === 'inspected'),
+            'Every unit returned and inspected',
+          ],
+          [
+            summary.depositHeld === 0,
+            summary.depositHeld === 0
+              ? 'Deposit settled (nothing held)'
+              : `Deposit still held: ${formatPKR(summary.depositHeld)} — refund or apply it first`,
+          ],
+          [
+            summary.balance <= 0,
+            summary.balance <= 0
+              ? 'No balance owed'
+              : `${formatPKR(summary.balance)} unpaid — completing records it as outstanding`,
+          ],
+        ].map(([ok, text]) => (
+          <li
+            key={text}
+            className={`flex items-start gap-2 ${ok ? 'text-ink-soft' : 'text-warning-ink'}`}
+          >
+            {ok ? (
+              <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            ) : (
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            )}
+            <span>
+              <span className="sr-only">{ok ? 'Done: ' : 'Open: '}</span>
+              {text}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted">
+        Completing closes the rental operationally. It is not the same as being paid: a completed
+        rental can still have an outstanding balance.
+      </p>
       {summary.balance > 0 && (
         <label className="flex items-start gap-2 text-sm">
           <input
@@ -214,9 +273,9 @@ function CompleteForm({ reservation, summary, onDone }) {
       )}
       <TextField label="Completion note" value={note} onChange={(e) => setNote(e.target.value)} />
       <OperationError error={op.error} />
-      <button type="submit" className={buttonStyles.primary} disabled={op.busy}>
+      <Button type="submit" loading={op.busy} loadingLabel="Completing…">
         Complete rental
-      </button>
+      </Button>
     </form>
   );
 }
@@ -237,34 +296,58 @@ export default function FinancePanel({ reservation, onChange }) {
         <LoadingState label="Loading charges" />
       ) : (
         <div className="space-y-5 text-sm">
-          <dl className="divide-y divide-line" data-testid="finance-summary">
-            <Row label="Charges (revenue)" value={formatPKR(finance.data.summary.charges)} />
-            <Row label="Paid" value={formatPKR(finance.data.summary.paid)} />
-            <Row
-              label={finance.data.summary.balance < 0 ? 'Refund due' : 'Balance due'}
-              value={formatPKR(Math.abs(finance.data.summary.balance))}
-              strong
-              tone={finance.data.summary.balance !== 0 ? 'text-danger' : 'text-success'}
-            />
-            {!finance.data.summary.rentalChargePosted && (
-              <Row
-                label="Expected at pickup"
-                value={formatPKR(finance.data.summary.expectedBalance)}
-              />
-            )}
-            <Row
-              label="Deposit held (refundable)"
-              value={`${formatPKR(finance.data.summary.depositHeld)} of ${formatPKR(finance.data.summary.depositRequired)}`}
-            />
-            <Row label="Late fees — finalised" value={formatPKR(finance.data.lateFees.finalized)} />
-            {finance.data.lateFees.estimated > 0 && (
-              <Row
-                label={`Late fees — estimated if returned now (${finance.data.lateFees.overdueMinutes} min late)`}
-                value={formatPKR(finance.data.lateFees.estimated)}
-                tone="text-danger"
-              />
-            )}
-          </dl>
+          <div data-testid="finance-summary" className="grid gap-6 md:grid-cols-3">
+            <div>
+              <h3 className="type-overline text-muted">Charges</h3>
+              <dl className="mt-1 divide-y divide-line border-y border-line">
+                <Row label="Charges (revenue)" value={formatPKR(finance.data.summary.charges)} />
+                <Row
+                  label="Late fees — finalised"
+                  value={formatPKR(finance.data.lateFees.finalized)}
+                />
+                {finance.data.lateFees.estimated > 0 && (
+                  <Row
+                    label={`Late fees — estimated if returned now (${finance.data.lateFees.overdueMinutes} min late)`}
+                    value={formatPKR(finance.data.lateFees.estimated)}
+                    tone="text-danger-ink"
+                  />
+                )}
+              </dl>
+              {finance.data.lateFees.estimated > 0 && (
+                <p className="mt-1 text-xs text-muted">
+                  Estimates are not in the totals until the return is recorded.
+                </p>
+              )}
+            </div>
+            <div>
+              <h3 className="type-overline text-muted">Payments and balance</h3>
+              <dl className="mt-1 divide-y divide-line border-y border-line">
+                <Row label="Paid" value={formatPKR(finance.data.summary.paid)} />
+                <Row
+                  label={finance.data.summary.balance < 0 ? 'Refund due' : 'Balance due'}
+                  value={formatPKR(Math.abs(finance.data.summary.balance))}
+                  strong
+                  tone={finance.data.summary.balance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
+                />
+                {!finance.data.summary.rentalChargePosted && (
+                  <Row
+                    label="Expected at pickup"
+                    value={formatPKR(finance.data.summary.expectedBalance)}
+                  />
+                )}
+              </dl>
+            </div>
+            <div>
+              <h3 className="type-overline text-muted">Security deposit</h3>
+              <dl className="mt-1 divide-y divide-line border-y border-line">
+                <Row
+                  label="Deposit held (refundable)"
+                  value={`${formatPKR(finance.data.summary.depositHeld)} of ${formatPKR(finance.data.summary.depositRequired)}`}
+                />
+              </dl>
+              <p className="mt-1 text-xs text-muted">Refundable — never counted as revenue.</p>
+            </div>
+          </div>
 
           {finance.data.inspections
             .filter((i) => i.needsChargeDecision)
@@ -278,31 +361,49 @@ export default function FinancePanel({ reservation, onChange }) {
             ))}
 
           {finance.data.entries.length > 0 && (
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Ledger</caption>
-              <thead className="text-xs text-muted">
-                <tr>
-                  <th className="py-1 font-normal">When</th>
-                  <th className="py-1 font-normal">Entry</th>
-                  <th className="py-1 text-right font-normal">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {finance.data.entries.map((e) => (
-                  <tr key={e.id}>
-                    <td className="py-1.5 text-xs text-muted">{formatDateTime(e.at)}</td>
-                    <td className="py-1.5">
-                      {LEDGER_TYPE_LABELS[e.type]}
-                      {e.method && (
-                        <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
-                      )}
-                      {e.reason && <span className="block text-xs text-ink-soft">{e.reason}</span>}
-                    </td>
-                    <td className="py-1.5 text-right tabular-nums">{formatPKR(e.amount)}</td>
+            <div
+              role="region"
+              aria-label="Ledger (chronological, append-only)"
+              tabIndex={0}
+              className="overflow-x-auto"
+            >
+              <h3 className="type-overline text-muted">Ledger</h3>
+              <table className="mt-1 w-full min-w-[30rem] text-left text-table">
+                <caption className="sr-only">Ledger</caption>
+                <thead className="border-b border-ink text-xs text-ink-soft uppercase">
+                  <tr>
+                    <th className="py-1.5 pr-3 font-semibold">When</th>
+                    <th className="py-1.5 pr-3 font-semibold">Kind</th>
+                    <th className="py-1.5 pr-3 font-semibold">Entry</th>
+                    <th className="py-1.5 text-right font-semibold">Amount</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {finance.data.entries.map((e) => (
+                    <tr key={e.id}>
+                      <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted tabular-nums">
+                        {formatDateTime(e.at)}
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        <StatusBadge tone={ENTRY_KIND[e.type]?.[1]} marker={false}>
+                          {ENTRY_KIND[e.type]?.[0] ?? e.type}
+                        </StatusBadge>
+                      </td>
+                      <td className="py-1.5 pr-3">
+                        {LEDGER_TYPE_LABELS[e.type]}
+                        {e.method && (
+                          <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
+                        )}
+                        {e.reason && (
+                          <span className="block text-xs text-ink-soft">{e.reason}</span>
+                        )}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">{formatPKR(e.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
 
           {r.allowedActions.recordPayment && <EntryForm reservationId={r.id} onDone={onChange} />}

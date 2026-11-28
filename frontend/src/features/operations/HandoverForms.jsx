@@ -109,7 +109,7 @@ export function CheckoutForm({ reservation, onDone }) {
         {r.allocations.map((a) => (
           <fieldset
             key={a.unit.id}
-            className="grid gap-3 rounded-md border border-line p-3 sm:grid-cols-3"
+            className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-3"
           >
             <legend className="px-1 font-mono text-sm">{a.unit.assetCode}</legend>
             <SelectField
@@ -210,7 +210,7 @@ export function ReturnForm({ reservation, onDone }) {
           calculated by the server. Accessories not listed are recorded as missing.
         </p>
         {out.map((a) => (
-          <fieldset key={a.unit.id} className="rounded-md border border-line p-3">
+          <fieldset key={a.unit.id} className="border border-line bg-surface p-4">
             <legend className="px-1">
               <label className="flex items-center gap-2 font-mono text-sm">
                 <input
@@ -310,7 +310,7 @@ export function ExtensionForm({
       </div>
       {quote && (
         <div
-          className="mt-3 space-y-2 rounded-md border border-line p-3 text-sm"
+          className="mt-3 space-y-2 border border-line bg-surface p-4 text-sm"
           data-testid="extension-quote"
         >
           <p>
@@ -325,7 +325,10 @@ export function ExtensionForm({
           </ul>
           <p className="font-medium">Additional charge: {formatPKR(quote.totalCharge)}</p>
           {quote.available === false ? (
-            <p className="text-danger">Not available — the equipment is booked by someone else.</p>
+            <p className="text-danger-ink">
+              This extension cannot be accommodated — the units are not free for the extra time
+              (booked, under maintenance or inside the turnaround buffer).
+            </p>
           ) : (
             <button
               type="button"

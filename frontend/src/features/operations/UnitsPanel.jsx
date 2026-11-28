@@ -47,7 +47,7 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
   }
   return (
     <form
-      className="mt-2 w-full space-y-2 rounded-md border border-line p-3"
+      className="mt-3 w-full space-y-3 border border-line bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault();
         op.run(() =>
@@ -110,7 +110,7 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
   return (
     <form
       aria-label={`Inspect ${allocation.unit.assetCode}`}
-      className="mt-3 w-full space-y-3 rounded-md border border-line p-3"
+      className="mt-3 w-full space-y-3 border border-line bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault();
         op.run(() => operationsApi.inspect(reservation.id, allocation.unit.id, form));
@@ -125,7 +125,7 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
           ` Customer reported: ${allocation.customerReportedIssues}.`}
       </p>
       {draft && (
-        <p role="status" className="text-xs text-accent-strong">
+        <p role="status" className="text-xs text-warning-ink">
           Pre-filled from accepted AI suggestions. Check the unit yourself, then choose the result —
           nothing is recorded until you press “Record inspection”.
         </p>
@@ -234,6 +234,20 @@ function EvidenceUpload({ reservation, allocation, stage, onDone }) {
   );
 }
 
+// Progress in words for the current stage (from allocation states the API returns).
+function progressLabel(r) {
+  const total = r.allocations.length;
+  const count = (states) => r.allocations.filter((a) => states.includes(a.state)).length;
+  if (['confirmed', 'preparing'].includes(r.status))
+    return `${count(['prepared'])} of ${total} unit(s) prepared`;
+  if (['active', 'overdue', 'partially_returned'].includes(r.status))
+    return `${count(['checked_out'])} out · ${count(['returned', 'inspected'])} returned`;
+  if (r.status === 'awaiting_inspection') return `${count(['inspected'])} of ${total} inspected`;
+  return `${total} unit(s)`;
+}
+
+const STAGE_LABELS = { checkout: 'At checkout', return: 'At return', inspection: 'At inspection' };
+
 /** Every allocated unit with its physical state and the actions its state allows. */
 export default function UnitsPanel({ reservation, onChange }) {
   const [inspecting, setInspecting] = useState(null);
@@ -245,10 +259,21 @@ export default function UnitsPanel({ reservation, onChange }) {
   const equipmentName = (a) => r.items[a.itemIndex]?.equipment.name ?? '';
 
   return (
-    <Panel title="Units" id="units-heading">
+    <Panel
+      title="Equipment and units"
+      id="units-heading"
+      actions={
+        <p className="text-xs text-muted tabular-nums" aria-live="polite">
+          {progressLabel(r)}
+        </p>
+      }
+    >
       <OperationError error={prep.error} />
       {notice && (
-        <p role="status" className="mb-2 text-sm text-accent-strong">
+        <p
+          role="status"
+          className="mb-2 border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm text-warning-ink"
+        >
           {notice}
         </p>
       )}
@@ -271,7 +296,7 @@ export default function UnitsPanel({ reservation, onChange }) {
                   {a.checkedOutAt && <span>Out {formatDateTime(a.checkedOutAt)}</span>}
                   {a.returnedAt && <span>Back {formatDateTime(a.returnedAt)}</span>}
                   {a.lateFee && a.lateFee.amount > 0 && (
-                    <span className="text-danger">
+                    <span className="font-medium text-danger-ink">
                       Late {a.lateFee.overdueMinutes} min → {formatPKR(a.lateFee.amount)}
                     </span>
                   )}
@@ -326,16 +351,30 @@ export default function UnitsPanel({ reservation, onChange }) {
               </div>
             </div>
             {a.evidence.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {a.evidence.map((e) => (
-                  <a key={e.key} href={assetUrl(e.url)} target="_blank" rel="noreferrer">
-                    <img
-                      src={assetUrl(e.url)}
-                      alt={`${e.stage} photo of ${a.unit.assetCode}`}
-                      className="size-16 rounded border border-line object-cover"
-                    />
-                  </a>
-                ))}
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {['checkout', 'return', 'inspection']
+                  .filter((stage) => a.evidence.some((e) => e.stage === stage))
+                  .map((stage) => (
+                    <figure key={stage} className="min-w-0">
+                      <figcaption className="type-caption text-muted">
+                        {STAGE_LABELS[stage]}
+                      </figcaption>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {a.evidence
+                          .filter((e) => e.stage === stage)
+                          .map((e) => (
+                            <a key={e.key} href={assetUrl(e.url)} target="_blank" rel="noreferrer">
+                              <img
+                                src={assetUrl(e.url)}
+                                alt={`${e.stage} photo of ${a.unit.assetCode}`}
+                                loading="lazy"
+                                className="size-20 border border-line object-cover"
+                              />
+                            </a>
+                          ))}
+                      </div>
+                    </figure>
+                  ))}
               </div>
             )}
             {assisting === a.unit.id && a.state === 'returned' && (

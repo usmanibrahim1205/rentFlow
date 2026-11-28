@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, filterSelectStyles, inputStyles } from '../../components/ui/styles.js';
+import {
+  buttonClass,
+  buttonStyles,
+  filterSelectStyles,
+  inputStyles,
+} from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { formatPKR, RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { useResource } from '../../lib/useResource.js';
@@ -175,49 +181,39 @@ export default function InventoryListPage() {
         </div>
       ) : (
         <div
-          className={`overflow-x-auto transition-opacity ${list.status === 'loading' ? 'opacity-60' : ''}`}
+          className={`transition-opacity ${list.status === 'loading' ? 'opacity-60' : ''}`}
           aria-busy={list.status === 'loading'}
         >
-          <table className="w-full min-w-[44rem] text-left text-sm">
-            <thead className="border-b border-line text-xs text-muted">
-              <tr>
-                <th scope="col" className="py-3 pr-4 font-medium">
-                  Equipment
-                </th>
-                <th scope="col" className="py-3 pr-4 font-medium">
-                  Category
-                </th>
-                <th scope="col" className="py-3 pr-4 text-right font-medium">
-                  Daily rate
-                </th>
-                <th scope="col" className="py-3 pr-4 font-medium">
-                  Units
-                </th>
-                <th scope="col" className="py-3 font-medium">
-                  Status
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {items.map((item) => (
-                <tr key={item.id} className="align-middle">
-                  <td className="py-3 pr-4">
-                    <div className="flex items-center gap-3">
-                      <Thumbnail image={item.images[0]} />
-                      <div className="min-w-0">
-                        <Link
-                          to={`/vendor/inventory/${item.id}`}
-                          className="font-medium text-ink underline-offset-4 hover:underline"
-                        >
-                          {item.name}
-                        </Link>
-                        <p className="truncate text-xs text-muted">
-                          {[item.brand, item.model].filter(Boolean).join(' · ') || '—'}
-                        </p>
-                      </div>
+          <DataTable
+            caption="Equipment"
+            minWidth="52rem"
+            rows={items}
+            columns={[
+              {
+                key: 'name',
+                header: 'Equipment',
+                render: (item) => (
+                  <div className="flex items-center gap-3">
+                    <Thumbnail image={item.images[0]} />
+                    <div className="min-w-0">
+                      <Link
+                        to={`/vendor/inventory/${item.id}`}
+                        className="font-medium break-words text-ink underline-offset-4 hover:underline"
+                      >
+                        {item.name}
+                      </Link>
+                      <p className="text-xs text-muted">
+                        {[item.brand, item.model].filter(Boolean).join(' · ') || '—'}
+                      </p>
                     </div>
-                  </td>
-                  <td className="py-3 pr-4">
+                  </div>
+                ),
+              },
+              {
+                key: 'category',
+                header: 'Category',
+                render: (item) => (
+                  <>
                     {item.category.name}
                     {item.category.status === 'archived' && (
                       <span className="ml-2">
@@ -226,27 +222,69 @@ export default function InventoryListPage() {
                         </StatusBadge>
                       </span>
                     )}
-                  </td>
-                  <td className="py-3 pr-4 text-right tabular-nums">
-                    {formatPKR(item.pricing.dailyRate)}
-                  </td>
-                  <td className="py-3 pr-4 text-xs text-ink-soft">
-                    <span className={item.unitCounts.available ? 'text-success' : 'text-danger'}>
+                  </>
+                ),
+              },
+              {
+                key: 'rate',
+                header: 'Daily rate',
+                numeric: true,
+                render: (item) => formatPKR(item.pricing.dailyRate),
+              },
+              {
+                key: 'units',
+                header: 'Units in service',
+                render: (item) => (
+                  <span className="text-xs text-ink-soft">
+                    <span
+                      className={
+                        item.unitCounts.available
+                          ? 'font-medium text-success-ink'
+                          : 'font-medium text-danger-ink'
+                      }
+                    >
                       {item.unitCounts.available} available
                     </span>
                     {item.unitCounts.maintenance > 0 && (
                       <span> · {item.unitCounts.maintenance} in maintenance</span>
                     )}
-                  </td>
-                  <td className="py-3">
-                    <StatusBadge status={item.status}>
-                      {RECORD_STATUS_LABELS[item.status]}
-                    </StatusBadge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                render: (item) => (
+                  <StatusBadge status={item.status}>
+                    {RECORD_STATUS_LABELS[item.status]}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: 'actions',
+                header: <span className="sr-only">Actions</span>,
+                align: 'right',
+                render: (item) => (
+                  <div className="flex justify-end gap-1">
+                    <Link
+                      to={`/vendor/inventory/${item.id}/edit`}
+                      className={buttonClass('ghost', 'sm')}
+                      aria-label={`Edit ${item.name}`}
+                    >
+                      Edit
+                    </Link>
+                    <Link
+                      to={`/vendor/inventory/${item.id}/units/new`}
+                      className={buttonClass('ghost', 'sm')}
+                      aria-label={`Add a unit to ${item.name}`}
+                    >
+                      Add unit
+                    </Link>
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
       )}
 

@@ -11,7 +11,7 @@ function Section({ title, description, children }) {
   return (
     <fieldset className="grid gap-6 border-t border-line py-8 md:grid-cols-[14rem_1fr]">
       <div>
-        <legend className="text-sm font-semibold text-ink">{title}</legend>
+        <legend className="type-section text-ink">{title}</legend>
         {description && <p className="mt-1 text-xs text-muted">{description}</p>}
       </div>
       <div className="min-w-0 space-y-5">{children}</div>
@@ -20,7 +20,7 @@ function Section({ title, description, children }) {
 }
 
 function RowError({ message }) {
-  return message ? <p className="mt-1 text-xs text-danger">{message}</p> : null;
+  return message ? <p className="mt-1 text-xs text-danger-ink">{message}</p> : null;
 }
 
 /**

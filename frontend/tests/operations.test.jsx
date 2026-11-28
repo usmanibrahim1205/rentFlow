@@ -119,9 +119,15 @@ describe('vendor dashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: 'RF-LATE01' })).toBeTruthy();
     expect(screen.getByText('Unit CAM-001 is on maintenance hold')).toBeTruthy();
-    const overdue = screen.getByText('Overdue', { selector: 'dt' }).closest('a');
+    // Phase 9D Metric: valid <dl> markup — the value (in the <dd>) is the link.
+    const overdue = screen.getByRole('link', { name: 'Overdue: 1' });
     expect(overdue.getAttribute('href')).toBe('/vendor/reservations?queue=overdue&status=all');
-    expect(within(overdue).getByText('1')).toBeTruthy();
+    expect(overdue.textContent).toBe('1');
+    // Non-zero urgent signals are listed under "Requires attention".
+    const attention = screen
+      .getByRole('heading', { name: 'Requires attention' })
+      .closest('section');
+    expect(within(attention).getByText(/overdue rental/)).toBeTruthy();
   });
 });
 

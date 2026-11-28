@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 /**
  * Customer sign-in / registration frame (Phase 9C): a focused form column and,
  * from `lg`, a carbon editorial panel with facts about how renting works — no
- * invented trust badges or security claims. Vendor sign-in keeps AuthCard.
+ * invented trust badges or security claims. Vendor sign-in has its own page.
  */
 export default function CustomerAuthLayout({ title, description, children, switchTo }) {
   return (
