@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
-import AuthCard from './AuthCard.jsx';
+import CustomerAuthLayout from './CustomerAuthLayout.jsx';
+import PasswordField from '../../components/form/PasswordField.jsx';
 import { homePathFor, useAuth } from './AuthContext.js';
 
 export default function RegisterPage() {
@@ -47,17 +48,15 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthCard
+    <CustomerAuthLayout
       title="Create your account"
-      description="A customer account lets you manage your equipment rentals."
-      footer={
-        <p>
-          Already have an account?{' '}
-          <Link to="/login" className="font-medium text-ink underline underline-offset-4">
-            Sign in
-          </Link>
-        </p>
-      }
+      description="Reserve equipment, follow your rentals and get help with them."
+      switchTo={{
+        prompt: 'Already have an account?',
+        label: 'Sign in',
+        to: '/login',
+        state: location.state,
+      }}
     >
       <form noValidate onSubmit={handleSubmit} className="space-y-5">
         <FormMessage>{message}</FormMessage>
@@ -80,9 +79,7 @@ export default function RegisterPage() {
           error={fieldErrors.email}
           required
         />
-        <TextField
-          label="Password"
-          type="password"
+        <PasswordField
           name="password"
           autoComplete="new-password"
           hint="At least 8 characters."
@@ -95,6 +92,6 @@ export default function RegisterPage() {
           Create account
         </SubmitButton>
       </form>
-    </AuthCard>
+    </CustomerAuthLayout>
   );
 }

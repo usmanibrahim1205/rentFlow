@@ -1,48 +1,112 @@
-import { CircleCheck } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, LifeBuoy, Receipt, TimerReset } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
-import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
+import Button from '../../components/ui/Button.jsx';
+import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { RESERVATION_STATUS_LABELS, RESERVATION_STATUS_TONES } from '../../lib/format.js';
-import { formatDateTime, formatTime } from '../../lib/time.js';
+import { buttonClass } from '../../components/ui/styles.js';
+import {
+  formatPKR,
+  RESERVATION_STATUS_LABELS,
+  RESERVATION_STATUS_TONES,
+} from '../../lib/format.js';
+import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
+import AssistantEntry from '../assistant/AssistantEntry.jsx';
+import CustomerExtension from './CustomerExtension.jsx';
+import CustomerFinance from './CustomerFinance.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
-import RentalProgress from './RentalProgress.jsx';
+import RentalTimeline from './RentalTimeline.jsx';
+import { CUSTOMER_STATUS, HAS_MONEY } from './reservationStatus.js';
 import StatusHistory from './StatusHistory.jsx';
-import AssistantEntry from '../assistant/AssistantEntry.jsx';
 
-const STATUS_MESSAGES = {
-  pending_confirmation: (r) =>
-    `Your equipment is held until ${formatTime(r.holdExpiresAt)} PKT while the rental team confirms your request.`,
-  confirmed: () => 'Your reservation is confirmed. See you at pickup.',
-  preparing: () => 'We are preparing your equipment.',
-  ready_for_pickup: () => 'Your equipment is ready for pickup.',
-  active: (r) => `Enjoy your rental. Please return everything by ${formatDateTime(r.endAt)} PKT.`,
-  partially_returned: (r) =>
-    `Thanks — part of your rental is back. The rest is due by ${formatDateTime(r.endAt)} PKT.`,
-  overdue: (r) => `Your return was due at ${formatDateTime(r.endAt)} PKT. Late fees apply.`,
-  awaiting_inspection: () => 'Everything is back. We are checking the equipment.',
-  completed: (r) =>
-    r.completion?.financialStatus === 'outstanding'
-      ? 'Rental closed. A balance is still owed — see charges below.'
-      : 'Rental completed. Thank you!',
-  rejected: (r) =>
-    `The rental team could not accept this request.${r.statusReason ? ` Reason: ${r.statusReason}` : ''}`,
-  cancelled: (r) =>
-    `This reservation was cancelled.${r.statusReason ? ` Reason: ${r.statusReason}` : ''}`,
-  expired: () =>
-    'This request was not confirmed in time, so the equipment was released. You can submit a new request.',
-};
+function Deadlines({ r }) {
+  const extended = r.originalEndAt && r.originalEndAt !== r.endAt;
+  return (
+    <dl className="grid gap-x-8 gap-y-3 text-sm min-[480px]:grid-cols-2">
+      <div>
+        <dt className="type-caption text-muted">Pickup</dt>
+        <dd className="mt-0.5 font-medium tabular-nums">{formatDateTime(r.startAt)} PKT</dd>
+      </div>
+      <div>
+        <dt className="type-caption text-muted">{extended ? 'Return (extended)' : 'Return'}</dt>
+        <dd
+          className={`mt-0.5 font-medium tabular-nums ${r.status === 'overdue' ? 'text-danger-ink' : ''}`}
+        >
+          {formatDateTime(r.endAt)} PKT
+        </dd>
+        {extended && (
+          <dd className="text-xs text-muted tabular-nums">
+            Originally {formatDateTime(r.originalEndAt)}
+          </dd>
+        )}
+      </div>
+    </dl>
+  );
+}
+
+/** Equipment out with the customer vs returned, per line (no unit ids or asset codes). */
+function EquipmentStatus({ r }) {
+  return (
+    <section aria-labelledby="your-rental-heading">
+      <h2 id="your-rental-heading" className="type-section">
+        Your rental
+      </h2>
+      <p className="mt-1 text-sm text-ink-soft">
+        Picked up {formatDateTime(r.lifecycle.checkedOutAt)}.
+      </p>
+      <ul className="mt-3 divide-y divide-line border-y border-line text-sm">
+        {r.lifecycle.lines.map((line, index) => (
+          <li
+            key={index}
+            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3"
+          >
+            <Link
+              to={`/equipment/${line.equipment.slug}`}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {line.quantity} × {line.equipment.name}
+            </Link>
+            <span
+              className={`tabular-nums ${
+                line.withCustomer > 0 && r.status === 'overdue'
+                  ? 'font-medium text-danger-ink'
+                  : 'text-ink-soft'
+              }`}
+            >
+              {[
+                line.withCustomer > 0 && `${line.withCustomer} with you`,
+                line.returned > 0 && `${line.returned} returned`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {r.extensions.length > 0 && (
+        <ul className="mt-3 space-y-1 text-xs text-ink-soft">
+          {r.extensions.map((e, index) => (
+            <li key={index} className="tabular-nums">
+              Extended to {formatDateTime(e.toEndAt)} ({formatPKR(e.charge)})
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** `/account/reservations/:reference` — also the confirmation screen after submitting. */
 export default function ReservationDetailPage() {
   const { reference } = useParams();
   const location = useLocation();
   const [actionError, setActionError] = useState('');
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const resource = useResource(
     (signal) => rentalApi.myReservation(reference, { signal }).then((r) => r.reservation),
     `my-reservation:${reference}`,
@@ -51,15 +115,22 @@ export default function ReservationDetailPage() {
   if (resource.status === 'loading') return <LoadingState label="Loading reservation" />;
   if (resource.status === 'error') {
     return (
-      <div className="py-8">
+      <div className="space-y-4">
         <LoadError error={resource.error} onRetry={resource.reload} what="this reservation" />
-        <Link to="/account/reservations" className="mt-4 inline-block text-sm underline">
-          ← My reservations
+        <Link
+          to="/account/reservations"
+          className="inline-flex min-h-10 items-center gap-1.5 text-sm underline"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          My rentals
         </Link>
       </div>
     );
   }
   const r = resource.data;
+  const meta = CUSTOMER_STATUS[r.status];
+  const started = Boolean(r.lifecycle?.checkedOutAt);
+  const hasMoney = HAS_MONEY.has(r.status);
 
   async function cancel() {
     setActionError('');
@@ -69,16 +140,18 @@ export default function ReservationDetailPage() {
     } catch (error) {
       setActionError(error.message);
       resource.reload();
+      throw error; // keeps the dialog open with the server's message
     }
   }
 
   return (
-    <article className="py-8">
+    <article>
       <Link
         to="/account/reservations"
-        className="text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
+        className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
       >
-        ← My reservations
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        My rentals
       </Link>
 
       {location.state?.justCreated && r.status === 'pending_confirmation' && (
@@ -105,69 +178,155 @@ export default function ReservationDetailPage() {
         </div>
       )}
 
-      <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-mono text-2xl font-semibold tracking-tight">{r.reference}</h1>
-          <p className="mt-1 text-sm text-ink-soft">
-            {formatDateTime(r.startAt)} → {formatDateTime(r.endAt)} (PKT)
-          </p>
+      {/* 1–3: status, next action, deadlines */}
+      <div className="mt-4 border-b border-line pb-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="font-mono text-sm font-medium tracking-wide text-ink-soft break-all">
+            {r.reference}
+          </h1>
+          {!location.state?.justCreated && (
+            <StatusBadge tone={RESERVATION_STATUS_TONES[r.status]}>
+              {RESERVATION_STATUS_LABELS[r.status]}
+            </StatusBadge>
+          )}
         </div>
-        <StatusBadge tone={RESERVATION_STATUS_TONES[r.status]}>
-          {RESERVATION_STATUS_LABELS[r.status]}
-        </StatusBadge>
-      </header>
+        <h2 className="mt-3 font-display text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-[2.125rem]">
+          {meta?.headline}
+        </h2>
+        <p
+          className={`mt-2 max-w-reading ${r.status === 'overdue' ? 'font-medium text-danger-ink' : 'text-ink-soft'}`}
+        >
+          {meta?.detail(r)}
+        </p>
+        <div className="mt-6">
+          <Deadlines r={r} />
+        </div>
 
-      <p className="mt-4 max-w-2xl text-sm text-ink-soft">{STATUS_MESSAGES[r.status]?.(r)}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <AssistantEntry
-          prompt={`Help me with my rental ${r.reference}: what is its status, return time and what do I owe?`}
-          context={{ intent: 'rental', reference: r.reference }}
-        >
-          Get rental support
-        </AssistantEntry>
-        <Link
-          to="/account/support"
-          className="text-sm text-muted underline-offset-4 hover:underline"
-        >
-          Contact the shop
-        </Link>
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          {r.canExtend && (
+            <a href="#extend" className={buttonClass('primary')}>
+              <TimerReset aria-hidden="true" />
+              Request extension
+            </a>
+          )}
+          {hasMoney && (
+            <a href="#charges" className={buttonClass('secondary')}>
+              <Receipt aria-hidden="true" />
+              View charges
+            </a>
+          )}
+          <AssistantEntry
+            prompt={`Help me with my rental ${r.reference}: what is its status, return time and what do I owe?`}
+            context={{ intent: 'rental', reference: r.reference }}
+            variant="secondary"
+          >
+            Get rental support
+          </AssistantEntry>
+          <Link to="/account/support" className={`${buttonClass('ghost')} gap-1.5`}>
+            <LifeBuoy aria-hidden="true" />
+            Contact the shop
+          </Link>
+          {r.canCancel && (
+            <Button variant="danger" onClick={() => setConfirmCancel(true)}>
+              Cancel reservation
+            </Button>
+          )}
+        </div>
+        {actionError && (
+          <div className="mt-3">
+            <FormMessage>{actionError}</FormMessage>
+          </div>
+        )}
       </div>
 
-      {r.canCancel && (
-        <div className="mt-4 space-y-2">
-          <FormMessage>{actionError}</FormMessage>
-          <ConfirmButton
-            variant="danger"
-            prompt="Cancel this reservation?"
-            confirmLabel="Yes, cancel"
-            onConfirm={cancel}
-          >
-            Cancel reservation
-          </ConfirmButton>
+      <ConfirmDialog
+        open={confirmCancel}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={cancel}
+        title={`Cancel reservation ${r.reference}?`}
+        confirmLabel="Yes, cancel"
+        busyLabel="Cancelling…"
+        tone="danger"
+      >
+        The equipment is released for other customers. This cannot be undone — you would need to
+        submit a new request.
+      </ConfirmDialog>
+
+      <div className="grid gap-12 pt-8 lg:grid-cols-[minmax(0,1fr)_17rem] xl:gap-16">
+        <div className="min-w-0 space-y-12">
+          {r.status === 'overdue' && (
+            <p
+              role="alert"
+              className="flex gap-2 border-l-2 border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+            >
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              This rental is overdue. Please return the equipment or contact the shop — overdue
+              rentals cannot be extended online.
+            </p>
+          )}
+
+          {/* 4: equipment */}
+          {started && <EquipmentStatus r={r} />}
+
+          {r.canExtend && <CustomerExtension reservation={r} onDone={resource.setData} />}
+
+          <section aria-labelledby="price-heading">
+            <h2 id="price-heading" className="type-section">
+              Equipment and agreed price
+            </h2>
+            <div className="mt-3">
+              <QuoteBreakdown lines={r.items} pricing={r.pricing} />
+            </div>
+            <p className="mt-3 text-xs text-muted">
+              Prices are fixed at the time of the request. No payment is taken online.
+            </p>
+          </section>
+
+          {/* 6: money */}
+          {hasMoney && (
+            <section id="charges" aria-labelledby="charges-heading" className="scroll-mt-24">
+              <h2 id="charges-heading" className="type-section">
+                Charges and deposit
+              </h2>
+              <div className="mt-4">
+                <CustomerFinance reservation={r} />
+              </div>
+            </section>
+          )}
+
+          {r.customerNotes && (
+            <section aria-labelledby="notes-heading">
+              <h2 id="notes-heading" className="type-section">
+                Your notes
+              </h2>
+              <p className="mt-2 text-sm whitespace-pre-line text-ink-soft">{r.customerNotes}</p>
+            </section>
+          )}
         </div>
-      )}
 
-      <RentalProgress reservation={r} onChange={resource.setData} />
-
-      <section className="mt-8 border-t border-line pt-6">
-        <h2 className="mb-3 text-base font-semibold">Equipment and agreed price</h2>
-        <QuoteBreakdown lines={r.items} pricing={r.pricing} />
-        <p className="mt-3 text-xs text-muted">
-          Prices are fixed at the time of the request. No payment is taken online.
-        </p>
-      </section>
-
-      {r.customerNotes && (
-        <section className="mt-8 border-t border-line pt-6">
-          <h2 className="text-base font-semibold">Your notes</h2>
-          <p className="mt-2 whitespace-pre-line text-sm text-ink-soft">{r.customerNotes}</p>
-        </section>
-      )}
-
-      <section className="mt-8 border-t border-line pt-6">
-        <h2 className="mb-3 text-base font-semibold">History</h2>
-        <StatusHistory entries={r.statusHistory} actorKey="by" />
-      </section>
+        {/* 5: progress (and the raw history) */}
+        <aside
+          aria-label="Progress"
+          className="min-w-0 space-y-10 lg:sticky lg:top-24 lg:self-start"
+        >
+          <section aria-labelledby="progress-heading">
+            <h2 id="progress-heading" className="type-overline text-muted">
+              Progress
+            </h2>
+            <div className="mt-4">
+              <RentalTimeline reservation={r} />
+            </div>
+          </section>
+          <details className="border-t border-line pt-3">
+            <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium">
+              Status history
+            </summary>
+            <div className="mt-3">
+              <StatusHistory entries={r.statusHistory} actorKey="by" />
+            </div>
+          </details>
+        </aside>
+      </div>
     </article>
   );
 }

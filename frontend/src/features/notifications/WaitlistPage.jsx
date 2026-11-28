@@ -11,6 +11,7 @@ import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js'
 import { formatDateTime, toLocalInput } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { useRentalCart } from '../rental/RentalCartContext.js';
+import AccountHeader from '../account/AccountHeader.jsx';
 import { waitlistApi } from './notifications.api.js';
 
 const WAITLIST_LABELS = {
@@ -26,6 +27,15 @@ const TONES = {
   fulfilled: 'neutral',
   cancelled: 'neutral',
   expired: 'neutral',
+};
+
+// What each status means for availability — a waitlist entry never reserves anything.
+const STATUS_NOTES = {
+  waiting: 'Not available for these dates when last checked. Nothing is held.',
+  notified:
+    'Everything was available when we checked. It is not held — submit a reservation request to secure it.',
+  fulfilled: 'You reserved this selection.',
+  expired: 'This entry ended without a reservation.',
 };
 
 /** `/account/waitlist` — the customer's own waitlist entries. */
@@ -75,25 +85,51 @@ export default function WaitlistPage() {
   }
 
   return (
-    <div className="pb-12">
-      <div className="flex flex-wrap items-end justify-between gap-3 pt-8 pb-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Waitlist</h1>
-          <p className="mt-1 text-sm text-ink-soft">
-            We tell you when everything you asked for becomes available. A notification is not a
-            reservation — submit one to secure the equipment.
-          </p>
-        </div>
-        <select
-          aria-label="Waitlist status"
-          className={filterSelectStyles}
-          value={status}
-          onChange={(e) => setParams({ status: e.target.value })}
-        >
-          <option value="active">Active</option>
-          <option value="all">All</option>
-        </select>
-      </div>
+    <div className="pb-4">
+      <AccountHeader
+        overline="Account"
+        title="Waitlist"
+        description="We tell you when everything you asked for becomes available for your dates."
+        actions={
+          <>
+            <label htmlFor="waitlist-status" className="sr-only">
+              Waitlist status
+            </label>
+            <select
+              id="waitlist-status"
+              className={filterSelectStyles}
+              value={status}
+              onChange={(e) => setParams({ status: e.target.value })}
+            >
+              <option value="active">Active</option>
+              <option value="all">All</option>
+            </select>
+          </>
+        }
+      />
+      {/* Joining, being notified and reserving are three different things. */}
+      <ol
+        className="my-6 grid gap-px border border-line bg-line text-sm sm:grid-cols-3"
+        aria-label="How the waitlist works"
+      >
+        {[
+          ['1', 'You join', 'Nothing is held or paid — you are simply on the list.'],
+          [
+            '2',
+            'We notify you',
+            'When everything is free for your dates. Others may be notified too.',
+          ],
+          ['3', 'You reserve', 'Only a submitted reservation request secures the equipment.'],
+        ].map(([n, title, text]) => (
+          <li key={n} className="bg-canvas px-4 py-3">
+            <p className="font-medium">
+              <span className="mr-2 font-mono text-xs text-muted">0{n}</span>
+              {title}
+            </p>
+            <p className="mt-0.5 text-xs text-ink-soft">{text}</p>
+          </li>
+        ))}
+      </ol>
       <ActionError error={error} />
       {list.status === 'error' ? (
         <LoadError error={list.error} onRetry={list.reload} what="your waitlist" />
@@ -113,7 +149,7 @@ export default function WaitlistPage() {
       ) : (
         <ul className="divide-y divide-line border-t border-line">
           {list.data.items.map((entry) => (
-            <li key={entry.id} className="py-4 text-sm" data-testid="waitlist-entry">
+            <li key={entry.id} className="py-5 text-sm" data-testid="waitlist-entry">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">
@@ -127,6 +163,9 @@ export default function WaitlistPage() {
                   <p className="mt-1 text-ink-soft">
                     {formatDateTime(entry.startAt)} → {formatDateTime(entry.endAt)} PKT
                   </p>
+                  {STATUS_NOTES[entry.status] && (
+                    <p className="mt-1 text-xs text-muted">{STATUS_NOTES[entry.status]}</p>
+                  )}
                 </div>
                 <StatusBadge tone={TONES[entry.status]}>
                   {WAITLIST_LABELS[entry.status]}

@@ -150,7 +150,9 @@ describe('assistant conversation interface', () => {
     expect(screen.getByRole('link', { name: 'Sony A7' }).getAttribute('href')).toBe(
       '/equipment/sony-a7',
     );
-    expect(screen.getByText(/Rs\s?6,500 per day/)).toBeTruthy();
+    // The verified catalogue price (not a model-written figure) is shown on the card.
+    const recommended = screen.getByRole('link', { name: 'Sony A7' }).closest('li');
+    expect(recommended.textContent).toMatch(/Rs\s?6,500\s*\/ day/);
     expect(screen.getByText('Availability not checked')).toBeTruthy();
     expect(screen.getByText(/Recommendations are not reservations/)).toBeTruthy();
   });
@@ -172,6 +174,8 @@ describe('assistant conversation interface', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Delete conversation Camera for a wedding' }),
     );
+    // Phase 9C: deletion is confirmed in a dialog first.
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     await waitFor(() =>
       expect(callsTo(fetchMock, 'DELETE /customer/ai/conversations/c1')).toHaveLength(1),
     );

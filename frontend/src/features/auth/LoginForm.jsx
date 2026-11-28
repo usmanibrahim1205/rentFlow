@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
+import PasswordField from '../../components/form/PasswordField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
@@ -10,9 +11,10 @@ import { homePathFor, useAuth } from './AuthContext.js';
 /**
  * Email + password form shared by the customer and vendor sign-in pages.
  * `portal` tells the API which kind of account may sign in here; the server
- * decides the outcome from the account's stored role.
+ * decides the outcome from the account's stored role. `revealPassword` adds
+ * the show/hide toggle (customer sign-in; vendor sign-in is unchanged in 9C).
  */
-export default function LoginForm({ portal }) {
+export default function LoginForm({ portal, revealPassword = false }) {
   const { status, user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -62,16 +64,27 @@ export default function LoginForm({ portal }) {
         error={fieldErrors.email}
         required
       />
-      <TextField
-        label="Password"
-        type="password"
-        name="password"
-        autoComplete="current-password"
-        value={values.password}
-        onChange={update('password')}
-        error={fieldErrors.password}
-        required
-      />
+      {revealPassword ? (
+        <PasswordField
+          name="password"
+          autoComplete="current-password"
+          value={values.password}
+          onChange={update('password')}
+          error={fieldErrors.password}
+          required
+        />
+      ) : (
+        <TextField
+          label="Password"
+          type="password"
+          name="password"
+          autoComplete="current-password"
+          value={values.password}
+          onChange={update('password')}
+          error={fieldErrors.password}
+          required
+        />
+      )}
       <SubmitButton pending={pending} pendingLabel="Signing in…">
         Sign in
       </SubmitButton>

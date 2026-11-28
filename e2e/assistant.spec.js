@@ -123,7 +123,13 @@ test.describe('AI assistant (mock provider)', () => {
       'href',
       `/equipment/${camera.slug}`,
     );
-    await expect(cards.getByText(/Rs\s?6,000 per day/).first()).toBeVisible();
+    // Verified catalogue price on the card (Phase 9C wording: "Rs 6,000 / day").
+    await expect(
+      cards
+        .locator('li')
+        .filter({ hasText: /Rs\s?6,000\s*\/ day/ })
+        .first(),
+    ).toBeVisible();
     await expect(cards.getByText('Availability not checked').first()).toBeVisible();
     await expect(answer.getByText(/Recommendations are not reservations/)).toBeVisible();
   });
@@ -391,6 +397,11 @@ test.describe('AI assistant (mock provider)', () => {
         .getByText(`History check ${t}: which categories do you have?`),
     ).toBeVisible();
     await page.getByRole('button', { name: /^Delete conversation History check/ }).click();
+    // Phase 9C: deletion is confirmed in a dialog.
+    await page
+      .getByRole('dialog', { name: 'Delete this conversation?' })
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
     await expect(item).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('button', { name: /^History check/ })).toHaveCount(0);
