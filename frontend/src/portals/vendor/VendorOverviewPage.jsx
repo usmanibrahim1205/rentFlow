@@ -1,126 +1,143 @@
+import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
-import LoadingState from '../../components/feedback/LoadingState.jsx';
+import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import Metric from '../../components/ui/Metric.jsx';
+import { buttonClass } from '../../components/ui/styles.js';
 import { inventoryApi } from '../../features/inventory/inventory.api.js';
 import { vendorReservationsApi } from '../../features/vendor-reservations/vendorReservations.api.js';
 import { useResource } from '../../lib/useResource.js';
 
-function Stat({ label, value, to, tone }) {
-  const content = (
-    <>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={`mt-1 text-2xl font-semibold tabular-nums ${tone ?? ''}`}>{value}</dd>
-    </>
-  );
+function Section({ id, title, description, resource, what, children }) {
   return (
-    <div className="border-l border-line pl-4">
-      {to ? (
-        <Link to={to} className="block hover:text-accent-strong">
-          {content}
-        </Link>
+    <section aria-labelledby={id} className="mt-8 border-t border-line pt-6">
+      <h2 id={id} className="type-section">
+        {title}
+      </h2>
+      {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
+      {resource.status === 'error' ? (
+        <div className="mt-4">
+          <LoadError error={resource.error} onRetry={resource.reload} what={what} />
+        </div>
+      ) : !resource.data ? (
+        <div aria-busy="true" className="mt-4 grid grid-cols-2 gap-6 sm:grid-cols-3">
+          <p role="status" className="sr-only">
+            Loading {what}…
+          </p>
+          {[0, 1, 2].map((n) => (
+            <Skeleton key={n} className="h-12 w-full" />
+          ))}
+        </div>
       ) : (
-        content
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
+          {children(resource.data)}
+        </dl>
       )}
-    </div>
+    </section>
   );
 }
 
-function ReservationSummary() {
-  const summary = useResource(
+/**
+ * `/vendor/overview` — stock summary (Phase 9D). Only the counts the inventory
+ * and reservation summary APIs actually report; units out with customers or
+ * awaiting inspection are listed in the dashboard work queues instead.
+ */
+export default function VendorOverviewPage() {
+  const inventory = useResource((signal) => inventoryApi.summary({ signal }), 'inventory-summary');
+  const reservations = useResource(
     (signal) => vendorReservationsApi.summary({ signal }),
     'reservation-summary',
   );
+
   return (
-    <div className="mt-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Reservations</h2>
-        <Link to="/vendor/reservations" className={buttonStyles.secondary}>
-          View reservations
-        </Link>
+    <div className="pt-6 sm:pt-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="type-title">Stock summary</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            Operational stock — units in service today. Date availability is checked per booking.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/vendor/inventory/new" className={buttonClass('primary', 'sm')}>
+            <Plus aria-hidden="true" />
+            Add equipment
+          </Link>
+          <Link to="/vendor/categories" className={buttonClass('secondary', 'sm')}>
+            Manage categories
+          </Link>
+        </div>
       </div>
-      {summary.status === 'error' ? (
-        <div className="mt-4">
-          <LoadError error={summary.error} onRetry={summary.reload} what="reservations" />
-        </div>
-      ) : !summary.data ? (
-        <LoadingState label="Loading reservations" />
-      ) : (
-        <dl className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3">
-          <Stat
-            label="Awaiting confirmation"
-            value={summary.data.pending}
-            to="/vendor/reservations?status=pending_confirmation"
-            tone={summary.data.pending ? 'text-accent-strong' : undefined}
-          />
-          <Stat
-            label="Upcoming confirmed"
-            value={summary.data.upcomingConfirmed}
-            to="/vendor/reservations?status=confirmed"
-          />
-          <Stat label="Pickups today" value={summary.data.startingToday} />
-        </dl>
-      )}
-    </div>
-  );
-}
 
-export default function VendorOverviewPage() {
-  const summary = useResource((signal) => inventoryApi.summary({ signal }), 'inventory-summary');
-
-  return (
-    <section className="py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">Stock summary</h1>
-
-      <ReservationSummary />
-
-      <div className="mt-10">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Inventory</h2>
-          <div className="flex gap-2">
-            <Link to="/vendor/inventory/new" className={buttonStyles.primary}>
-              Add equipment
-            </Link>
-            <Link to="/vendor/categories" className={buttonStyles.secondary}>
-              Manage categories
-            </Link>
-          </div>
-        </div>
-
-        {summary.status === 'error' ? (
-          <div className="mt-4">
-            <LoadError
-              error={summary.error}
-              onRetry={summary.reload}
-              what="the inventory summary"
+      <Section
+        id="units-heading"
+        title="Physical units"
+        description="Units out with customers or awaiting inspection appear in the Overview work queues."
+        resource={inventory}
+        what="the inventory summary"
+      >
+        {(s) => (
+          <>
+            <Metric label="Units available" value={s.units.available} tone="success" />
+            <Metric
+              label="Units in maintenance"
+              value={s.units.maintenance}
+              to="/vendor/maintenance"
+              tone={s.units.maintenance ? 'warning' : 'default'}
             />
-          </div>
-        ) : !summary.data ? (
-          <LoadingState label="Loading summary" />
-        ) : (
-          <dl className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-6">
-            <Stat
-              label="Active equipment"
-              value={summary.data.equipment.active}
-              to="/vendor/inventory"
-            />
-            <Stat
-              label="Without available units"
-              value={summary.data.equipment.activeWithoutAvailableUnits}
-              to="/vendor/inventory?stock=unavailable"
-              tone={summary.data.equipment.activeWithoutAvailableUnits ? 'text-danger' : undefined}
-            />
-            <Stat label="Units available" value={summary.data.units.available} />
-            <Stat label="Units in maintenance" value={summary.data.units.maintenance} />
-            <Stat label="Units retired" value={summary.data.units.retired} />
-            <Stat
-              label="Active categories"
-              value={summary.data.categories.active}
-              to="/vendor/categories"
-            />
-          </dl>
+            <Metric label="Units retired" value={s.units.retired} />
+          </>
         )}
-      </div>
-    </section>
+      </Section>
+
+      <Section
+        id="catalogue-heading"
+        title="Catalogue"
+        resource={inventory}
+        what="the catalogue summary"
+      >
+        {(s) => (
+          <>
+            <Metric label="Active equipment" value={s.equipment.active} to="/vendor/inventory" />
+            <Metric
+              label="Without available units"
+              value={s.equipment.activeWithoutAvailableUnits}
+              to="/vendor/inventory?stock=unavailable"
+              tone={s.equipment.activeWithoutAvailableUnits ? 'danger' : 'default'}
+            />
+            <Metric
+              label="Active categories"
+              value={s.categories.active}
+              to="/vendor/categories"
+              hint={`${s.categories.archived} archived`}
+            />
+          </>
+        )}
+      </Section>
+
+      <Section
+        id="bookings-heading"
+        title="Reservations"
+        resource={reservations}
+        what="reservations"
+      >
+        {(s) => (
+          <>
+            <Metric
+              label="Awaiting confirmation"
+              value={s.pending}
+              to="/vendor/reservations?status=pending_confirmation"
+              tone={s.pending ? 'warning' : 'default'}
+            />
+            <Metric
+              label="Upcoming confirmed"
+              value={s.upcomingConfirmed}
+              to="/vendor/reservations?status=confirmed"
+            />
+            <Metric label="Pickups today" value={s.startingToday} />
+          </>
+        )}
+      </Section>
+    </div>
   );
 }

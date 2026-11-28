@@ -5,6 +5,7 @@ import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
@@ -189,7 +190,7 @@ export default function CategoriesPage() {
               type="button"
               aria-pressed={filter === value}
               onClick={() => setFilter(value)}
-              className={`rounded px-3 py-1.5 ${filter === value ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink'}`}
+              className={`min-h-9 rounded-sm px-3 ${filter === value ? 'bg-ink text-canvas' : 'text-ink-soft hover:bg-hover hover:text-ink'}`}
             >
               {value === 'all' ? 'All' : RECORD_STATUS_LABELS[value]}
             </button>
@@ -212,95 +213,96 @@ export default function CategoriesPage() {
             : 'Nothing matches this filter.'}
         </EmptyState>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="border-b border-line text-xs text-muted">
-              <tr>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Name
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Identifier
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right font-medium">
-                  Active equipment
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Status
-                </th>
-                <th scope="col" className="py-2 font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {list.data.map((category) => (
-                <tr key={category.id}>
-                  <td className="py-3 pr-4">
-                    <p className="font-medium">{category.name}</p>
-                    {category.description && (
-                      <p className="max-w-sm truncate text-xs text-muted">{category.description}</p>
-                    )}
-                  </td>
-                  <td className="py-3 pr-4 font-mono text-xs text-ink-soft">{category.slug}</td>
-                  <td className="py-3 pr-4 text-right tabular-nums">{category.equipmentCount}</td>
-                  <td className="py-3 pr-4">
-                    <StatusBadge status={category.status}>
-                      {RECORD_STATUS_LABELS[category.status]}
-                    </StatusBadge>
-                  </td>
-                  <td className="py-3">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <button
-                        type="button"
-                        className={buttonStyles.small}
-                        aria-label={`Edit ${category.name}`}
-                        onClick={() => {
-                          setShowCreate(false);
-                          setEditing(category.id);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      {category.status === 'active' ? (
-                        <ConfirmButton
-                          variant="small"
-                          prompt={
-                            category.equipmentCount
-                              ? `Hides ${category.equipmentCount} item(s) from customers.`
-                              : undefined
-                          }
-                          confirmLabel="Archive"
-                          onConfirm={() =>
-                            act(
-                              () => inventoryApi.archiveCategory(category.id),
-                              `“${category.name}” archived. Its equipment is kept but hidden from customers.`,
-                            )
-                          }
-                        >
-                          Archive
-                        </ConfirmButton>
-                      ) : (
-                        <button
-                          type="button"
-                          className={buttonStyles.small}
-                          onClick={() =>
-                            act(
-                              () => inventoryApi.restoreCategory(category.id),
-                              `“${category.name}” restored.`,
-                            )
-                          }
-                        >
-                          Restore
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption="Categories"
+          minWidth="40rem"
+          rows={list.data}
+          columns={[
+            {
+              key: 'name',
+              header: 'Name',
+              render: (category) => (
+                <>
+                  <p className="font-medium break-words">{category.name}</p>
+                  {category.description && (
+                    <p className="line-clamp-2 max-w-xs text-xs text-muted">
+                      {category.description}
+                    </p>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'slug',
+              header: 'Identifier',
+              render: (category) => (
+                <span className="font-mono text-xs break-all text-ink-soft">{category.slug}</span>
+              ),
+            },
+            { key: 'equipmentCount', header: 'Active equipment', numeric: true },
+            {
+              key: 'status',
+              header: 'Status',
+              render: (category) => (
+                <StatusBadge status={category.status}>
+                  {RECORD_STATUS_LABELS[category.status]}
+                </StatusBadge>
+              ),
+            },
+            {
+              key: 'actions',
+              header: <span className="sr-only">Actions</span>,
+              align: 'right',
+              render: (category) => (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    className={buttonStyles.small}
+                    aria-label={`Edit ${category.name}`}
+                    onClick={() => {
+                      setShowCreate(false);
+                      setEditing(category.id);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  {category.status === 'active' ? (
+                    <ConfirmButton
+                      variant="small"
+                      prompt={
+                        category.equipmentCount
+                          ? `Hides ${category.equipmentCount} item(s) from customers.`
+                          : undefined
+                      }
+                      confirmLabel="Archive"
+                      onConfirm={() =>
+                        act(
+                          () => inventoryApi.archiveCategory(category.id),
+                          `“${category.name}” archived. Its equipment is kept but hidden from customers.`,
+                        )
+                      }
+                    >
+                      Archive
+                    </ConfirmButton>
+                  ) : (
+                    <button
+                      type="button"
+                      className={buttonStyles.small}
+                      onClick={() =>
+                        act(
+                          () => inventoryApi.restoreCategory(category.id),
+                          `“${category.name}” restored.`,
+                        )
+                      }
+                    >
+                      Restore
+                    </button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+        />
       )}
     </div>
   );

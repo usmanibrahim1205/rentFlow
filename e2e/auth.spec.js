@@ -125,7 +125,9 @@ test.describe('vendor', () => {
     await expect(page).toHaveURL(/\/vendor$/);
     await expect(page.getByRole('heading', { name: 'Today’s operations' })).toBeVisible();
 
-    await page.getByRole('link', { name: 'Profile' }).click();
+    // Phase 9D: Profile lives in the vendor account menu (top bar).
+    await page.getByRole('button', { name: E2E_VENDOR.fullName }).click();
+    await page.getByRole('menuitem', { name: 'Profile' }).click();
     await expect(page.getByText('Vendor staff')).toBeVisible();
 
     // Customer-only areas are closed to vendors.

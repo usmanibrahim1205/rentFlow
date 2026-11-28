@@ -37,7 +37,9 @@ export default function DataTable({
       role="region"
       aria-label={caption}
       tabIndex={0}
-      className="overflow-x-auto focus-visible:outline-offset-4"
+      // `relative`: visually-hidden (absolutely positioned) cells must be clipped by
+      // this scroll region, or they widen the whole page (found in Phase 9D).
+      className="relative overflow-x-auto focus-visible:outline-offset-4"
     >
       <table className="w-full border-collapse text-table" style={{ minWidth }}>
         <caption className={showCaption ? 'pb-2 text-left type-label text-ink' : 'sr-only'}>

@@ -403,3 +403,32 @@ Remaining frontend work:
 - **9D:** vendor shell and operations screens (vendor sign-in, Categories table overflow).
 - **9E:** advanced vendor screens.
 - **9F:** removing the legacy `accent` and `paper` tokens.
+
+## 12. Phase 9D status (vendor operations)
+
+Done:
+
+- **Shell and sign-in:** vendor sign-in and `VendorShell` (replaces `VendorFrame` and the 13-tab `VendorLayout`).
+- **Operations:** dashboard, reservations list (`DataTable`), calendar, and the reservation detail architecture (reject and cancel dialogs, next step, attention).
+- **Workflows:**
+  - preparation progress, checkout, return and extension forms restyled;
+  - evidence grouped by stage;
+  - finance panel grouping and ledger kinds;
+  - completion checklist;
+  - equipment list on `DataTable`, with Edit and Add unit actions;
+  - Categories on `DataTable` (overflow fixed at its root cause);
+  - stock summary on `Metric`;
+  - token cleanup across inventory, unit and package screens.
+- **Consolidated:** both duplicate `Stat` components are now `Metric`.
+- **Removed:** `AuthCard` and the customer-era `AccountMenu`.
+- **Fixed:**
+  - Light surfaces nested in dark ones showed a 1.3:1 lime focus ring, which also affected the 9B customer drawer and account menu.
+  - The vendor reservation page unmounted its dialogs while reloading after a failed action.
+
+Remaining:
+
+- **9E** (advanced vendor screens):
+  - the Analytics page has a visually hidden data table that widens the page at phone width (`TABLE.sr-only`, about 377 px at 320 px), to fix with the Analytics redesign;
+  - AI inspection assist, maintenance and equipment health, automation, support, notifications, settings and profile are inside the new shell but keep their 9A content.
+- **Not reworked in 9D:** the equipment form, equipment detail, unit pages and package management kept their structure. They are on the shared header and tokens with zero overflow; deeper restructuring was left out.
+- **9F:** remove the `accent` and `paper` aliases and do a whole-app consistency pass.

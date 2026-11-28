@@ -116,7 +116,8 @@ export default function CustomerExtension({ reservation, onDone }) {
           {quote.available === false ? (
             <p className="mt-3 flex gap-2 font-medium text-danger-ink">
               <CircleX aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              Not available — the equipment is booked by someone else. Try an earlier time.
+              This extension cannot be accommodated for that time. Try an earlier return time or
+              contact the shop.
             </p>
           ) : (
             <Button

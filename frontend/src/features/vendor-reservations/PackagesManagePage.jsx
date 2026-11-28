@@ -117,7 +117,7 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
                   ))}
                 </select>
                 {errors[`row:${row.rowId}`] && (
-                  <p className="mt-1 text-xs text-danger">{errors[`row:${row.rowId}`]}</p>
+                  <p className="mt-1 text-xs text-danger-ink">{errors[`row:${row.rowId}`]}</p>
                 )}
               </div>
               <input
@@ -264,7 +264,7 @@ export default function PackagesManagePage() {
                 {pkg.status === 'active' && pkg.bookable && (
                   <Link
                     to={`/packages/${pkg.slug}`}
-                    className="text-xs text-accent underline-offset-4 hover:underline"
+                    className="text-xs text-ink underline underline-offset-2 underline-offset-4 hover:underline"
                   >
                     View in catalogue
                   </Link>

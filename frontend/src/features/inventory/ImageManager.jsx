@@ -74,14 +74,14 @@ export default function ImageManager({ equipment, onChange }) {
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {images.map((image, index) => (
             <li key={image.id} className="space-y-2">
-              <div className="relative aspect-[4/3] overflow-hidden rounded border border-line bg-paper">
+              <div className="relative aspect-[4/3] overflow-hidden rounded border border-line bg-canvas">
                 <img
                   src={assetUrl(image.url)}
                   alt={`${equipment.name} photo ${index + 1}`}
                   className="size-full object-cover"
                 />
                 {image.isPrimary && (
-                  <span className="absolute top-2 left-2 rounded bg-ink px-1.5 py-0.5 text-xs text-paper">
+                  <span className="absolute top-2 left-2 rounded bg-ink px-1.5 py-0.5 text-xs text-canvas">
                     Primary
                   </span>
                 )}

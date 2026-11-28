@@ -283,7 +283,7 @@ describe('reservation details', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Check price' }));
     const quote = await screen.findByTestId('extension-quote');
     expect(within(quote).getByText(/Additional charge: Rs\s?6,500/)).toBeTruthy();
-    expect(within(quote).getByText(/booked by someone else/)).toBeTruthy();
+    expect(within(quote).getByText(/cannot be accommodated/)).toBeTruthy();
     expect(within(quote).queryByRole('button', { name: 'Confirm extension' })).toBeNull();
   });
 

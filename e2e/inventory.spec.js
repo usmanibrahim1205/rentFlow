@@ -58,7 +58,7 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     const page = vendorPage;
     await page
       .getByRole('navigation', { name: 'Vendor portal' })
-      .getByRole('link', { name: 'Inventory' })
+      .getByRole('link', { name: 'Equipment' })
       .click();
     await page.getByRole('link', { name: 'Add equipment' }).click();
 
