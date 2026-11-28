@@ -455,10 +455,17 @@ describe('vendor automation', () => {
     expect(screen.queryByText(/Live provider/)).toBeNull();
 
     fireEvent.click(within(rows[0]).getByRole('button', { name: 'Retry' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm resend' });
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm resend' });
     expect(dialog.textContent).toMatch(/may already have reached the recipient/);
+    // Explicit acknowledgement is required before the resend can be confirmed.
+    const send = within(dialog).getByRole('button', { name: 'Send again anyway' });
+    expect(send.disabled).toBe(true);
+    fireEvent.click(send);
     expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')).toHaveLength(0);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send again anyway' }));
+    fireEvent.click(
+      within(dialog).getByLabelText('I understand this may send a duplicate message'),
+    );
+    fireEvent.click(send);
     await waitFor(() =>
       expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')).toHaveLength(1),
     );
@@ -528,7 +535,7 @@ describe('vendor automation', () => {
     });
     renderApp('/vendor/automation?tab=reminders');
     const form = await screen.findByRole('form', { name: 'Reminder settings' });
-    fireEvent.change(within(form).getByLabelText('hours before pickup'), {
+    fireEvent.change(within(form).getByLabelText('Hours before pickup'), {
       target: { value: '12' },
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Save reminder settings' }));

@@ -110,7 +110,7 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
     await finding.getByRole('button', { name: 'Edit' }).click();
     await finding.getByLabel('Description').fill('Blue mark on the top plate (verify).');
     await finding.getByRole('button', { name: 'Save edit' }).click();
-    await expect(finding).toContainText('edited');
+    await expect(finding).toContainText('Edited — draft');
     // 6. Still no inspection outcome.
     let doc = await vendorGet(vendor, `/vendor/reservations/${reservationId}`);
     expect(doc.reservation.allocations[0]).toMatchObject({ state: 'returned', inspection: null });
@@ -271,16 +271,23 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
     // 11. The analytics area and its period controls.
     await vendor.goto('/vendor/analytics');
     await expect(vendor.getByRole('heading', { name: 'Analytics' })).toBeVisible();
-    await vendor.getByLabel('Reporting period preset').selectOption('7d');
+    await vendor.getByLabel('Reporting period', { exact: true }).selectOption('7d');
+    // Other specs post ledger entries in parallel: compare with the API's current value.
     const charges = vendor.getByTestId('kpi-Net charges assessed');
-    await expect(charges).toHaveText(new RegExp(after.chargesAssessed.net.toLocaleString('en-US')));
+    await expect(async () => {
+      const now = await vendorGet(vendor, '/vendor/analytics/financial?preset=7d');
+      await expect(charges).toHaveText(
+        new RegExp(now.chargesAssessed.net.toLocaleString('en-US')),
+        { timeout: 1000 },
+      );
+    }).toPass({ timeout: 15_000 });
     await expect(vendor.getByText('Refundable — never revenue.')).toBeVisible();
-    await vendor.getByRole('button', { name: 'Financial' }).click();
+    await vendor.getByRole('tab', { name: 'Financials' }).click();
     await expect(vendor.getByLabel('Security deposits')).toContainText(
       after.deposits.collected.toLocaleString('en-US'),
     );
     // 14. Utilization reflects the seeded rentals of this equipment.
-    await vendor.getByRole('button', { name: 'Utilization' }).click();
+    await vendor.getByRole('tab', { name: 'Utilization' }).click();
     const rowU = vendor.getByRole('row', { name: new RegExp(NAME) });
     await expect(rowU).toBeVisible();
     const util = await vendorGet(vendor, '/vendor/analytics/utilization?preset=7d');
@@ -304,7 +311,7 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
     await expect(answer).toContainText(
       `Rs ${fin.snapshotAtPeriodEnd.outstandingReceivables.toLocaleString('en-US')}`,
     );
-    await expect(answer).toContainText('Data: financialSummary');
+    await expect(answer).toContainText('Data used: Financial summary');
     // 17. A provider failure leaves deterministic analytics working.
     await vendor.getByLabel('Ask about this period').fill(`Revenue? e2e-provider-outage-${run}`);
     await vendor.getByRole('button', { name: 'Ask' }).click();
@@ -312,7 +319,7 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
       vendor.getByText('The AI service is unavailable right now. Please try again later.'),
     ).toBeVisible();
     await expect(vendor.getByTestId('kpi-Net charges assessed')).toBeVisible();
-    await vendor.getByRole('button', { name: 'Demand' }).click();
+    await vendor.getByRole('tab', { name: 'Demand and customers' }).click();
     await expect(vendor.getByTestId('kpi-Waitlist entries')).toBeVisible();
   });
 

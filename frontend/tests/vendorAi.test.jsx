@@ -144,7 +144,7 @@ describe('AI inspection assistance', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Accept' }));
     await waitFor(() =>
-      expect(within(screen.getByTestId('ai-finding')).getByText('accepted')).toBeTruthy(),
+      expect(within(screen.getByTestId('ai-finding')).getByText('Accepted — draft')).toBeTruthy(),
     );
     expect(
       bodyOf(callsTo(fetchMock, 'POST /vendor/ai/inspection-analyses/an1/review')[0]),
@@ -482,14 +482,19 @@ describe('analytics area', () => {
     expect(screen.getByTestId('kpi-Deposits held').textContent).toMatch(/20,000/);
     expect(screen.getByText('Refundable — never revenue.')).toBeTruthy();
     expect(screen.getByText(/\+.*2,000 vs previous/)).toBeTruthy();
-    const figure = screen
-      .getAllByText('Charges assessed and cash collected per day')[0]
-      .closest('figure');
-    fireEvent.click(within(figure).getByRole('button', { name: 'Show data table' }));
-    expect(within(figure).getByRole('table')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Financial' }));
+    // Phase 9E: sections are tabs; the daily chart lives under Financials.
+    fireEvent.click(screen.getByRole('tab', { name: 'Financials' }));
     expect(await screen.findByLabelText('Security deposits')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Utilization' }));
+    const figure = screen.getByRole('figure', {
+      name: 'Charges assessed and cash collected per day',
+    });
+    // The data alternative exists before it is shown (for screen readers) …
+    expect(within(figure).getByRole('table', { hidden: true })).toBeTruthy();
+    fireEvent.click(within(figure).getByRole('button', { name: 'Show data table' }));
+    expect(
+      within(figure).getByRole('table', { name: 'Charges assessed and cash collected per day' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Utilization' }));
     expect((await screen.findAllByText('Utilization by category')).length).toBeGreaterThan(0);
   });
 
@@ -501,7 +506,7 @@ describe('analytics area', () => {
     });
     const { router } = renderApp('/vendor/analytics');
     await screen.findByTestId('kpi-Net charges assessed', {}, { timeout: 5000 });
-    fireEvent.change(screen.getByLabelText('Reporting period preset'), {
+    fireEvent.change(screen.getByLabelText('Reporting period'), {
       target: { value: 'custom' },
     });
     expect(await screen.findByText('Choose both dates for a custom range.')).toBeTruthy();
@@ -615,7 +620,7 @@ describe('analytics area', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
     const answer = await screen.findByLabelText('Analytics answer');
     expect(within(answer).getByText('Outstanding receivables: Rs 4,000.')).toBeTruthy();
-    expect(within(answer).getByText(/Data: financialSummary/)).toBeTruthy();
+    expect(within(answer).getByText(/Data used: Financial summary/)).toBeTruthy();
   });
 
   it('AI failure leaves the deterministic analytics visible', async () => {

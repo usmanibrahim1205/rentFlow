@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import FormMessage from '../../components/form/FormMessage.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
-import EmptyState from '../../components/ui/EmptyState.jsx';
+import CheckboxField from '../../components/form/CheckboxField.jsx';
+import FormMessage from '../../components/form/FormMessage.jsx';
+import SelectField from '../../components/form/SelectField.jsx';
+import TextAreaField from '../../components/form/TextAreaField.jsx';
+import Button from '../../components/ui/Button.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
+import Pagination from '../../components/ui/Pagination.jsx';
+import SectionHeader from '../../components/ui/SectionHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, filterSelectStyles, inputStyles } from '../../components/ui/styles.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import {
@@ -16,13 +21,6 @@ import {
   vendorSupportApi,
 } from './assistant.api.js';
 
-const STATE_LABELS = {
-  configured: 'Configured (live status not verified)',
-  misconfigured: 'Misconfigured',
-  mock: 'Mock — deterministic test assistant, not real AI',
-  disabled: 'Disabled',
-};
-
 function Status({ status }) {
   return (
     <StatusBadge tone={SUPPORT_STATUS_TONES[status]}>
@@ -31,60 +29,8 @@ function Status({ status }) {
   );
 }
 
-/** AI configuration and aggregate usage only — never customer conversations. */
-function AiOverview() {
-  const data = useResource(
-    (signal) =>
-      Promise.all([
-        vendorSupportApi.aiStatus({ signal }),
-        vendorSupportApi.aiUsage({ signal }),
-      ]).then(([s, u]) => ({ status: s.status, usage: u.usage })),
-    'vendor-ai',
-  );
-  if (data.status === 'error')
-    return <LoadError error={data.error} onRetry={data.reload} what="AI status" />;
-  if (!data.data) return <p className="text-sm text-muted">Loading AI status…</p>;
-  const { status, usage } = data.data;
-  const day = usage.last24h;
-  return (
-    <section aria-labelledby="ai-heading" className="border border-line bg-surface p-4 text-sm">
-      <h2 id="ai-heading" className="font-semibold">
-        Customer AI assistant
-      </h2>
-      <p className="mt-1">
-        <StatusBadge tone={status.isRealAi ? 'positive' : status.enabled ? 'warning' : 'neutral'}>
-          {STATE_LABELS[status.state] ?? status.state}
-        </StatusBadge>{' '}
-        {status.model && <span className="font-mono text-xs">{status.model}</span>}
-      </p>
-      <p className="mt-1 text-xs text-muted">{status.detail}</p>
-      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {[
-          ['Requests (24 h)', day.requests],
-          ['Errors (24 h)', day.failures],
-          ['Customers (24 h)', day.distinctCustomers],
-          ['Requests (7 days)', usage.last7d.requests],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="text-lg font-semibold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {day.errors.length > 0 && (
-        <p className="mt-2 text-xs text-ink-soft">
-          Errors: {day.errors.map((e) => `${e.code} × ${e.count}`).join(', ')}
-        </p>
-      )}
-      <p className="mt-2 text-xs text-muted">
-        Limits: {status.limits.perUserPerMinute}/min and {status.limits.perUserPerDay}/day per
-        customer, {status.limits.maxToolCallsPerRequest} tool calls and{' '}
-        {status.limits.maxMessageChars} characters per message. Tokens (24 h): {day.inputTokens} in
-        / {day.outputTokens} out — no cost estimate is shown.
-      </p>
-    </section>
-  );
-}
+/** Open requests nobody has answered yet: the one attention signal the data supports. */
+const awaitingReply = (i) => i.status !== 'resolved' && (i.responses?.length ?? 0) === 0;
 
 export default function VendorSupportPage() {
   const { reference } = useParams();
@@ -93,61 +39,96 @@ export default function VendorSupportPage() {
 
 function IssueQueue() {
   const [status, setStatus] = useState('active');
+  const [page, setPage] = useState(1);
   const issues = useResource(
-    (signal) => vendorSupportApi.list({ status, limit: 50 }, { signal }),
-    `vendor-support-${status}`,
+    (signal) => vendorSupportApi.list({ status, page, limit: 50 }, { signal }),
+    `vendor-support-${status}-${page}`,
   );
+  const columns = [
+    {
+      key: 'reference',
+      header: 'Request',
+      width: '34%',
+      render: (i) => (
+        <div className="min-w-0 space-y-0.5">
+          <Link
+            to={`/vendor/support/${i.reference}`}
+            className="font-mono font-medium underline-offset-4 hover:underline"
+          >
+            {i.reference}
+          </Link>
+          <p className="line-clamp-2 break-words text-ink-soft">{i.description}</p>
+        </div>
+      ),
+    },
+    { key: 'customer', header: 'Customer', render: (i) => i.customer.name },
+    {
+      key: 'category',
+      header: 'Category',
+      render: (i) => SUPPORT_CATEGORY_LABELS[i.category] ?? i.category,
+    },
+    {
+      key: 'reservation',
+      header: 'Reservation',
+      render: (i) =>
+        i.reservation ? <span className="font-mono">{i.reservation}</span> : <span>—</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (i) => (
+        <div className="flex flex-wrap gap-1">
+          <Status status={i.status} />
+          {awaitingReply(i) && <StatusBadge tone="warning">No reply yet</StatusBadge>}
+        </div>
+      ),
+    },
+    { key: 'opened', header: 'Opened', render: (i) => formatDateTime(i.createdAt) },
+    { key: 'updated', header: 'Updated', render: (i) => formatDateTime(i.updatedAt) },
+  ];
   return (
-    <div className="space-y-6 pb-10">
+    <div className="space-y-4 pb-10">
       <PageHeader
         title="Support requests"
-        meta={<span>Questions customers sent to the shop.</span>}
+        meta={
+          <span>
+            Questions customers sent to the shop. Replies appear in the customer’s account; there is
+            no live chat and no automatic AI reply.
+          </span>
+        }
       />
-      <AiOverview />
-      <div className="flex items-center gap-2">
-        <label htmlFor="support-status" className="text-sm text-ink-soft">
-          Show
-        </label>
-        <select
-          id="support-status"
-          className={filterSelectStyles}
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="active">Open and in progress</option>
-          <option value="open">Open</option>
-          <option value="in_progress">In progress</option>
-          <option value="resolved">Resolved</option>
-          <option value="all">All</option>
-        </select>
-      </div>
+      <SelectField
+        label="Show"
+        className="w-full sm:w-56"
+        value={status}
+        onChange={(e) => {
+          setStatus(e.target.value);
+          setPage(1);
+        }}
+        options={[
+          { value: 'active', label: 'Open and in progress' },
+          { value: 'open', label: 'Open' },
+          { value: 'in_progress', label: 'In progress' },
+          { value: 'resolved', label: 'Resolved' },
+          { value: 'all', label: 'All' },
+        ]}
+      />
       {issues.status === 'error' ? (
         <LoadError error={issues.error} onRetry={issues.reload} what="support requests" />
       ) : !issues.data ? (
         <LoadingState label="Loading support requests" />
-      ) : issues.data.items.length === 0 ? (
-        <EmptyState title="Nothing waiting">New support requests appear here.</EmptyState>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
-          {issues.data.items.map((i) => (
-            <li key={i.reference} className="py-3">
-              <Link
-                to={`/vendor/support/${i.reference}`}
-                className="flex flex-wrap items-center gap-3"
-              >
-                <span className="font-mono text-sm font-medium">{i.reference}</span>
-                <Status status={i.status} />
-                <span className="text-sm">{SUPPORT_CATEGORY_LABELS[i.category]}</span>
-                <span className="text-sm text-ink-soft">{i.customer.name}</span>
-                {i.reservation && (
-                  <span className="font-mono text-xs text-muted">{i.reservation}</span>
-                )}
-                <span className="ml-auto text-xs text-muted">{formatDateTime(i.createdAt)}</span>
-              </Link>
-              <p className="mt-1 line-clamp-2 text-sm text-ink-soft">{i.description}</p>
-            </li>
-          ))}
-        </ul>
+        <>
+          <DataTable
+            caption="Support requests"
+            columns={columns}
+            rows={issues.data.items}
+            getRowKey={(i) => i.reference}
+            minWidth="52rem"
+            empty="Nothing waiting. New support requests appear here."
+          />
+          <Pagination pagination={issues.data.pagination} label="requests" onPageChange={setPage} />
+        </>
       )}
     </div>
   );
@@ -175,152 +156,186 @@ function IssueDetail({ reference }) {
     }
   }
 
-  if (issue.status === 'error')
+  if (!issue.data && issue.status === 'error')
     return <LoadError error={issue.error} onRetry={issue.reload} what="this request" />;
   if (!issue.data) return <LoadingState label="Loading support request" />;
   const i = issue.data;
+  const facts = [
+    ['Status', <Status key="s" status={i.status} />],
+    ['Category', SUPPORT_CATEGORY_LABELS[i.category] ?? i.category],
+    ['Customer', i.customer.name],
+    [
+      'Reservation',
+      i.reservationId ? (
+        <Link
+          key="r"
+          to={`/vendor/reservations/${i.reservationId}`}
+          className="font-mono underline underline-offset-4"
+        >
+          {i.reservation}
+        </Link>
+      ) : (
+        'None'
+      ),
+    ],
+    ['Opened', formatDateTime(i.createdAt)],
+    ['Last update', formatDateTime(i.updatedAt)],
+    ['Resolved', formatDateTime(i.resolvedAt)],
+  ];
+
   return (
-    <div className="max-w-3xl space-y-6 pb-10">
+    <div className="pb-10">
       <PageHeader
         back={{ to: '/vendor/support', label: 'Support requests' }}
         title={`Support request ${i.reference}`}
         meta={
           <>
             <Status status={i.status} />
+            {awaitingReply(i) && <StatusBadge tone="warning">No reply yet</StatusBadge>}
             <span>{SUPPORT_CATEGORY_LABELS[i.category]}</span>
             <span>{i.customer.name}</span>
-            {i.reservationId && (
-              <Link
-                to={`/vendor/reservations/${i.reservationId}`}
-                className="underline underline-offset-2"
-              >
-                {i.reservation}
-              </Link>
-            )}
           </>
         }
       />
-      <section className="border border-line p-4 text-sm">
-        <h2 className="font-semibold">Customer’s description</h2>
-        <p className="mt-2 whitespace-pre-line">{i.description}</p>
-        {i.aiSummary && (
-          <p className="mt-3 text-xs text-ink-soft">
-            <span className="font-medium">
-              Assistant-prepared summary (reviewed by the customer):
-            </span>{' '}
-            {i.aiSummary}
-          </p>
-        )}
-      </section>
-      <section>
-        <h2 className="text-sm font-semibold">Responses</h2>
-        {i.responses.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">No response yet.</p>
-        ) : (
-          <ul className="mt-2 space-y-3">
-            {i.responses.map((r) => (
-              <li key={r.at} className="border-l-2 border-accent pl-3 text-sm">
-                <p className="whitespace-pre-line">{r.message}</p>
-                <p className="mt-1 text-xs text-muted">
-                  {r.by} · {formatDateTime(r.at)}
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0 space-y-8">
+          <section aria-labelledby="desc-heading">
+            <SectionHeader id="desc-heading" title="Customer’s description" rule={false} />
+            <p className="max-w-reading text-sm break-words whitespace-pre-line">{i.description}</p>
+            {i.aiSummary && (
+              <div className="mt-4 max-w-reading border-l-2 border-info bg-info-soft/40 py-2 pr-3 pl-4 text-sm">
+                <p className="type-caption font-semibold text-info-ink">
+                  Assistant-prepared summary (reviewed by the customer)
                 </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <form
-        className="space-y-3 border border-line bg-surface p-4"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const ok = await run(() =>
-            vendorSupportApi.respond(i.reference, {
-              message,
-              ...(resolve && { status: 'resolved' }),
-            }),
-          );
-          if (ok) {
-            setMessage('');
-            setResolve(false);
-          }
-        }}
-      >
-        <label className="block text-sm">
-          <span className="font-medium">Reply to the customer</span>
-          <textarea
-            className={`${inputStyles} mt-1`}
-            rows={4}
-            maxLength={3000}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-          />
-        </label>
-        {i.status !== 'resolved' && (
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={resolve}
-              onChange={(e) => setResolve(e.target.checked)}
+                <p className="mt-1 break-words text-ink-soft">{i.aiSummary}</p>
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="responses-heading">
+            <SectionHeader id="responses-heading" title="Shop responses" />
+            {i.responses.length === 0 ? (
+              <p className="text-sm text-muted">No response yet.</p>
+            ) : (
+              <ol className="space-y-4 border-l border-line pl-4">
+                {i.responses.map((r) => (
+                  <li key={r.at} className="text-sm">
+                    <p className="break-words whitespace-pre-line">{r.message}</p>
+                    <p className="mt-1 type-caption text-muted">
+                      {r.by} · {formatDateTime(r.at)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <form
+            aria-label="Reply"
+            className="space-y-3 border-t border-line pt-6"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await run(() =>
+                vendorSupportApi.respond(i.reference, {
+                  message,
+                  ...(resolve && { status: 'resolved' }),
+                }),
+              );
+              if (ok) {
+                setMessage('');
+                setResolve(false);
+              }
+            }}
+          >
+            <TextAreaField
+              label="Reply to the customer"
+              hint="The customer sees this reply in their account and is notified in RentFlow."
+              rows={5}
+              maxLength={3000}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
             />
-            Mark as resolved
-          </label>
-        )}
-        <button
-          type="submit"
-          className={buttonStyles.primary}
-          disabled={state.busy || !message.trim()}
-        >
-          Send reply
-        </button>
-      </form>
-      <div className="flex flex-wrap gap-2">
-        {i.status === 'open' && (
-          <button
-            type="button"
-            className={buttonStyles.secondary}
-            disabled={state.busy}
-            onClick={() =>
-              run(() => vendorSupportApi.setStatus(i.reference, { status: 'in_progress' }))
-            }
-          >
-            Mark in progress
-          </button>
-        )}
-        {i.status !== 'resolved' ? (
-          <button
-            type="button"
-            className={buttonStyles.secondary}
-            disabled={state.busy}
-            onClick={() =>
-              run(() => vendorSupportApi.setStatus(i.reference, { status: 'resolved' }))
-            }
-          >
-            Mark resolved
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={buttonStyles.secondary}
-            disabled={state.busy}
-            onClick={() => run(() => vendorSupportApi.setStatus(i.reference, { status: 'open' }))}
-          >
-            Reopen
-          </button>
-        )}
+            {i.status !== 'resolved' && (
+              <CheckboxField
+                label="Mark as resolved"
+                checked={resolve}
+                onChange={(e) => setResolve(e.target.checked)}
+              />
+            )}
+            <Button type="submit" loading={state.busy} disabled={!message.trim()}>
+              Send reply
+            </Button>
+          </form>
+          {state.error && <FormMessage>{state.error.message}</FormMessage>}
+        </div>
+
+        <aside className="min-w-0 space-y-6" aria-label="Request details">
+          <dl className="divide-y divide-line border-y border-line text-sm">
+            {facts.map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 py-2">
+                <dt className="text-ink-soft">{k}</dt>
+                <dd className="text-right">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            {i.status === 'open' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={state.busy}
+                onClick={() =>
+                  run(() => vendorSupportApi.setStatus(i.reference, { status: 'in_progress' }))
+                }
+              >
+                Mark in progress
+              </Button>
+            )}
+            {i.status !== 'resolved' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={state.busy}
+                onClick={() =>
+                  run(() => vendorSupportApi.setStatus(i.reference, { status: 'resolved' }))
+                }
+              >
+                Mark resolved
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={state.busy}
+                onClick={() =>
+                  run(() => vendorSupportApi.setStatus(i.reference, { status: 'open' }))
+                }
+              >
+                Reopen
+              </Button>
+            )}
+          </div>
+          <section aria-labelledby="history-heading">
+            <h2 id="history-heading" className="type-label text-ink">
+              Status history
+            </h2>
+            <ol className="mt-2 space-y-2 border-l border-line pl-3 type-caption text-ink-soft">
+              {i.statusHistory.map((h) => (
+                <li key={`${h.to}-${h.at}`}>
+                  <p className="text-ink">
+                    {h.from ? `${SUPPORT_STATUS_LABELS[h.from]} → ` : ''}
+                    {SUPPORT_STATUS_LABELS[h.to]}
+                  </p>
+                  <p>
+                    {formatDateTime(h.at)} · {h.by}
+                    {h.note ? ` · ${h.note}` : ''}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </aside>
       </div>
-      {state.error && <FormMessage>{state.error.message}</FormMessage>}
-      <section>
-        <h2 className="text-sm font-semibold">History</h2>
-        <ul className="mt-2 space-y-1 text-xs text-ink-soft">
-          {i.statusHistory.map((h) => (
-            <li key={`${h.to}-${h.at}`}>
-              {formatDateTime(h.at)} — {h.from ? `${SUPPORT_STATUS_LABELS[h.from]} → ` : ''}
-              {SUPPORT_STATUS_LABELS[h.to]} by {h.by}
-              {h.note ? ` (${h.note})` : ''}
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }

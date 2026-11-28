@@ -365,3 +365,212 @@ Sidebar groups:
 - **Completion:** a "Before completing" checklist (units inspected, deposit, unpaid balance) built from data the page already has; the server still enforces the rules. Completing is not the same as being paid.
 - **Calendar:** read-only unit × day bars by booking status — held, confirmed, with customer, inspection — plus hatched "unit not in service" rows. Each bar has a legend entry and screen-reader text.
 - **Extension conflicts** (vendor and customer) use neutral wording ("cannot be accommodated"), because the quote does not say why the units are busy.
+
+## 12. Advanced vendor interfaces (Phase 9E)
+
+Advanced screens extend the operational portal: same shell, `type-title` page titles,
+`DataTable`, `Metric`, `SectionHeader`, `Tabs`, `Dialog` (right drawer for record detail) and
+the field components. No new primitives; the only extension is `Metric`'s optional `testId`.
+
+### Facts versus AI interpretation
+
+- **Verified facts** (indicators, analytics figures, ledger amounts) use the ordinary page
+  styles: `Metric`, labelled `<dl>` lists, tables.
+- **AI output** always sits in `AiBlock` (`features/vendor-ai/aiPresentation.jsx`): an
+  info-blue left rule on a faint info tint, an "AI interpretation" overline, the source badge
+  and the generation time. Never lime, never purple, never a card around a whole section.
+- **Source honesty:** `AiSource` shows "Mock test … — not real AI" for the deterministic mock,
+  and "AI … (model)" only for the configured model.
+- **Provider state** (`aiStatus.js`): Disabled · Mock / test mode — not real AI · Live provider
+  configured — status not verified · Misconfigured. "Configured" never claims the provider
+  works; failures appear in the usage error counts. `ProviderNotice` explains a disabled or
+  misconfigured provider and the AI button is disabled; the manual workflow stays available.
+- **Errors** (`AiError`): the server message, a hint for usage limits (`AI_RATE_LIMITED`,
+  `AI_DAILY_LIMIT`, `AI_BUSY`, `AI_DISABLED`), and what is unaffected.
+- **Nothing is sent automatically.** Selecting, previewing or filling a starter question sends
+  nothing; only the explicit button calls the provider.
+
+### AI inspection
+
+Inside the returned unit's row:
+
+1. A context line (reference · equipment · unit) and the authority statement.
+2. Condition already on record.
+3. A **before / after comparison**: checkout photos beside return and inspection photos, each
+   a selectable tile with a two-line caption. Private vendor evidence URLs only.
+4. A live "Will be analysed: …" summary.
+5. The notes and external-processing checkboxes, then "Analyse with AI".
+
+Findings use precise wording:
+
+- an overline "Potential issue", then category and area;
+- visibility: "Clearly visible", "Possible" or "Uncertain";
+- novelty: "New since checkout: unknown", "Not seen in the checkout photo" or "Also visible at
+  checkout";
+- "Evidence: B1, A1" and "Physical verification required: …".
+
+No numbers or confidence scores. "Comparison inconclusive" appears when the model says a
+comparison was not possible. Limitations are always listed, and the analysed evidence is shown
+with its B/A references.
+
+**Review:**
+
+- Accept, Edit or Dismiss. The status reads "Not reviewed", "Accepted — draft", "Edited —
+  draft" or "Dismissed", with the review time and note. Edited findings keep "Original AI
+  text".
+- "Use N accepted findings in the inspection form" only pre-fills the existing form. The text
+  under it states that no finding passes or fails the inspection, changes the unit, opens
+  maintenance, approves a charge or touches the deposit.
+- Older analyses are listed under "Analysis history"; an outdated one is badged "Evidence
+  changed since this analysis".
+
+### Maintenance and equipment health
+
+- **Records:** a `DataTable` with these columns:
+  - unit and equipment;
+  - status badge (Open, In progress, Completed);
+  - fault;
+  - source, with a reservation link;
+  - opened;
+  - cost (actual, or "est.").
+
+  The status filter uses the backend's `active | open | in_progress | completed | all`, with
+  pagination. **Manage / View** opens the record in a right drawer: facts, verification, work
+  notes, then only the permitted actions (Add note, Start work when open, Complete…).
+  Completion says it does not resolve flagged reservations and never reactivates a retired
+  unit.
+
+- **Report a fault** is a dialog from the page header and opens automatically for `?unit=`.
+  After opening, flagged reservations are listed, with "nothing was changed automatically".
+- **Equipment health:** classification counts are filter buttons (Maintenance already
+  required · High-priority review · Review recommended · Normal). Rows show data-sufficiency
+  badges and reasons. The **Indicators** drawer shows:
+  - recorded indicators, where unknown values read "Unknown", never 0;
+  - upcoming reservations and history;
+  - a separate **AI interpretation** section: supporting indicators (reason codes), suggested
+    review actions (Review now / soon / Routine), risks, limitations, and "Suggestions to
+    review, not decisions".
+
+### Analytics hierarchy
+
+From top to bottom:
+
+1. The page header.
+2. **Period selection:** Reporting period, From/To date for a custom range, and the
+   utilization category. A live line reads "1 Nov 2026 – 30 Nov 2026 · 30 days · compared
+   with … · Pakistan business dates (Asia/Karachi)".
+3. Tabs: **Overview · Financials · Rental activity · Utilization · Demand and customers ·
+   Maintenance**.
+4. The **Intelligence** area (AI insights, then Questions), below a 2px rule, so
+   interpretation never sits among the figures.
+
+**Period states:**
+
+- A reversed custom range is refused before any request.
+- A 422 range error explains the 366-day and 90-days-ahead limits.
+- While a new period loads, the old figures are dimmed and announced as the previous period,
+  and the AI sections get no period until it lands.
+
+**Sections:**
+
+- **Overview:** Money (net charges assessed, net cash collected, outstanding receivables,
+  deposits held) and Activity, each with its previous-period comparison. An empty period shows
+  "No activity in this period." instead of zero-filled charts.
+- **Financials** (definitions from ANALYTICS.md):
+  - Charges assessed: rental, extension, late, damage, missing-accessory, adjustments and
+    credits, giving the net — "not cash, and not profit".
+  - Payments and refunds, giving net cash collected; plus settled from deposits.
+  - Balances at period end: "a snapshot of what is owed, not revenue".
+  - Security deposits (not revenue): collected, refunded, applied, held.
+  - No profit, margin or earnings anywhere.
+- **Rental activity:** period counts with a note that they overlap, a daily line chart, the
+  mutually exclusive "current status of reservations created in this period" table, and a
+  separate "Right now" snapshot with its timestamp.
+- **Utilization:** "How utilization is measured" (methodology and estimate note), and totals
+  with the denominator labelled. Actual custody and **scheduled occupancy** are separate
+  series. Categories without in-service hours are listed as "Not measurable … not 0%".
+- **Demand and customers:** waitlist metrics (notifications are not demand), the waitlist
+  demand and most-requested tables, and aggregate customer counts only.
+- **Maintenance:** current classification counts (labelled as not tied to the period) and the
+  period's maintenance downtime.
+
+### Charts
+
+- Recharts with `lib/chartTheme.js` (axis, grid, tooltip, legend and bar props); animation
+  off.
+- Bars for daily amounts and comparisons, a line for the reservations trend, horizontal bars
+  for categories.
+- Carbon first, info blue second, slate for scheduled occupancy. Lime is never a series.
+- `ChartFigure` (`features/vendor-ai/analytics/`) gives every chart a figure caption, an
+  `aria-hidden` plot, and its **data table**. Collapsed, the table is a plain table inside a
+  visually hidden wrapper `div`; expanded, it is a `DataTable`.
+- Put `sr-only` on a wrapper, never on a `<table>`: tables ignore `width: 1px` and keep their
+  content width. That is what widened the pre-9E Analytics page to 377 px at 320 px.
+
+### AI insights and questions
+
+- **Insights:**
+  - Each record states its reporting period and generation time.
+  - A record for another period is badged "Describes a different period" and names the period
+    it covers. A record whose data has changed is badged "Historical snapshot — data has
+    changed since".
+  - Each insight separates **Verified figures** (metric label and value) from Interpretation
+    and Suggested review, with limitations and allowlisted links.
+  - Saved insights are listed, and regeneration is explicit.
+- **Questions:**
+  - One input ("Ask about this period"), and starter questions that only fill the box.
+  - The answer block shows the question, an "Insufficient data for a firm answer" badge when
+    relevant, limitations, and "Data used: Financial summary · period …".
+
+### Automation monitoring
+
+- **Integration status:** In-app, Email, WhatsApp and Workflow engine (n8n) are status cells
+  (Active · Capture only — nothing is sent · Configured (not verified) · Disabled ·
+  Misconfigured) with the backend's detail text. The section names who processes jobs and
+  states that processing a job does not prove a message arrived. Job counts link to filtered
+  lists.
+- **Delivery jobs:** the state is read together with the delivery label:
+  - a "delivered" capture reads **Recorded — not sent**;
+  - a mock reads **Mock — not sent**;
+  - an n8n hand-over reads **Handed over — not verified**;
+  - a live provider reads **Accepted by provider**;
+  - Pending, Processing, Retry scheduled, Failed, Suppressed and Uncertain keep their backend
+    meaning.
+
+  Rows show the channel, masked recipient, reservation, attempts ("n of max"), created / last
+  attempt / next retry times, and safe error text. Details opens a drawer with attempts, the
+  provider reference and manual retries.
+
+- **Uncertain retry:** a dialog explains that the message may already have arrived and that
+  resending may duplicate it. It requires the "I understand this may send a duplicate message"
+  checkbox before "Send again anyway". Failed jobs retry directly; ineligible jobs have no
+  Retry.
+- **Captured messages:** a warning band ("no recipient received them"), "Captured — not sent"
+  on every message, and plain-text content in a `pre` (never HTML).
+- **Reminders:** one fieldset per reminder type with its toggle, a unit-labelled field and the
+  documented behaviour (no fees, nothing cancelled), plus timing safeguards. The confirmation
+  survives the form's remount on the new settings version.
+- **Waitlist and missed pickups:** tables.
+  - Waitlist entries read "Notified — no reservation yet", with a note that there is no hold.
+  - Missed pickups link to the reservation, show the time since pickup, and state that nothing
+    is cancelled or charged.
+
+### Support, notifications, settings, profile
+
+- **Support list:** a `DataTable` with the reference link and description excerpt, customer,
+  category, reservation, status, "No reply yet" (open and unanswered), opened and updated
+  times, and pagination.
+- **Support detail:**
+  - Main column: the customer's description, the customer-approved assistant summary (info
+    rule, labelled as such), shop responses, and the reply form.
+  - Aside: facts, status actions (Mark in progress / Mark resolved / Reopen) and status
+    history.
+- **Notifications:** the shared page with a vendor description ("Shop alerts …").
+- **Settings:**
+  - Rental policy (Availability, Late returns; "finalised charges never change") with Policy
+    history.
+  - "Configured elsewhere" links (reminders, profile) instead of duplicated fields.
+  - **AI providers and usage:** provider cells, 24 h and 7-day request, error and token
+    counts, a per-feature table, limits, and the backend's no-cost note. No keys, prompts or
+    conversations.
+- **Profile:** account details and the shared `useProfileForm`, inside the workspace.

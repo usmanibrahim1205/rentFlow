@@ -573,10 +573,9 @@ describe('vendor support queue', () => {
       'GET /vendor/ai/usage': { body: { usage: { last24h: usage, last7d: usage } } },
     });
     const { router } = renderApp('/vendor/support');
-    expect(
-      await screen.findByText('Mock — deterministic test assistant, not real AI'),
-    ).toBeTruthy();
-    expect(screen.getByText(/AI_PROVIDER_ERROR × 1/)).toBeTruthy();
+    // Phase 9E: AI status and usage moved to Settings; the queue is a captioned table.
+    expect(await screen.findByRole('table', { name: 'Support requests' })).toBeTruthy();
+    expect(screen.getByText('No reply yet')).toBeTruthy();
     fireEvent.click(await screen.findByText('SUP-ABC234'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/vendor/support/SUP-ABC234'));
     fireEvent.change(await screen.findByLabelText('Reply to the customer'), {

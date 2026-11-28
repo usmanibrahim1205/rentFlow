@@ -300,15 +300,19 @@ test.describe.serial('rental lifecycle end to end', () => {
 
   test('17. the failed unit is in maintenance and can be restored after verification', async () => {
     await vendor.goto('/vendor/maintenance');
-    const item = vendor.getByTestId(`maintenance-${CODES[1]}`);
-    await expect(item).toContainText('Rear screen does not light up');
+    // Phase 9E: records are a table; actions open in a side panel.
+    const row = vendor.getByRole('row', { name: new RegExp(CODES[1]) });
+    await expect(row).toContainText('Rear screen does not light up');
+    await row.getByRole('button', { name: `Manage ${CODES[1]}` }).click();
+    const item = vendor.getByRole('dialog', { name: `Maintenance · ${CODES[1]}` });
     await item.getByRole('button', { name: 'Complete…' }).click();
     const form = item.getByRole('form', { name: `Complete maintenance of ${CODES[1]}` });
     await form.getByRole('button', { name: 'Complete maintenance' }).click();
     await expect(item.getByText('Confirm you verified the unit condition')).toBeVisible();
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: 'Complete maintenance' }).click();
-    await expect(item.getByText('Completed')).toBeVisible();
+    await expect(item.getByText('Returned to service')).toBeVisible();
+    await expect(item.getByRole('button', { name: 'Complete…' })).toHaveCount(0);
   });
 
   test('authorization: customers cannot act as staff or read other customers’ charges', async () => {

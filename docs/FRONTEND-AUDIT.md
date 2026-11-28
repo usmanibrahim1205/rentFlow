@@ -432,3 +432,57 @@ Remaining:
   - AI inspection assist, maintenance and equipment health, automation, support, notifications, settings and profile are inside the new shell but keep their 9A content.
 - **Not reworked in 9D:** the equipment form, equipment detail, unit pages and package management kept their structure. They are on the shared header and tokens with zero overflow; deeper restructuring was left out.
 - **9F:** remove the `accent` and `paper` aliases and do a whole-app consistency pass.
+
+## 13. Phase 9E status (advanced vendor interfaces)
+
+Done (patterns in DESIGN-SYSTEM.md §12):
+
+- **AI inspection assist:**
+  - the context line, condition on record, and before/after evidence comparison;
+  - a "will be analysed" summary, the explicit request, provider-disabled and usage-limit
+    states;
+  - findings worded as potential issues needing physical verification, plus evidence
+    references;
+  - review shown as drafts, history and outdated badges.
+- **Maintenance:**
+  - the records table with all backend status filters and a record drawer (notes, start,
+    complete with verification);
+  - the fault-report dialog;
+  - equipment health with an indicators drawer, with AI interpretation kept separate.
+- **Analytics:**
+  - period selection with Karachi dates, comparison and invalid-range states;
+  - six section tabs and financial definitions kept separate;
+  - utilization shown without zero-filling;
+  - the Intelligence area (insights with period and historical labels, and focused
+    questions).
+- **Automation:**
+  - honest provider and delivery states, and a job-detail drawer;
+  - the acknowledged uncertain retry;
+  - captured messages labelled as not sent;
+  - sectioned reminders, plus waitlist and missed-pickup tables.
+- **Support:** the list table, and a detail page with an aside (facts, status actions,
+  history).
+- **Other pages:** notifications (vendor description); settings (rental policy, history,
+  "configured elsewhere", and AI providers and usage moved here from Support); profile.
+- **Fixed:**
+  - **Analytics overflow:** the `sr-only` class sat on a `<table>`, which ignores
+    `width: 1px`. It now sits on a wrapper `div`, so the table stays available to screen
+    readers.
+  - **Analytics dates:** two quick date edits overwrote each other.
+  - **Reminder settings:** the confirmation disappeared because the form remounted.
+  - **AI inspection panel:** the draft button forced a 380 px column at 320 px.
+  - **Utilization:** null category utilization was charted as 0%.
+- **Test flake fixed:** a pre-existing frontend test asserted the register heading before its
+  lazily loaded page rendered.
+
+Remaining for 9F:
+
+- **Structural review:** the equipment form, equipment detail, unit pages and package
+  management.
+- **Cleanup:** remove the `accent` and `paper` aliases, and consolidate `PageHeader` and
+  `AccountHeader` naming.
+- **Whole-app pass:** consistency across the app, and measured performance and accessibility
+  audits (no browser performance measurements were taken in 9E).
+- **Delivery states:** failed and uncertain delivery jobs can't be produced on the isolated
+  e2e stack. They are verified with mocked API responses in unit tests, and the screenshots of
+  them use intercepted responses (named `*-simulated`).
