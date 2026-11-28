@@ -1,27 +1,46 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
+import CheckboxField from '../../components/form/CheckboxField.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextField from '../../components/form/TextField.jsx';
-import EmptyState from '../../components/ui/EmptyState.jsx';
+import Button from '../../components/ui/Button.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
+import Dialog from '../../components/ui/Dialog.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
-import { formatPKR, MAINTENANCE_STATUS_LABELS, parseRupees } from '../../lib/format.js';
+import { TabPanel, Tabs } from '../../components/ui/Tabs.jsx';
+import {
+  CONDITION_LABELS,
+  formatPKR,
+  MAINTENANCE_STATUS_LABELS,
+  parseRupees,
+} from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
-import { operationsApi } from './operations.api.js';
-import { OperationError } from './shared.jsx';
-import { CONDITION_OPTIONS, useOperation } from './operations.utils.js';
 import MaintenanceHealth from '../vendor-ai/MaintenanceHealth.jsx';
+import { operationsApi } from './operations.api.js';
+import { CONDITION_OPTIONS, useOperation } from './operations.utils.js';
+import { OperationError } from './shared.jsx';
 
-const TONES = { open: 'warning', in_progress: 'warning', completed: 'neutral' };
+const TONES = { open: 'warning', in_progress: 'info', completed: 'neutral' };
+const STATUS_FILTERS = [
+  { value: 'active', label: 'Open and in progress' },
+  { value: 'open', label: 'Open' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'all', label: 'All records' },
+];
+const SOURCE_LABELS = { inspection: 'Failed inspection', manual: 'Reported by staff' };
+const OUTCOME_LABELS = {
+  restore: 'Returned to service',
+  keep_out_of_service: 'Kept out of service',
+};
+const sourceLabel = (s) => SOURCE_LABELS[s?.type] ?? String(s?.type ?? '—').replaceAll('_', ' ');
 
-function RecordActions({ record, onChange }) {
-  const [note, setNote] = useState('');
-  const [completing, setCompleting] = useState(false);
+function CompleteForm({ record, onDone }) {
   const [form, setForm] = useState({
     conditionVerified: false,
     conditionGrade: 'good',
@@ -30,130 +49,215 @@ function RecordActions({ record, onChange }) {
     actualCost: '',
   });
   const op = useOperation();
+  const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
+  return (
+    <form
+      aria-label={`Complete maintenance of ${record.unit.assetCode}`}
+      className="space-y-3 border border-line bg-canvas p-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const result = await op.run(() =>
+          operationsApi.completeMaintenance(record.id, {
+            conditionVerified: form.conditionVerified,
+            conditionGrade: form.conditionGrade,
+            notes: form.notes.trim(),
+            outcome: form.outcome,
+            ...(parseRupees(form.actualCost) !== null && {
+              actualCost: parseRupees(form.actualCost),
+            }),
+          }),
+        );
+        if (result?.maintenance) onDone(result.maintenance);
+      }}
+    >
+      <h3 className="type-label text-ink">Complete and verify</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SelectField
+          label="Verified condition"
+          value={form.conditionGrade}
+          onChange={set('conditionGrade')}
+          options={CONDITION_OPTIONS}
+        />
+        <SelectField
+          label="Outcome"
+          value={form.outcome}
+          onChange={set('outcome')}
+          options={[
+            { value: 'restore', label: 'Return to service' },
+            { value: 'keep_out_of_service', label: 'Keep out of service' },
+          ]}
+        />
+      </div>
+      <TextField
+        label="Actual cost (Rs)"
+        inputMode="numeric"
+        optional
+        value={form.actualCost}
+        onChange={set('actualCost')}
+      />
+      <TextField label="Verification notes" value={form.notes} onChange={set('notes')} />
+      <CheckboxField
+        label="I checked the unit and its condition is as recorded"
+        checked={form.conditionVerified}
+        onChange={(e) => setForm((f) => ({ ...f, conditionVerified: e.target.checked }))}
+      />
+      <p className="type-caption text-ink-soft">
+        Completing maintenance does not resolve flagged reservations — check each one. A retired
+        unit is never returned to service from here.
+      </p>
+      <OperationError error={op.error} />
+      <Button type="submit" loading={op.busy}>
+        Complete maintenance
+      </Button>
+    </form>
+  );
+}
+
+/** Record detail and its permitted actions (start, notes, complete), in a side panel. */
+function RecordDetail({ record, onChange }) {
+  const [note, setNote] = useState('');
+  const [completing, setCompleting] = useState(false);
+  const op = useOperation();
   const done = async (call) => {
     const result = await op.run(call);
     if (result?.maintenance) onChange(result.maintenance);
+    return result;
   };
-
-  if (record.status === 'completed') return null;
-  return (
-    <div className="mt-3 space-y-3">
-      <OperationError error={op.error} />
-      <div className="flex flex-wrap gap-2">
-        {record.status === 'open' && (
-          <button
-            type="button"
-            className={buttonStyles.small}
-            onClick={() => done(() => operationsApi.startMaintenance(record.id))}
-          >
-            Start work
-          </button>
-        )}
-        <button
-          type="button"
-          className={buttonStyles.small}
-          onClick={() => setCompleting((v) => !v)}
-        >
-          Complete…
-        </button>
-      </div>
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          done(() => operationsApi.addMaintenanceNote(record.id, { text: note.trim() })).then(() =>
-            setNote(''),
-          );
-        }}
+  const rows = [
+    ['Equipment', record.equipment.name ?? '—'],
+    [
+      'Unit',
+      <Link
+        key="u"
+        to={`/vendor/units/${record.unit.id}`}
+        className="font-mono underline underline-offset-4"
       >
-        <TextField
-          label="Work note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className="flex-1"
-        />
-        <button type="submit" className={buttonStyles.secondary} disabled={!note.trim()}>
-          Add note
-        </button>
-      </form>
-      {completing && (
-        <form
-          aria-label={`Complete maintenance of ${record.unit.assetCode}`}
-          className="space-y-3 rounded-md border border-line p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            done(() =>
-              operationsApi.completeMaintenance(record.id, {
-                conditionVerified: form.conditionVerified,
-                conditionGrade: form.conditionGrade,
-                notes: form.notes.trim(),
-                outcome: form.outcome,
-                ...(parseRupees(form.actualCost) !== null && {
-                  actualCost: parseRupees(form.actualCost),
-                }),
-              }),
-            );
-          }}
+        {record.unit.assetCode}
+      </Link>,
+    ],
+    ['Unit condition', CONDITION_LABELS[record.unit.conditionGrade] ?? '—'],
+    ['Source', sourceLabel(record.source)],
+    [
+      'Reservation',
+      record.source.reservation ? (
+        <Link
+          key="r"
+          to={`/vendor/reservations/${record.source.reservation}`}
+          className="underline underline-offset-4"
         >
-          <div className="grid gap-3 sm:grid-cols-3">
-            <SelectField
-              label="Verified condition"
-              value={form.conditionGrade}
-              onChange={(e) => setForm((f) => ({ ...f, conditionGrade: e.target.value }))}
-              options={CONDITION_OPTIONS}
-            />
-            <SelectField
-              label="Outcome"
-              value={form.outcome}
-              onChange={(e) => setForm((f) => ({ ...f, outcome: e.target.value }))}
-              options={[
-                { value: 'restore', label: 'Return to service' },
-                { value: 'keep_out_of_service', label: 'Keep out of service' },
-              ]}
-            />
-            <TextField
-              label="Actual cost (Rs)"
-              inputMode="numeric"
-              value={form.actualCost}
-              onChange={(e) => setForm((f) => ({ ...f, actualCost: e.target.value }))}
-            />
+          Open reservation
+        </Link>
+      ) : (
+        'None'
+      ),
+    ],
+    ['Opened', formatDateTime(record.openedAt)],
+    ['Work started', formatDateTime(record.startedAt)],
+    ['Completed', formatDateTime(record.completedAt)],
+    ['Estimated cost', formatPKR(record.estimatedCost)],
+    ['Actual cost', formatPKR(record.actualCost)],
+    ['Outcome', OUTCOME_LABELS[record.outcome] ?? '—'],
+  ];
+  return (
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <StatusBadge tone={TONES[record.status]}>
+          {MAINTENANCE_STATUS_LABELS[record.status]}
+        </StatusBadge>
+        <p className="text-base text-ink">{record.fault}</p>
+      </div>
+      <dl className="divide-y divide-line border-y border-line">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between gap-4 py-1.5">
+            <dt className="text-ink-soft">{k}</dt>
+            <dd className="text-right tabular-nums">{v}</dd>
           </div>
-          <TextField
-            label="Verification notes"
-            value={form.notes}
-            onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-          />
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={form.conditionVerified}
-              onChange={(e) => setForm((f) => ({ ...f, conditionVerified: e.target.checked }))}
+        ))}
+      </dl>
+      {record.verification && (
+        <p className="text-ink-soft">
+          Verified {formatDateTime(record.verification.verifiedAt)} as{' '}
+          {CONDITION_LABELS[record.verification.conditionGrade] ??
+            record.verification.conditionGrade}
+          {record.verification.notes ? ` — ${record.verification.notes}` : ''}
+        </p>
+      )}
+      <section aria-labelledby="work-notes">
+        <h3 id="work-notes" className="type-label text-ink">
+          Work notes
+        </h3>
+        {record.notes.length === 0 ? (
+          <p className="mt-1 text-muted">No notes yet.</p>
+        ) : (
+          <ol className="mt-2 space-y-2 border-l border-line pl-3">
+            {record.notes.map((n, i) => (
+              <li key={i}>
+                <p>{n.text}</p>
+                <p className="type-caption text-muted">{formatDateTime(n.at)}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      {record.status !== 'completed' && (
+        <div className="space-y-4 border-t border-line pt-4">
+          <OperationError error={op.error} />
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              done(() => operationsApi.addMaintenanceNote(record.id, { text: note.trim() })).then(
+                (r) => r && setNote(''),
+              );
+            }}
+          >
+            <TextField
+              label="Work note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              className="min-w-0 flex-1"
             />
-            I checked the unit and its condition is as recorded
-          </label>
-          <button type="submit" className={buttonStyles.primary} disabled={op.busy}>
-            Complete maintenance
-          </button>
-        </form>
+            <Button type="submit" variant="secondary" disabled={!note.trim() || op.busy}>
+              Add note
+            </Button>
+          </form>
+          <div className="flex flex-wrap gap-2">
+            {record.status === 'open' && (
+              <Button
+                variant="secondary"
+                disabled={op.busy}
+                onClick={() => done(() => operationsApi.startMaintenance(record.id))}
+              >
+                Start work
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              aria-expanded={completing}
+              onClick={() => setCompleting((v) => !v)}
+            >
+              Complete…
+            </Button>
+          </div>
+          {completing && <CompleteForm record={record} onDone={onChange} />}
+        </div>
       )}
     </div>
   );
 }
 
-function OpenMaintenanceForm({ onDone }) {
-  const [params] = useSearchParams();
+function OpenMaintenanceForm({ initialUnit, onDone }) {
   const [form, setForm] = useState({
-    unit: params.get('unit') ?? '',
+    unit: initialUnit,
     fault: '',
     faultHold: false,
     estimatedCost: '',
   });
-  const [affected, setAffected] = useState(null);
   const op = useOperation();
   return (
     <form
       aria-label="Report a fault"
-      className="space-y-3 border-y border-line py-4"
+      className="space-y-4"
       onSubmit={async (event) => {
         event.preventDefault();
         const result = await op.run(() =>
@@ -166,188 +270,250 @@ function OpenMaintenanceForm({ onDone }) {
             }),
           }),
         );
-        if (result) {
-          setAffected(result.affectedReservations);
-          setForm({ unit: '', fault: '', faultHold: false, estimatedCost: '' });
-          onDone();
-        }
+        if (result) onDone(result);
       }}
     >
-      <h2 className="text-base font-semibold">Report a fault</h2>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <TextField
-          label="Unit id"
-          hint="Open a unit page and use “Report fault”, or paste its id"
-          value={form.unit}
-          onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
-        />
-        <TextField
-          label="Fault"
-          value={form.fault}
-          onChange={(e) => setForm((f) => ({ ...f, fault: e.target.value }))}
-        />
-        <TextField
-          label="Estimated cost (Rs)"
-          inputMode="numeric"
-          value={form.estimatedCost}
-          onChange={(e) => setForm((f) => ({ ...f, estimatedCost: e.target.value }))}
-        />
-      </div>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={form.faultHold}
-          onChange={(e) => setForm((f) => ({ ...f, faultHold: e.target.checked }))}
-        />
-        Fault hold: take the unit out of service even if it is booked (bookings are flagged for
-        replacement, never cancelled automatically)
-      </label>
+      <TextField
+        label="Unit id"
+        hint="Open a unit page and use “Report fault”, or paste its id."
+        value={form.unit}
+        onChange={(e) => setForm((f) => ({ ...f, unit: e.target.value }))}
+      />
+      <TextField
+        label="Fault"
+        value={form.fault}
+        onChange={(e) => setForm((f) => ({ ...f, fault: e.target.value }))}
+      />
+      <TextField
+        label="Estimated cost (Rs)"
+        inputMode="numeric"
+        optional
+        value={form.estimatedCost}
+        onChange={(e) => setForm((f) => ({ ...f, estimatedCost: e.target.value }))}
+      />
+      <CheckboxField
+        label="Fault hold: take the unit out of service even if it is booked"
+        description="Affected bookings are flagged for replacement, never cancelled automatically. A unit with a customer cannot be put on hold until it is returned."
+        checked={form.faultHold}
+        onChange={(e) => setForm((f) => ({ ...f, faultHold: e.target.checked }))}
+      />
       <OperationError error={op.error} />
-      <button type="submit" className={buttonStyles.primary} disabled={op.busy}>
+      <Button type="submit" loading={op.busy}>
         Open maintenance
-      </button>
-      {affected && affected.length > 0 && (
-        <p role="status" className="text-sm text-accent-strong">
-          Flagged reservations:{' '}
-          {affected.map((a) => (
-            <Link
-              key={a.id}
-              to={`/vendor/reservations/${a.id}`}
-              className="mr-2 font-mono underline"
-            >
-              {a.reference}
-            </Link>
-          ))}
-        </p>
-      )}
+      </Button>
     </form>
   );
 }
 
-/** `/vendor/maintenance` — maintenance records, fault reports and completion. */
-export default function MaintenancePage() {
+function Records({ refreshKey }) {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? 'active';
   const page = params.get('page') ?? '1';
   const list = useResource(
     (signal) => operationsApi.maintenance({ status, page }, { signal }),
-    `maintenance:${status}:${page}`,
+    `maintenance:${status}:${page}:${refreshKey}`,
   );
   const [overrides, setOverrides] = useState({});
+  const [openId, setOpenId] = useState(null);
   const items = (list.data?.items ?? []).map((item) => overrides[item.id] ?? item);
+  const openRecord = items.find((r) => r.id === openId);
+  const update = (updated) => setOverrides((o) => ({ ...o, [updated.id]: updated }));
+
+  const columns = [
+    {
+      key: 'unit',
+      header: 'Unit',
+      render: (r) => (
+        <div className="min-w-0">
+          <Link
+            to={`/vendor/units/${r.unit.id}`}
+            className="font-mono font-medium underline-offset-4 hover:underline"
+          >
+            {r.unit.assetCode}
+          </Link>
+          <p className="text-ink-soft">{r.equipment.name}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => (
+        <StatusBadge tone={TONES[r.status]}>{MAINTENANCE_STATUS_LABELS[r.status]}</StatusBadge>
+      ),
+    },
+    {
+      key: 'fault',
+      header: 'Fault',
+      width: '30%',
+      render: (r) => <p className="line-clamp-2 break-words">{r.fault}</p>,
+    },
+    {
+      key: 'source',
+      header: 'Source',
+      render: (r) => (
+        <div>
+          <p>{sourceLabel(r.source)}</p>
+          {r.source.reservation && (
+            <Link
+              to={`/vendor/reservations/${r.source.reservation}`}
+              className="type-caption underline underline-offset-4"
+            >
+              Reservation
+            </Link>
+          )}
+        </div>
+      ),
+    },
+    { key: 'opened', header: 'Opened', render: (r) => formatDateTime(r.openedAt) },
+    {
+      key: 'cost',
+      header: 'Cost',
+      numeric: true,
+      render: (r) =>
+        r.actualCost !== null ? (
+          formatPKR(r.actualCost)
+        ) : r.estimatedCost !== null ? (
+          <span className="text-ink-soft">est. {formatPKR(r.estimatedCost)}</span>
+        ) : (
+          '—'
+        ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'right',
+      render: (r) => (
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-haspopup="dialog"
+          aria-label={`Manage ${r.unit.assetCode}`}
+          onClick={() => setOpenId(r.id)}
+        >
+          {r.status === 'completed' ? 'View' : 'Manage'}
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <SelectField
+          label="Status"
+          className="w-full sm:w-56"
+          value={status}
+          onChange={(e) => setParams({ status: e.target.value })}
+          options={STATUS_FILTERS}
+        />
+      </div>
+      {list.status === 'error' ? (
+        <LoadError error={list.error} onRetry={list.reload} what="maintenance records" />
+      ) : !list.data ? (
+        <LoadingState label="Loading maintenance" />
+      ) : (
+        <DataTable
+          caption="Maintenance records"
+          columns={columns}
+          rows={items}
+          minWidth="52rem"
+          empty="No maintenance records match this filter."
+        />
+      )}
+      {list.data && (
+        <Pagination
+          pagination={list.data.pagination}
+          label="records"
+          onPageChange={(p) => setParams({ status, page: String(p) })}
+        />
+      )}
+      <Dialog
+        open={Boolean(openRecord)}
+        onClose={() => setOpenId(null)}
+        placement="right"
+        title={openRecord ? `Maintenance · ${openRecord.unit.assetCode}` : 'Maintenance'}
+      >
+        {openRecord && <RecordDetail record={openRecord} onChange={update} />}
+      </Dialog>
+    </div>
+  );
+}
+
+/** `/vendor/maintenance` — maintenance records, fault reports and equipment health. */
+export default function MaintenancePage() {
+  const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'health' ? 'health' : 'records';
-  const tabClass = (active) =>
-    `-mb-px border-b-2 pb-2 text-sm ${active ? 'border-ink font-medium' : 'border-transparent text-muted hover:text-ink'}`;
+  const unitParam = params.get('unit') ?? '';
+  const [reporting, setReporting] = useState(Boolean(unitParam));
+  const [opened, setOpened] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Maintenance"
         meta={<span>Units out of service, their repair history and equipment health.</span>}
+        actions={
+          <Button aria-haspopup="dialog" onClick={() => setReporting(true)}>
+            Report a fault
+          </Button>
+        }
       />
-      <div
-        role="tablist"
-        aria-label="Maintenance views"
-        className="mb-4 flex gap-6 border-b border-line"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'records'}
-          className={tabClass(tab === 'records')}
-          onClick={() => setParams({})}
+      {opened && (
+        <div
+          role="status"
+          className="mb-4 border-l-2 border-warning bg-warning-soft px-3 py-2 text-sm text-warning-ink"
         >
-          Records
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'health'}
-          className={tabClass(tab === 'health')}
-          onClick={() => setParams({ tab: 'health' })}
-        >
-          Equipment health
-        </button>
-      </div>
-      {tab === 'health' ? (
-        <MaintenanceHealth />
-      ) : (
-        <>
-          <OpenMaintenanceForm onDone={list.reload} />
-          <div className="py-4">
-            <select
-              aria-label="Maintenance status"
-              className={filterSelectStyles}
-              value={status}
-              onChange={(e) => setParams({ status: e.target.value })}
-            >
-              <option value="active">Open + in progress</option>
-              <option value="completed">Completed</option>
-              <option value="all">All</option>
-            </select>
-          </div>
-          {list.status === 'error' ? (
-            <LoadError error={list.error} onRetry={list.reload} what="maintenance records" />
-          ) : !list.data ? (
-            <LoadingState label="Loading maintenance" />
-          ) : items.length === 0 ? (
-            <EmptyState title="No maintenance records" />
-          ) : (
-            <ul className="divide-y divide-line">
-              {items.map((record) => (
-                <li
-                  key={record.id}
-                  className="py-4 text-sm"
-                  data-testid={`maintenance-${record.unit.assetCode}`}
+          Maintenance opened for {opened.maintenance?.unit?.assetCode ?? 'the unit'}.
+          {opened.affectedReservations?.length > 0 && (
+            <>
+              {' '}
+              Flagged reservations (nothing was changed automatically — replace or reassign units
+              from each reservation):{' '}
+              {opened.affectedReservations.map((a) => (
+                <Link
+                  key={a.id}
+                  to={`/vendor/reservations/${a.id}`}
+                  className="mr-2 font-mono underline"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <Link
-                        to={`/vendor/units/${record.unit.id}`}
-                        className="font-mono font-medium underline"
-                      >
-                        {record.unit.assetCode}
-                      </Link>{' '}
-                      <span className="text-ink-soft">{record.equipment.name}</span>
-                    </div>
-                    <StatusBadge tone={TONES[record.status]}>
-                      {MAINTENANCE_STATUS_LABELS[record.status]}
-                    </StatusBadge>
-                  </div>
-                  <p className="mt-1">{record.fault}</p>
-                  <p className="text-xs text-muted">
-                    Opened {formatDateTime(record.openedAt)} · source{' '}
-                    {record.source.type.replace('_', ' ')}
-                    {record.estimatedCost !== null &&
-                      ` · estimate ${formatPKR(record.estimatedCost)}`}
-                    {record.actualCost !== null && ` · cost ${formatPKR(record.actualCost)}`}
-                    {record.outcome && ` · ${record.outcome.replaceAll('_', ' ')}`}
-                  </p>
-                  {record.notes.length > 0 && (
-                    <ul className="mt-1 list-disc pl-5 text-xs text-ink-soft">
-                      {record.notes.map((n, i) => (
-                        <li key={i}>
-                          {n.text} <span className="text-muted">({formatDateTime(n.at)})</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <RecordActions
-                    record={record}
-                    onChange={(updated) => setOverrides((o) => ({ ...o, [updated.id]: updated }))}
-                  />
-                </li>
+                  {a.reference}
+                </Link>
               ))}
-            </ul>
+            </>
           )}
-          {list.data && (
-            <Pagination
-              pagination={list.data.pagination}
-              onPageChange={(p) => setParams({ status, page: String(p) })}
-            />
-          )}
-        </>
+        </div>
       )}
+      <Tabs
+        idBase="maintenance"
+        label="Maintenance views"
+        value={tab}
+        onChange={(id) => setParams(id === 'health' ? { tab: 'health' } : {})}
+        items={[
+          { id: 'records', label: 'Records' },
+          { id: 'health', label: 'Equipment health' },
+        ]}
+      />
+      <TabPanel idBase="maintenance" id={tab} className="pt-5">
+        {tab === 'health' ? <MaintenanceHealth /> : <Records refreshKey={refreshKey} />}
+      </TabPanel>
+      <Dialog
+        open={reporting}
+        onClose={() => setReporting(false)}
+        title="Report a fault"
+        description="Opens a maintenance record for one physical unit."
+      >
+        {reporting && (
+          <OpenMaintenanceForm
+            initialUnit={unitParam}
+            onDone={(result) => {
+              setReporting(false);
+              setOpened(result);
+              setRefreshKey((k) => k + 1);
+            }}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }

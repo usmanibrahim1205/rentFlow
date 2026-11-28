@@ -24,7 +24,7 @@ function ago(value) {
 /**
  * `/account/notifications` and `/vendor/notifications` — own notifications
  * only. Customers see it inside the account layout (Phase 9C); vendors keep
- * the 9A page frame until 9D. Reading and the header count stay in sync via
+ * the shared page header inside VendorShell (9E). Reading and the header count stay in sync via
  * notifyNotificationsChanged().
  */
 export default function NotificationsPage() {
@@ -80,7 +80,16 @@ export default function NotificationsPage() {
           actions={markAllButton}
         />
       ) : (
-        <PageHeader title="Notifications" actions={markAllButton} />
+        <PageHeader
+          title="Notifications"
+          meta={
+            <span>
+              Shop alerts: new requests, overdue rentals, failed inspections, maintenance and
+              delivery problems. Open one to go straight to the record.
+            </span>
+          }
+          actions={markAllButton}
+        />
       )}
       <nav aria-label="Show" className="mt-4 flex gap-6 border-b border-line">
         {[

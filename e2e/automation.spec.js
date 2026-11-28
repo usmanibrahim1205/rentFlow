@@ -71,6 +71,8 @@ test.describe.serial('automation, notifications and waitlist', () => {
   });
 
   test('1. customer submits a reservation and receives an in-app acknowledgement', async () => {
+    // Waits for the background worker; allow for a busy, fully parallel suite.
+    test.setTimeout(60_000);
     await register(alice, 'Alice Notified', `auto.${run}`);
     aliceRef = await reserve(alice, cameraSlug, P1);
     await alice.goto('/account/notifications');
@@ -185,7 +187,7 @@ test.describe.serial('automation, notifications and waitlist', () => {
     ).toBeVisible();
     await expect(vendor.getByTestId('job').first()).toBeVisible();
     await expect(vendor.getByText('Captured (not sent)').first()).toBeVisible();
-    await vendor.getByRole('button', { name: 'Captured messages' }).click();
+    await vendor.getByRole('tab', { name: 'Captured messages' }).click();
     await expect(vendor.getByText(/No email or WhatsApp message left this computer/)).toBeVisible();
     await expect(vendor.getByTestId('captured').first()).toBeVisible();
     // Other suites capture messages in parallel, so look for ours across all pages.

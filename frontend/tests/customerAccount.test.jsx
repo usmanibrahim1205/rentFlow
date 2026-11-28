@@ -88,7 +88,9 @@ describe('customer authentication screens', () => {
     expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('link', { name: 'Create an account' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/register'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Create your account' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create your account' }),
+    ).toBeTruthy();
   });
 
   it('tells customers coming from the cart that their selection is kept', async () => {

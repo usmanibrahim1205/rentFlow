@@ -551,8 +551,12 @@ describe('maintenance and settings', () => {
       },
     });
     renderApp('/vendor/maintenance');
-    const item = await screen.findByTestId('maintenance-CAM-001');
-    expect(within(item).getByText('Sensor dead')).toBeTruthy();
+    // Phase 9E: a captioned table; the record's actions open in a side panel.
+    const table = await screen.findByRole('table', { name: 'Maintenance records' });
+    const row = within(table).getByRole('row', { name: /CAM-001/ });
+    expect(within(row).getByText('Sensor dead')).toBeTruthy();
+    fireEvent.click(within(row).getByRole('button', { name: 'Manage CAM-001' }));
+    const item = screen.getByRole('dialog', { name: 'Maintenance · CAM-001' });
     fireEvent.click(within(item).getByRole('button', { name: 'Complete…' }));
     const form = within(item).getByRole('form', { name: 'Complete maintenance of CAM-001' });
     fireEvent.click(within(form).getByRole('button', { name: 'Complete maintenance' }));
