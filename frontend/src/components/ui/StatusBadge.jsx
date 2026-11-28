@@ -23,13 +23,16 @@ const STATUS_TONES = {
   retired: 'neutral',
 };
 
-export default function StatusBadge({ status, tone, children, marker = true }) {
+// `wrap` lets long labels (e.g. AI source notes) wrap on narrow screens instead of overflowing.
+export default function StatusBadge({ status, tone, children, marker = true, wrap = false }) {
   const key = ALIASES[tone] ?? tone ?? STATUS_TONES[status] ?? 'neutral';
   const resolved = TONES[key] ?? TONES.neutral;
   return (
     <span
       data-tone={key}
-      className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium whitespace-nowrap ${resolved.box}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium ${
+        wrap ? 'text-left whitespace-normal' : 'whitespace-nowrap'
+      } ${resolved.box}`}
     >
       {marker && <span aria-hidden="true" className={`size-1.5 shrink-0 ${resolved.mark}`} />}
       {children ?? status}

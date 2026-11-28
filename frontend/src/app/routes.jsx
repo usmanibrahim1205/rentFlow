@@ -92,7 +92,10 @@ export const routes = [
                 path: 'account',
                 lazy: lazyPage(() => import('../features/account/AccountLayout.jsx')),
                 children: [
-                  { index: true, lazy: ProfilePage },
+                  {
+                    index: true,
+                    lazy: lazyPage(() => import('../features/account/CustomerProfilePage.jsx')),
+                  },
                   {
                     path: 'reservations',
                     lazy: lazyPage(() => import('../features/rental/MyReservationsPage.jsx')),

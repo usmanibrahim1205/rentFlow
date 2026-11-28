@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, inputStyles } from '../../components/ui/styles.js';
-import { assetUrl } from '../../lib/config.js';
+import { Plus } from 'lucide-react';
+import Button from '../../components/ui/Button.jsx';
+import { buttonClass, buttonStyles, inputStyles } from '../../components/ui/styles.js';
+import ProductImage from '../catalog/ProductImage.jsx';
+import QuoteSummary from '../rental/QuoteSummary.jsx';
 import { formatPKR } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
 import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
@@ -17,42 +20,51 @@ import { actionHref, SUPPORT_CATEGORY_LABELS, supportApi, toCartPeriod } from '.
  * Nothing is added to the cart or submitted without an explicit click.
  */
 
+/** Date-specific availability as verified by the server — or explicitly "not checked". */
 function Availability({ availability }) {
   if (!availability || availability.status === 'unchecked') {
-    return <StatusBadge tone="neutral">Availability not checked</StatusBadge>;
+    return (
+      <StatusBadge tone="neutral" wrap>
+        Availability not checked
+      </StatusBadge>
+    );
   }
   return availability.status === 'available' ? (
-    <StatusBadge tone="positive">Available for the checked dates</StatusBadge>
+    <StatusBadge tone="positive" wrap>
+      Available for the checked dates
+    </StatusBadge>
   ) : (
-    <StatusBadge tone="negative">
+    <StatusBadge tone="negative" wrap>
       Not available ({availability.availableQuantity} of {availability.requestedQuantity} free)
     </StatusBadge>
   );
 }
 
+/**
+ * One recommended / alternative item in the storefront's visual language:
+ * real catalogue photo (ProductImage, with fallback), real name and link, and
+ * the VERIFIED catalogue price — never a model-written figure.
+ */
 function EquipmentCard({ equipment, children, footer }) {
   return (
-    <li className="flex gap-3 border border-line bg-surface p-3">
-      {equipment.imageUrl ? (
-        <img
-          src={assetUrl(equipment.imageUrl)}
-          alt=""
-          className="h-16 w-16 shrink-0 object-cover"
-          loading="lazy"
-        />
-      ) : (
-        <div className="h-16 w-16 shrink-0 bg-line/60" aria-hidden="true" />
-      )}
-      <div className="min-w-0 flex-1 space-y-1">
+    <li className="flex min-w-0 gap-3 border-t border-line pt-3">
+      <ProductImage
+        image={equipment.imageUrl ? { url: equipment.imageUrl } : null}
+        alt=""
+        ratio="aspect-square"
+        sizes="80px"
+        className="w-20 shrink-0 [&_span]:hidden"
+      />
+      <div className="min-w-0 flex-1 space-y-1.5">
         <Link
           to={`/equipment/${equipment.slug}`}
-          className="font-medium break-words underline-offset-4 hover:underline"
+          className="block font-medium break-words underline-offset-4 hover:underline"
         >
           {equipment.name}
         </Link>
-        <p className="text-xs text-muted">
-          {formatPKR(equipment.pricing.dailyRate)} per day · deposit{' '}
-          {formatPKR(equipment.pricing.securityDeposit)}
+        <p className="text-xs text-ink-soft tabular-nums">
+          <span className="font-semibold text-ink">{formatPKR(equipment.pricing.dailyRate)}</span> /
+          day · {formatPKR(equipment.pricing.securityDeposit)} refundable deposit
         </p>
         {children}
         {footer}
@@ -61,6 +73,7 @@ function EquipmentCard({ equipment, children, footer }) {
   );
 }
 
+/** Explicit add-to-cart. Nothing is added automatically; the cart re-quotes everything. */
 function AddToCartButton({ items, period, label = 'Add to rental cart' }) {
   const cart = useRentalCart();
   const [added, setAdded] = useState(false);
@@ -73,24 +86,24 @@ function AddToCartButton({ items, period, label = 'Add to rental cart' }) {
     setAdded(true);
   }
   return added ? (
-    <p role="status" className="text-xs text-success">
+    <p role="status" className="text-xs text-success-ink">
       Added.{' '}
-      <Link to="/rental" className="underline underline-offset-2">
+      <Link to="/rental" className="font-medium underline underline-offset-2">
         Review your rental
       </Link>{' '}
       — the price and availability are checked again there.
     </p>
   ) : (
-    <button type="button" className={buttonStyles.small} onClick={add} disabled={!items.length}>
+    <Button variant="secondary" size="sm" icon={Plus} onClick={add} disabled={!items.length}>
       {label}
-    </button>
+    </Button>
   );
 }
 
 function Recommendations({ list }) {
   return (
     <section aria-label="Recommended equipment">
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
         {list.map((r) => (
           <EquipmentCard
             key={r.equipment.slug}
@@ -127,8 +140,9 @@ function Bundle({ bundle }) {
     setRows((list) => list.map((r) => (r.slug === slug ? { ...r, ...patch } : r)));
   const quote = bundle.quote;
   return (
-    <section aria-label="Suggested bundle" className="border border-line p-3">
-      <h3 className="font-medium">{bundle.title}</h3>
+    <section aria-label="Suggested bundle" className="border border-line bg-surface p-4">
+      <p className="type-overline text-muted">AI-suggested bundle</p>
+      <h3 className="mt-1 type-section break-words">{bundle.title}</h3>
       <p className="text-xs text-muted">
         A temporary suggestion built from the catalogue — not a shop package and not a reservation.
       </p>
@@ -136,7 +150,7 @@ function Bundle({ bundle }) {
         {rows.map((r) => (
           <li
             key={r.slug}
-            className={`flex flex-wrap items-center gap-3 py-2 ${r.keep ? '' : 'opacity-50'}`}
+            className={`flex flex-wrap items-center gap-3 py-3 ${r.keep ? '' : 'opacity-50'}`}
           >
             <div className="min-w-0 flex-1">
               <Link
@@ -164,7 +178,7 @@ function Bundle({ bundle }) {
                     quantity: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
                   })
                 }
-                className={`${inputStyles} w-16 py-1`}
+                className={`${inputStyles} min-h-9! w-16 py-1`}
               />
             </label>
             <button
@@ -179,27 +193,16 @@ function Bundle({ bundle }) {
         ))}
       </ul>
       {quote && (
-        <dl className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-ink-soft">Rental charge</dt>
-            <dd className="tabular-nums">{formatPKR(quote.totals.rentalSubtotal)}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt className="text-ink-soft">Refundable security deposit</dt>
-            <dd className="tabular-nums">{formatPKR(quote.totals.depositTotal)}</dd>
-          </div>
-          <div className="flex justify-between font-medium">
-            <dt>Total payable</dt>
-            <dd className="tabular-nums">{formatPKR(quote.totals.totalPayable)}</dd>
-          </div>
-          <p className="text-xs text-muted">
+        <div className="mt-3 text-sm">
+          <QuoteSummary pricing={quote.totals} />
+          <p className="mt-2 text-xs text-muted">
             Quote for {formatDateTime(quote.startAt)} → {formatDateTime(quote.endAt)}
             {edited
               ? ' (for the original selection — your edited bundle is re-quoted in the cart)'
               : ''}
             .
           </p>
-        </dl>
+        </div>
       )}
       <div className="mt-3">
         <AddToCartButton
@@ -216,13 +219,18 @@ function Comparison({ comparison }) {
   const { items, rows, notes, recommended, reasoning } = comparison;
   return (
     <section aria-label="Equipment comparison" className="space-y-3">
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto focus-visible:outline-offset-4"
+        role="region"
+        aria-label="Comparison table (scrolls sideways on small screens)"
+        tabIndex={0}
+      >
         <table className="w-full min-w-[28rem] border-collapse text-sm">
           <caption className="pb-2 text-left text-xs text-muted">
             Catalogue facts. “Unknown” means the catalogue does not list it.
           </caption>
           <thead>
-            <tr className="border-b border-line text-left">
+            <tr className="border-b border-ink text-left">
               <th scope="col" className="py-2 pr-3 font-medium text-muted">
                 Feature
               </th>
@@ -278,7 +286,7 @@ function Comparison({ comparison }) {
         </table>
       </div>
       {(notes.length > 0 || reasoning) && (
-        <div className="border-l-2 border-accent pl-3 text-sm">
+        <div className="border-l-2 border-line-strong pl-3 text-sm">
           <p className="text-xs font-medium tracking-wide text-muted uppercase">
             Assistant’s interpretation
           </p>
@@ -311,7 +319,7 @@ function MissingEssentials({ list }) {
     <section aria-label="Possibly missing essentials">
       <ul className="space-y-2">
         {visible.map((m) => (
-          <li key={m.need} className="border border-line p-3 text-sm">
+          <li key={m.need} className="border-t border-line pt-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">{m.need}</span>
               <span className="flex items-center gap-2">
@@ -358,7 +366,7 @@ function MissingEssentials({ list }) {
 function Alternatives({ list }) {
   return (
     <section aria-label="Alternatives">
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
         {list.map((a) => (
           <EquipmentCard
             key={a.equipment.slug}
@@ -481,7 +489,10 @@ function Actions({ actions }) {
             .filter((l) => l.href)
             .map((l) => (
               <li key={`${l.type}-${l.href}`}>
-                <Link to={l.href} className={buttonStyles.small}>
+                <Link
+                  to={l.href}
+                  className={`${buttonClass('secondary', 'sm')} h-auto py-1.5 text-left whitespace-normal!`}
+                >
                   {l.label}
                 </Link>
               </li>
@@ -508,11 +519,11 @@ export default function StructuredAnswer({ answer, onFollowUp }) {
   const s = answer.structured;
   if (!s) return null;
   return (
-    <div className="mt-3 space-y-4">
+    <div className="mt-4 space-y-6">
       {s.facts?.length > 0 && (
         <ul
           aria-label="Verified facts"
-          className="space-y-1 border-l-2 border-success pl-3 text-sm"
+          className="space-y-1 border-l-2 border-success pl-3 text-sm text-ink"
         >
           {s.facts.map((f) => (
             <li key={f.text} data-kind={f.kind}>
@@ -545,7 +556,12 @@ export default function StructuredAnswer({ answer, onFollowUp }) {
         <ul className="flex flex-wrap gap-2" aria-label="Suggested replies">
           {s.followUpQuestions.map((q) => (
             <li key={q}>
-              <button type="button" className={buttonStyles.small} onClick={() => onFollowUp?.(q)}>
+              <button
+                type="button"
+                dir="auto"
+                className={`${buttonClass('ghost', 'sm')} h-auto border border-line py-1.5 text-left whitespace-normal!`}
+                onClick={() => onFollowUp?.(q)}
+              >
                 {q}
               </button>
             </li>

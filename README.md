@@ -4,7 +4,11 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 9B — customer storefront redesign** (on top of 9A and Phase 8): new
+> **Status: Phase 9C — customer account and AI experience** (on top of 9B, 9A and Phase 8):
+> customer sign-in, account, rentals with progress, extensions and charges, notifications,
+> waitlist, support and the AI assistant workspace are redesigned; vendor screens follow in 9D–9E.
+>
+> **Phase 9B — customer storefront redesign**: new
 > customer shell, homepage, catalogue, equipment and package pages, rental cart and submission
 > result, built on the 9A design system; vendor screens follow in 9D–9E.
 >

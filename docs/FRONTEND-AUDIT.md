@@ -374,3 +374,32 @@ Still open:
 
 - The availability calendar legend, account area, assistant, auth screens and reservation details (apart from its submission banner) keep their 9A look until 9C.
 - The vendor portal keeps its tab strip until 9D. The Categories table overflow at phone width is still a 9D item.
+
+## 11. Phase 9C status (customer account and AI)
+
+Done:
+
+- **Account:**
+  - customer sign-in and registration (password visibility, cart-aware wording, preserved redirect state);
+  - account layout;
+  - profile (`CustomerProfilePage`; vendor `/vendor/account` keeps `ProfilePage`, sharing `useProfileForm`).
+- **Rentals:** reservation history, reservation detail, rental progress (`RentalTimeline`), extension (`CustomerExtension`) and money (`CustomerFinance`).
+- **Notifications, waitlist, support:**
+  - notifications (shared with vendors; the vendor page keeps its 9A frame and gets only the list restyle);
+  - waitlist ("join, notified, reserve" explained);
+  - support list and detail (the AI summary is shown only when the customer sent one).
+- **AI:** assistant workspace and structured AI content.
+- **Removed:** `RentalProgress.jsx`; `HandoverForms.ExtensionForm` remains vendor-only.
+- **Overflow:** none on any customer route at 320, 390, 768, 1024 or 1440 px. `e2e/customerAccount.spec.js` asserts this, and `design-review/screenshots/after-9c/overflow-9c.json` records it, naming any offending elements.
+
+Known limitations:
+
+- Reservation data carries no equipment images, so the history and detail pages are text-first rather than using placeholders.
+- The history list filters one status at a time (API capability), so it does not group "active" and "past".
+- Inside the conversation, AI answers are complete responses from the server (no streaming).
+
+Remaining frontend work:
+
+- **9D:** vendor shell and operations screens (vendor sign-in, Categories table overflow).
+- **9E:** advanced vendor screens.
+- **9F:** removing the legacy `accent` and `paper` tokens.

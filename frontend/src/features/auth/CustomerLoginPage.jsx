@@ -1,22 +1,27 @@
-import { Link } from 'react-router';
-import AuthCard from './AuthCard.jsx';
+import { useLocation } from 'react-router';
+import CustomerAuthLayout from './CustomerAuthLayout.jsx';
 import LoginForm from './LoginForm.jsx';
 
 export default function CustomerLoginPage() {
+  const location = useLocation();
+  // Coming from the rental cart: say so, because the selection is restored.
+  const fromCart = location.state?.from?.pathname === '/rental';
   return (
-    <AuthCard
+    <CustomerAuthLayout
       title="Sign in"
-      description="Sign in to your RentFlow account."
-      footer={
-        <p>
-          New to RentFlow?{' '}
-          <Link to="/register" className="font-medium text-ink underline underline-offset-4">
-            Create an account
-          </Link>
-        </p>
+      description={
+        fromCart
+          ? 'Sign in to submit your reservation request. Your rental selection is kept.'
+          : 'Sign in to your RentFlow account.'
       }
+      switchTo={{
+        prompt: 'New to RentFlow?',
+        label: 'Create an account',
+        to: '/register',
+        state: location.state,
+      }}
     >
-      <LoginForm portal="customer" />
-    </AuthCard>
+      <LoginForm portal="customer" revealPassword />
+    </CustomerAuthLayout>
   );
 }

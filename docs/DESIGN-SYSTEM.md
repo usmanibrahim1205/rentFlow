@@ -262,3 +262,58 @@ requests, never as confirmed.
   instead of stat cards; `StatusBadge` for every status; `ConfirmDialog` for irreversible
   operations; drawers for quick detail where it saves navigation.
 - Minimal ornament: no hero text, no illustrations, no decorative icons.
+
+## 10. Customer account and AI (Phase 9C)
+
+### Account layout
+
+`features/account/AccountLayout.jsx` sits inside `CustomerShell`. It has no second header and no dark admin sidebar.
+
+| Screen      | Account navigation                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lg` and up | A light vertical list (My rentals, Notifications, Waitlist, Support, Profile) with a carbon left rule on the current page, beside the content |
+| Below `lg`  | Underline tabs that scroll inside the nav, never the page                                                                                     |
+
+- **Page titles:** `features/account/AccountHeader.jsx`, Space Grotesk, quieter than the storefront headline.
+- **Sign-in and registration:** `features/auth/CustomerAuthLayout.jsx` (form plus a carbon fact panel from `lg`) and `form/PasswordField.jsx`.
+  - The password toggle is named **Show/Hide** with `aria-pressed` and `aria-controls`, so it never competes with the "Password" label.
+  - Vendor sign-in keeps `AuthCard` until 9D.
+
+### Reservation wording and progress
+
+- **Wording:** `features/rental/reservationStatus.js` is the single source for each status's headline ("Your return is overdue."), detail and history-list next step. Every sentence describes the backend status as it is.
+- **Progress:** `features/rental/RentalTimeline.jsx` builds the timeline from `statusHistory`, `lifecycle.checkedOutAt` and `completion` only. It shows recorded times and labels scheduled ones ("Return due …").
+  - Rejected, cancelled and expired end the timeline with that outcome.
+  - Overdue and partially returned are distinct current states, with a danger marker for overdue.
+  - The last step is "Rental completed", never "settled", because a completed rental can still owe money.
+- **Reservation detail page, in order:** situation headline and status, deadlines, permitted actions (only those the API allows: `canCancel`, `canExtend`), equipment with/returned, extension, agreed price, money, progress.
+- Cancelling uses `ConfirmDialog`. The extension keeps its two explicit steps: an authoritative quote, then "Confirm extension".
+
+### Money
+
+`features/rental/CustomerFinance.jsx` keeps four groups apart, all straight from `/customer/reservations/:ref/charges`:
+
+- **Rental charges:** rental, extensions, final late fees, damage, missing accessories, adjustments.
+- **Security deposit (refundable):** required, paid, used, returned, held.
+- **Payments and balance:** paid, paid from deposit, refunded, balance to pay or refund due.
+- **The ledger history** (collapsed).
+
+Estimated late fees appear only as a labelled estimate and are never added to totals. There are no payment controls.
+
+### AI workspace
+
+- **Layout:** `features/assistant/AssistantPage.jsx`.
+  - On desktop, a conversation-history sidebar.
+  - On phones, a "Conversations" drawer (`Dialog`, content rendered only while open).
+  - The composer is anchored at the bottom: Enter sends, Shift+Enter adds a new line, IME composition is respected.
+- **Identity:** a small `r.` mark (carbon, lime dot). Customer messages are neutral `sunken` bubbles; assistant answers are unboxed editorial text. Every message uses `dir="auto"` for Urdu and mixed text, and long strings wrap.
+- **Empty state:** five starting points that only prefill the composer.
+- **Provider disabled:** the composer and conversation controls are removed, not just disabled-looking.
+- **Announcements:** one polite live line ("The RentFlow assistant replied."), never the whole conversation.
+- **Scrolling:** the page only scrolls to a new answer when the reader is already at the bottom.
+- **Structured content** (`StructuredAnswer.jsx`):
+  - recommendation and alternative cards use `ProductImage` and the verified catalogue price;
+  - availability is a server-verified badge or "Availability not checked";
+  - bundle totals use the shared `QuoteSummary`;
+  - comparison tables scroll inside a labelled, focusable region;
+  - long badges use `StatusBadge wrap` so nothing widens the page.

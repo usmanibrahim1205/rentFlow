@@ -144,8 +144,8 @@ export default function PreferencesSection() {
     'preferences',
   );
   return (
-    <section className="mt-12 border-t border-line pt-8" aria-labelledby="prefs-heading">
-      <h2 id="prefs-heading" className="text-lg font-semibold">
+    <section className="border-t border-line py-8" aria-labelledby="prefs-heading">
+      <h2 id="prefs-heading" className="type-section">
         Notifications
       </h2>
       <div className="mt-4">
