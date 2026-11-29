@@ -248,6 +248,18 @@ npm rebuild sqlite3
 
 The Kafka node is then unavailable; RentFlow's workflows do not use it.
 
+### Phase 10B verification (2026-11-29)
+
+n8n 2.49.6 was re-verified with the real engine against the RentFlow API and a local provider
+**simulator** (`integrations/n8n/local-verify/phase10b-n8n.mjs`): 4 imports and 11 scenarios
+(acceptance, temporary/permanent failure, Retry-After, uncertain, concurrent executions,
+duplicate callback, reminders, waitlist, lease recovery, wrong token, restart) — 16/16 checks
+passed. Phase 10B also changed delivery behaviour: provider `Retry-After` is honoured (capped at
+1 h), Resend `409 invalid_idempotent_request` is _uncertain_ (not failed), "ready for pickup" is
+no longer suppressed when preparation finishes after the booked start, and a stand-in provider
+endpoint is shown as "Simulated endpoint". Details: [AUTOMATION-INTEGRATION.md](AUTOMATION-INTEGRATION.md),
+[AUTOMATION-TEST-EVIDENCE.md](AUTOMATION-TEST-EVIDENCE.md), [PROVIDER-READINESS.md](PROVIDER-READINESS.md).
+
 ### Local verification run (performed 2026-11-25)
 
 `integrations/n8n/local-verify/harness.mjs` starts the real API on an in-memory MongoDB with

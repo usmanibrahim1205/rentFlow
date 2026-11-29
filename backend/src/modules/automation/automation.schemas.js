@@ -117,6 +117,8 @@ export const n8nResultSchema = z.strictObject({
   // (RENTFLOW_DELIVERY_ENVIRONMENT). Missing → "unverified".
   environment: z.enum(['mock', 'live', 'unverified']).default('unverified'),
   providerHost: z.string().max(253).nullable().optional(),
+  // Provider Retry-After for a retryable result (Phase 10B); capped at 1 h by the worker.
+  retryAfterMs: z.number().int().min(0).max(86_400_000).nullable().optional(),
 });
 
 /** Vendor retry of a failed/uncertain job; uncertain jobs need explicit confirmation. */

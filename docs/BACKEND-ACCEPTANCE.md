@@ -226,16 +226,45 @@ Authorised by the project lead. Policy and worked examples: [LIFECYCLE.md](LIFEC
   - `frontend/tests/overdueExtensionQuote.test.jsx`: 3 tests.
 - Finalised ledger entries were not rewritten.
 
+## Phase 10B: automation and provider integration
+
+Local only; no real email or WhatsApp message, no live AI call, nothing pushed or deployed.
+
+- **Baseline before Phase 10B** (commit `5412279`): format, lint and build exit 0; backend
+  exit 1 (560 / 561 — a fixed-minute-bucket timing flake in `aiAssistant.test.js`); frontend
+  215 / 215; Playwright exit 1 (107 passed, 1 failed, 4 not run — the accessibility audit ran
+  during a dialog fade-in). Both checks were made deterministic without weakening their
+  assertions (commit `c6e5010`).
+- **Policy correction** (commit `c0b24a2`): see above.
+- **Automation defects fixed:** AUTO-10B-01 (Retry-After, Medium), AUTO-10B-02 (Resend
+  `invalid_idempotent_request` → uncertain, Medium), AUTO-10B-03 ("ready for pickup"
+  suppression, Low), AUTO-10B-04 (three template wording defects, Low), AUTO-10B-05
+  ("Simulated endpoint" provider state, Low). One existing expectation
+  (`providers.test.js`: `invalid_idempotent_request → permanent`) encoded AUTO-10B-02 and was
+  changed to `uncertain`, per the provider's documented contract.
+- **Verification:** real n8n 2.49.6 (16 / 16 checks), Express worker + real adapters vs the
+  simulator (20 tests), independent worker processes with real termination (6), lifecycle
+  notifications (5), waitlist/reminder gaps (5), overdue future bookings (2), genuine vendor UI
+  screenshots (8, local). Evidence: [AUTOMATION-TEST-EVIDENCE.md](AUTOMATION-TEST-EVIDENCE.md).
+- **Final verification (Phase 10B tree, 29 Nov 2026):**
+  - format, lint and build exit 0;
+  - frontend **218 / 218**; Playwright **112 / 112** (exit 0);
+  - backend **614 / 614** (exit 0, re-run after the last test-only edits).
+  - The first full backend run of this tree failed 2 tests:
+    - a timing artefact in the new `lifecycleNotifications.test.js` (two clock reads made a
+      4-hour period bill as 5 hours) — fixed, together with the same pattern in two
+      `overdueExtension.test.js` cases;
+    - `aiAssistant.test.js › missing essentials` (Phase 7 code, unchanged in Phase 10B):
+      passed in every other run, 3 / 3 isolated re-runs and the final run. **Root cause not
+      established**; recorded as intermittent for Phase 10C (AI evaluation).
+- **Still not verified:** live Resend, WAHA (no Docker; unofficial — see
+  [PROVIDER-READINESS.md](PROVIDER-READINESS.md)). DEP-10A-01, CFG-10A-01 and CFG-10A-02 remain
+  **open** for Phase 10D.
+
 ## Remaining Phase 10 tasks
 
-- **Phase 10B — automation and delivery:**
-  - controlled failed-delivery and uncertain-delivery end-to-end tests;
-  - real n8n workflow verification;
-  - provider retry and recovery;
-  - Resend live integration (subject to authorisation);
-  - WAHA feasibility and authorisation;
-  - external delivery verification;
-  - provider configuration review.
+- **Phase 10B — done locally** (above). Still outstanding and needing authorisation: one live
+  Resend email to a named address; WAHA (Docker, a dedicated number, policy risk acceptance).
 - **Phase 10C — AI evaluation:**
   - scored evaluation of all nine capabilities on the existing 40-scenario dataset;
   - customer AI efficiency;

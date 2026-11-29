@@ -85,6 +85,9 @@ for (const item of $input.all()) {
     outcome = claimed.channel === 'email' ? 'retryable' : 'uncertain';
   } else if (status === 409 && /concurrent/i.test(String(body.name || ''))) {
     outcome = 'retryable';
+  } else if (status === 409 && String(body.name || '') === 'invalid_idempotent_request') {
+    // Resend already processed a request with this key: the email may have been sent.
+    outcome = 'uncertain';
   } else {
     outcome = 'permanent';
   }
@@ -96,6 +99,16 @@ for (const item of $input.all()) {
   let providerHost = null;
   try { providerHost = new URL(endpoint).hostname; } catch (e) { providerHost = null; }
   const declared = String($env.RENTFLOW_DELIVERY_ENVIRONMENT || 'unverified');
+  // Provider Retry-After (seconds or HTTP date) for retryable results.
+  const headers = res.headers || {};
+  const retryAfter = String(headers['retry-after'] || headers['Retry-After'] || '').trim();
+  let retryAfterMs = null;
+  if (outcome === 'retryable' && retryAfter) {
+    retryAfterMs = /^\\d+$/.test(retryAfter)
+      ? Number(retryAfter) * 1000
+      : Math.max(0, (Date.parse(retryAfter) || Date.now()) - Date.now());
+    retryAfterMs = Math.min(retryAfterMs, 86400000);
+  }
   const report = await rentflow('/jobs/' + claimed.jobId + '/result', {
     claimToken: claimed.claimToken,
     outcome,
@@ -105,6 +118,7 @@ for (const item of $input.all()) {
     providerMessageId: providerMessageId ? String(providerMessageId).slice(0, 200) : null,
     errorCode: outcome === 'delivered' ? null : String(body.name || 'HTTP_' + status).slice(0, 80),
     errorMessage: outcome === 'delivered' ? null : String(body.message || '').slice(0, 300),
+    retryAfterMs,
   });
   results.push({ json: { jobId: claimed.jobId, outcome, ...report } });
 }
@@ -229,7 +243,7 @@ function pairing(branchNode) {
   return `// Attach the claimed job (from the "${branchNode}" true branch) to each provider response.
 const jobs = $('${branchNode}').all(0, 0);
 return $input.all().map((item, index) => ({
-  json: { statusCode: item.json.statusCode, body: item.json.body, __job: jobs[index].json },
+  json: { statusCode: item.json.statusCode, body: item.json.body, headers: item.json.headers || {}, __job: jobs[index].json },
 }));`;
 }
 

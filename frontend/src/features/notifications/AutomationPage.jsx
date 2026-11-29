@@ -38,6 +38,7 @@ const STATE_TONES = {
   configured: 'info',
   disabled: 'neutral',
   misconfigured: 'negative',
+  mock: 'warning',
 };
 const STATE_LABELS = {
   active: 'Active',
@@ -45,6 +46,7 @@ const STATE_LABELS = {
   configured: 'Configured (not verified)',
   disabled: 'Disabled',
   misconfigured: 'Misconfigured',
+  mock: 'Simulated endpoint — nothing reaches a real provider',
 };
 
 // Job states (backend terminology).

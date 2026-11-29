@@ -21,6 +21,20 @@ import { maskEmail, maskPhone } from './phone.js';
 export const OFFICIAL_RESEND_URL = 'https://api.resend.com';
 const REQUEST_TIMEOUT_MS = 15_000;
 const trim = (value, max = 300) => String(value ?? '').slice(0, max);
+// Sent explicitly: Resend refuses requests without a User-Agent.
+const USER_AGENT = 'RentFlow-notifications/1.0';
+
+/**
+ * `Retry-After` (seconds or an HTTP date) as milliseconds, or null. The worker
+ * waits at least this long before the next automatic attempt (capped at 1 h).
+ */
+export function retryAfterMs(response, now = Date.now()) {
+  const value = response?.headers?.get?.('retry-after');
+  if (!value) return null;
+  if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - now);
+}
 
 async function readJson(response) {
   try {
@@ -96,6 +110,7 @@ export function createResendProvider({
   fetchImpl = fetch,
   baseUrl = OFFICIAL_RESEND_URL,
   environment: declared,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 }) {
   // Only the official endpoint is "live"; any other base URL is a stand-in.
   const environment =
@@ -105,13 +120,21 @@ export function createResendProvider({
     channel: 'email',
     environment,
     idempotent: true,
-    describe: () => ({
-      provider: 'resend',
-      state: apiKey ? 'configured' : 'misconfigured',
-      detail: apiKey
-        ? `Sends from ${from}. Configured — live delivery not verified by RentFlow.`
-        : 'RESEND_API_KEY is missing.',
-    }),
+    describe: () =>
+      // Phase 10B: a stand-in endpoint is never presented as a configured live provider.
+      environment === 'mock'
+        ? {
+            provider: 'resend',
+            state: 'mock',
+            detail: `Simulated endpoint (${new URL(baseUrl).host}) — nothing reaches Resend.`,
+          }
+        : {
+            provider: 'resend',
+            state: apiKey ? 'configured' : 'misconfigured',
+            detail: apiKey
+              ? `Sends from ${from}. Configured — live delivery not verified by RentFlow.`
+              : 'RESEND_API_KEY is missing.',
+          },
     async send(message, job) {
       let response;
       try {
@@ -120,6 +143,7 @@ export function createResendProvider({
           headers: {
             Authorization: `Bearer ${apiKey}`,
             'Content-Type': 'application/json',
+            'User-Agent': USER_AGENT,
             'Idempotency-Key': job.idempotencyKey,
           },
           body: JSON.stringify({
@@ -129,7 +153,7 @@ export function createResendProvider({
             html: message.html,
             text: message.text,
           }),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (error) {
         // Timeout / network: the request may have arrived. Resending with the
@@ -162,6 +186,12 @@ export function createResendProvider({
           errorMessage: 'Accepted without a message id',
         };
       }
+      // 409 invalid_idempotent_request: a request with this key was ALREADY
+      // processed (with a different body) — the original email may well have
+      // been sent, so this is never "definitely unsent" (Phase 10B).
+      if (response.status === 409 && errorCode === 'invalid_idempotent_request') {
+        return { outcome: 'uncertain', environment, provider: 'resend', errorCode, errorMessage };
+      }
       // 409 concurrent_idempotent_requests: the same key is still in flight.
       const retryable =
         response.status === 429 ||
@@ -173,6 +203,7 @@ export function createResendProvider({
         provider: 'resend',
         errorCode,
         errorMessage,
+        ...(retryable && { retryAfterMs: retryAfterMs(response) }),
       };
     },
   };
@@ -196,6 +227,7 @@ export function createWahaProvider({
   apiKey,
   fetchImpl = fetch,
   environment = 'live', // a configured WAHA server sends real WhatsApp messages
+  timeoutMs = REQUEST_TIMEOUT_MS,
 }) {
   const root = String(baseUrl ?? '').replace(/\/+$/, '');
   return {
@@ -203,13 +235,20 @@ export function createWahaProvider({
     channel: 'whatsapp',
     environment,
     idempotent: false,
-    describe: () => ({
-      provider: 'waha',
-      state: root ? 'configured' : 'misconfigured',
-      detail: root
-        ? `Session "${session}". Configured — RentFlow has not verified a connected WhatsApp account.`
-        : 'WAHA_BASE_URL is missing.',
-    }),
+    describe: () =>
+      environment === 'mock'
+        ? {
+            provider: 'waha',
+            state: 'mock',
+            detail: 'Simulated endpoint — nothing reaches WhatsApp.',
+          }
+        : {
+            provider: 'waha',
+            state: root ? 'configured' : 'misconfigured',
+            detail: root
+              ? `Session "${session}". Configured — RentFlow has not verified a connected WhatsApp account.`
+              : 'WAHA_BASE_URL is missing.',
+          },
     async send(message) {
       const digits = String(message.to ?? '').replace(/^\+/, '');
       if (!/^[1-9]\d{7,14}$/.test(digits)) {
@@ -225,9 +264,13 @@ export function createWahaProvider({
       try {
         response = await fetchImpl(`${root}/api/sendText`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(apiKey && { 'X-Api-Key': apiKey }) },
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': USER_AGENT,
+            ...(apiKey && { 'X-Api-Key': apiKey }),
+          },
           body: JSON.stringify({ session, chatId: `${digits}@c.us`, text: message.text }),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (error) {
         const refused = /ECONNREFUSED|ENOTFOUND/.test(String(error?.cause?.code ?? error?.message));
@@ -262,7 +305,14 @@ export function createWahaProvider({
       const errorMessage = trim(body?.message ?? body?.error ?? response.statusText);
       // 401/403 auth, 404/422 unknown session, 463/475 WhatsApp send restrictions.
       if (response.status === 429) {
-        return { outcome: 'retryable', environment, provider: 'waha', errorCode, errorMessage };
+        return {
+          outcome: 'retryable',
+          environment,
+          provider: 'waha',
+          errorCode,
+          errorMessage,
+          retryAfterMs: retryAfterMs(response),
+        };
       }
       if (response.status >= 500) {
         return { outcome: 'uncertain', environment, provider: 'waha', errorCode, errorMessage };

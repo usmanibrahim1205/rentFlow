@@ -75,6 +75,8 @@ async function variablesFor(event) {
       endAt: 1,
       items: 1,
       customer: 1,
+      status: 1,
+      holdExpiresAt: 1,
     }).lean();
     if (doc) {
       Object.assign(vars, {
@@ -83,6 +85,9 @@ async function variablesFor(event) {
         startAt: doc.startAt,
         endAt: doc.endAt,
         equipment: equipmentSummary(doc.items),
+        // Only meaningful while the request is pending (reservation_received).
+        ...(doc.status === 'pending_confirmation' &&
+          doc.holdExpiresAt && { holdExpiresAt: doc.holdExpiresAt }),
         ...(event.data ?? {}),
       });
       return { vars, customerId: doc.customer };

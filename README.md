@@ -4,7 +4,13 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 10A — backend security and business integrity audit**: no Critical or High
+> **Status: Phase 10B — automation and provider integration verified locally** (real n8n
+> 2.49.6 + provider simulator; no live provider used) and the approved overdue-extension
+> correction. See [AUTOMATION-INTEGRATION](docs/AUTOMATION-INTEGRATION.md),
+> [AUTOMATION-TEST-EVIDENCE](docs/AUTOMATION-TEST-EVIDENCE.md) and
+> [PROVIDER-READINESS](docs/PROVIDER-READINESS.md).
+>
+> **Phase 10A — backend security and business integrity audit**: no Critical or High
 > finding confirmed; three Low defects fixed; one Medium dependency advisory (`sharp`) open. See
 > [BACKEND-ACCEPTANCE](docs/BACKEND-ACCEPTANCE.md), [SECURITY-AUDIT](docs/SECURITY-AUDIT.md),
 > [BUSINESS-INTEGRITY-AUDIT](docs/BUSINESS-INTEGRITY-AUDIT.md), [API-SECURITY-MATRIX](docs/API-SECURITY-MATRIX.md)
@@ -124,6 +130,9 @@ on the MERN stack.
 ├── docs/API-SECURITY-MATRIX.md  Every endpoint with its auth, ownership, CSRF and validation
 ├── docs/BACKEND-PERFORMANCE.md  Local API timings, query plans, request waterfall
 ├── docs/BACKEND-ACCEPTANCE.md   Phase 10A acceptance report and Phase 10B–10D handover
+├── docs/AUTOMATION-INTEGRATION.md  Phase 10B: automation architecture, n8n, retries, recovery
+├── docs/AUTOMATION-TEST-EVIDENCE.md  Phase 10B: per-scenario delivery evidence
+├── docs/PROVIDER-READINESS.md  Resend / WAHA contracts, live-test procedure, blockers
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
