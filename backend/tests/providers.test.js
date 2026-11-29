@@ -60,7 +60,9 @@ describe('Resend adapter', () => {
     [500, { name: 'internal_server_error', message: 'oops' }, 'retryable'],
     [503, undefined, 'retryable'],
     [409, { name: 'concurrent_idempotent_requests', message: 'in flight' }, 'retryable'],
-    [409, { name: 'invalid_idempotent_request', message: 'different payload' }, 'permanent'],
+    // Phase 10B (AUTO-10B-02): Resend already processed a request with this key, so the
+    // original email may have been sent — never classified as definitely unsent.
+    [409, { name: 'invalid_idempotent_request', message: 'different payload' }, 'uncertain'],
     [422, { name: 'validation_error', message: 'Invalid `to` field' }, 'permanent'],
     [401, { name: 'missing_api_key', message: 'Missing API key' }, 'permanent'],
     [403, { name: 'invalid_api_key', message: 'API key is invalid' }, 'permanent'],

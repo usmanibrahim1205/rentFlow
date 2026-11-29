@@ -71,6 +71,12 @@ async function rental({ units = 1, minutesFromNow = 120 } = {}) {
   return { id: booking.id, reservation: out.body.reservation };
 }
 
+/** A 4-hour period that ended `minutes` ago, from ONE clock read (exactly 4 hours). */
+function overduePeriod(minutes) {
+  const endAt = Date.now() - minutes * MINUTE;
+  return { startAt: new Date(endAt - 4 * HOUR), endAt: new Date(endAt) };
+}
+
 const quote = (id, endAt) =>
   expectStatus(
     vendor.post(`/vendor/reservations/${id}/extension-quote`, { endAt: endAt.toISOString() }),
@@ -170,10 +176,7 @@ describe('overdue extensions: the elapsed interval is never charged twice', () =
       200,
     );
     const doc = await Reservation.findById(id).lean();
-    await shiftPeriod(id, {
-      startAt: new Date(Date.now() - 110 * MINUTE - 4 * HOUR),
-      endAt: new Date(Date.now() - 110 * MINUTE),
-    });
+    await shiftPeriod(id, overduePeriod(110));
     expect(doc.allocations.filter((a) => a.state === 'checked_out')).toHaveLength(1);
     const newEnd = sixHoursFromNow();
     const q = await quote(id, newEnd);
@@ -205,10 +208,7 @@ describe('quotation acceptance, concurrency and conflicts', () => {
     const q = await quote(id, newEnd);
     expect(q.lateFees.total).toBe(100);
     // Time passes before acceptance: the rental is now 110 minutes late.
-    await shiftPeriod(id, {
-      startAt: new Date(Date.now() - 110 * MINUTE - 4 * HOUR),
-      endAt: new Date(Date.now() - 110 * MINUTE),
-    });
+    await shiftPeriod(id, overduePeriod(110));
     const res = await extend(id, newEnd, q.quoteVersion);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('QUOTE_CHANGED');

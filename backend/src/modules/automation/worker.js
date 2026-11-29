@@ -253,7 +253,10 @@ export async function suppressionReason(job, now = new Date()) {
       if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(status))
         return `Reservation is ${status}`;
       if (!sameTime(doc.startAt, job.vars.startAt)) return 'Pickup time changed';
-      return doc.startAt <= now ? 'Pickup time has passed' : null;
+      // A reminder about an upcoming pickup is stale once it has started. "Ready for
+      // pickup" stays true until checkout, even when preparation finished late (Phase 10B).
+      if (job.template === 'pickup_reminder' && doc.startAt <= now) return 'Pickup time has passed';
+      return null;
     case 'return_reminder':
       if (!['active', 'partially_returned'].includes(status)) return `Rental is ${status}`;
       return sameTime(doc.endAt, job.vars.endAt) ? null : 'Return time changed (extension)';
@@ -356,7 +359,15 @@ export async function finalizeJob(job, claimToken, result, now = new Date()) {
           ? { status: 'failed' }
           : {
               status: 'retry',
-              nextAttemptAt: new Date(now.getTime() + backoffMs(job.attemptCount)),
+              // Exponential backoff, but never sooner than the provider's
+              // Retry-After (Phase 10B), and never later than the 1 h cap.
+              nextAttemptAt: new Date(
+                now.getTime() +
+                  Math.min(
+                    BACKOFF_CAP_MS,
+                    Math.max(backoffMs(job.attemptCount), Number(result.retryAfterMs) || 0),
+                  ),
+              ),
             };
       set.lastError = { code: result.errorCode, message: result.errorMessage, retryable: true };
       break;

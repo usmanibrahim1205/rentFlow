@@ -52,7 +52,10 @@ const T = {
     body: (v) => [
       `We received your reservation request ${v.reference} for ${v.equipment}.`,
       `Rental period: ${when(v.startAt)} → ${when(v.endAt)}.`,
-      'The rental team will confirm it shortly. Your equipment is held until then.',
+      // Phase 10B: a pending request holds the equipment only until the hold expires.
+      v.holdExpiresAt
+        ? `This is not yet a confirmed booking. The equipment is held until ${when(v.holdExpiresAt)}; if the rental team has not confirmed it by then, it is released.`
+        : 'This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it.',
     ],
     link: customerLink,
   },
@@ -134,7 +137,9 @@ const T = {
     title: (v) => `${v.reference} extended`,
     body: (v) => [
       `Your rental ${v.reference} now ends ${when(v.endAt)}.`,
-      v.charge > 0 ? `Additional charge: ${rs(v.charge)}.` : 'No additional charge.',
+      v.charge > 0 ? `Additional charge: ${rs(v.charge)}.` : 'No additional rental charge.',
+      // Overdue extension (Phase 10B): late fees for the elapsed overdue time are separate.
+      v.lateFeesPosted > 0 ? `Late fees for the time it was overdue: ${rs(v.lateFeesPosted)}.` : '',
     ],
     link: customerLink,
   },
@@ -153,7 +158,7 @@ const T = {
     title: (v) => (v.allReturned ? `Returned: ${v.reference}` : `Partial return: ${v.reference}`),
     body: (v) => [
       v.allReturned
-        ? `Thanks — everything for ${v.reference} is back. We will check the equipment and settle your deposit.`
+        ? `Thanks — everything for ${v.reference} is back. We will check the equipment and settle any deposit.`
         : `We received ${v.unitsReturned} item(s) for ${v.reference}. ${v.unitsOut} item(s) are still with you.`,
       v.lateFees > 0 ? `Late fees recorded: ${rs(v.lateFees)}.` : '',
     ],

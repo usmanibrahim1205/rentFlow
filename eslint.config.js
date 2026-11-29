@@ -67,7 +67,13 @@ export default defineConfig([
   },
   {
     // Playwright specs also contain callbacks that run inside the browser (page.evaluate).
-    files: ['e2e/**/*.spec.js', 'e2e-screens/**/*.spec.js', 'e2e-perf/**/*.spec.js'],
+    files: [
+      'e2e/**/*.spec.js',
+      'e2e-screens/**/*.spec.js',
+      'e2e-perf/**/*.spec.js',
+      // Phase 10B screenshot harness (Node script driving a browser).
+      'e2e-screens/**/*.mjs',
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 
