@@ -114,5 +114,4 @@ frontend work.
 
 ## Final frontend commit
 
-Recorded in the Phase 9F completion report: the local commit on `main` after the final
-verification above.
+`315274f` on `main` (local only), made after the final verification above.
