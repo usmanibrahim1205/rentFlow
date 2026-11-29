@@ -4,7 +4,13 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 9F — frontend complete**: restructured inventory and package screens, legacy
+> **Status: Phase 10A — backend security and business integrity audit**: no Critical or High
+> finding confirmed; three Low defects fixed; one Medium dependency advisory (`sharp`) open. See
+> [BACKEND-ACCEPTANCE](docs/BACKEND-ACCEPTANCE.md), [SECURITY-AUDIT](docs/SECURITY-AUDIT.md),
+> [BUSINESS-INTEGRITY-AUDIT](docs/BUSINESS-INTEGRITY-AUDIT.md), [API-SECURITY-MATRIX](docs/API-SECURITY-MATRIX.md)
+> and [BACKEND-PERFORMANCE](docs/BACKEND-PERFORMANCE.md).
+>
+> **Phase 9F — frontend complete**: restructured inventory and package screens, legacy
 > styling removed, an automated accessibility audit (axe-core), a six-width responsive route
 > matrix, keyboard journeys and lab performance measurements of the production build. See
 > [FRONTEND-ACCEPTANCE](docs/FRONTEND-ACCEPTANCE.md), [FRONTEND-ACCESSIBILITY](docs/FRONTEND-ACCESSIBILITY.md)
@@ -113,6 +119,11 @@ on the MERN stack.
 ├── docs/FRONTEND-ACCEPTANCE.md  Final frontend handover: routes, results, limitations, Phase 10
 ├── docs/FRONTEND-ACCESSIBILITY.md  WCAG 2.2 A/AA audit scope, findings, fixes, limitations
 ├── docs/FRONTEND-PERFORMANCE.md  Lab performance methodology, measurements, bundle analysis
+├── docs/SECURITY-AUDIT.md       Phase 10A security audit: threat model, findings, fixes
+├── docs/BUSINESS-INTEGRITY-AUDIT.md  Booking, custody, ledger invariants and concurrency matrix
+├── docs/API-SECURITY-MATRIX.md  Every endpoint with its auth, ownership, CSRF and validation
+├── docs/BACKEND-PERFORMANCE.md  Local API timings, query plans, request waterfall
+├── docs/BACKEND-ACCEPTANCE.md   Phase 10A acceptance report and Phase 10B–10D handover
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
@@ -262,25 +273,26 @@ placeholder text.
 
 Run from the repository root.
 
-| Command                            | Description                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| `npm run dev`                      | Backend (with `--watch`) and frontend dev servers                                        |
-| `npm run dev:backend`              | Backend only                                                                             |
-| `npm run dev:frontend`             | Frontend only                                                                            |
-| `npm run build`                    | Production build of the frontend (`frontend/dist`)                                       |
-| `npm start`                        | Start the backend without file watching                                                  |
-| `npm run db:dev -w backend`        | Persistent local MongoDB replica set                                                     |
-| `npm run vendor:create -w backend` | Create a vendor account (development only)                                               |
-| `npm run lint`                     | ESLint across the whole repository                                                       |
-| `npm run lint:fix`                 | ESLint with automatic fixes                                                              |
-| `npm run format`                   | Format all files with Prettier                                                           |
-| `npm run format:check`             | Check formatting without writing                                                         |
-| `npm test`                         | Backend and frontend unit/integration tests                                              |
-| `npm run test:backend`             | Backend tests only                                                                       |
-| `npm run test:frontend`            | Frontend tests only                                                                      |
-| `npm run test:e2e`                 | Playwright end-to-end tests (isolated stack)                                             |
-| `npm run design:screens`           | Design-review screenshots to `design-review/` (local, git-ignored; `SCREENS_LABEL=…`)    |
-| `npm run perf:measure`             | Lab performance of the production build to `design-review/performance/` (`PERF_LABEL=…`) |
+| Command                              | Description                                                                              |
+| ------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `npm run dev`                        | Backend (with `--watch`) and frontend dev servers                                        |
+| `npm run dev:backend`                | Backend only                                                                             |
+| `npm run dev:frontend`               | Frontend only                                                                            |
+| `npm run build`                      | Production build of the frontend (`frontend/dist`)                                       |
+| `npm start`                          | Start the backend without file watching                                                  |
+| `npm run db:dev -w backend`          | Persistent local MongoDB replica set                                                     |
+| `npm run vendor:create -w backend`   | Create a vendor account (development only)                                               |
+| `npm run integrity:audit -w backend` | Read-only data integrity audit (local databases only; `-- --json`)                       |
+| `npm run lint`                       | ESLint across the whole repository                                                       |
+| `npm run lint:fix`                   | ESLint with automatic fixes                                                              |
+| `npm run format`                     | Format all files with Prettier                                                           |
+| `npm run format:check`               | Check formatting without writing                                                         |
+| `npm test`                           | Backend and frontend unit/integration tests                                              |
+| `npm run test:backend`               | Backend tests only                                                                       |
+| `npm run test:frontend`              | Frontend tests only                                                                      |
+| `npm run test:e2e`                   | Playwright end-to-end tests (isolated stack)                                             |
+| `npm run design:screens`             | Design-review screenshots to `design-review/` (local, git-ignored; `SCREENS_LABEL=…`)    |
+| `npm run perf:measure`               | Lab performance of the production build to `design-review/performance/` (`PERF_LABEL=…`) |
 
 ## Testing
 

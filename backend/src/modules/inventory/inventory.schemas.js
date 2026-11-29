@@ -182,8 +182,12 @@ export const catalogEquipmentQuery = z.object({
 const dateOnly = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the format YYYY-MM-DD')
+  // A real calendar day: 2025-02-30 must not roll over to 2 March (Phase 10A).
+  .refine((value) => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, 'Not a valid calendar date')
   .transform((value) => new Date(`${value}T00:00:00.000Z`))
-  .refine((date) => !Number.isNaN(date.getTime()), 'Invalid date')
   .refine((date) => date.getTime() <= Date.now(), 'Acquisition date cannot be in the future');
 
 const unitFields = {

@@ -331,6 +331,9 @@ reservationSchema.index({ reference: 1 }, { unique: true });
 reservationSchema.index({ customer: 1, createdAt: -1 }); // customer history
 reservationSchema.index({ status: 1, startAt: 1 }); // vendor lists / upcoming
 reservationSchema.index({ startAt: 1, endAt: 1 }); // date-range filters
+// Phase 10A: the vendor list's default order ({ startAt, _id }) — avoids a
+// collection scan plus in-memory sort of every reservation.
+reservationSchema.index({ startAt: 1, _id: 1 });
 reservationSchema.index({ allocatedUnits: 1, startAt: 1, endAt: 1 }); // unit conflict checks
 reservationSchema.index({ 'items.equipment': 1, status: 1 }); // inventory integrity checks
 reservationSchema.index(
