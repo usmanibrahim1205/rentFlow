@@ -4,7 +4,7 @@ import FormMessage from '../../components/form/FormMessage.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { Plus } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
-import { buttonClass, buttonStyles, inputStyles } from '../../components/ui/styles.js';
+import { buttonClass, inputStyles } from '../../components/ui/styles.js';
 import ProductImage from '../catalog/ProductImage.jsx';
 import QuoteSummary from '../rental/QuoteSummary.jsx';
 import { formatPKR } from '../../lib/format.js';
@@ -183,7 +183,7 @@ function Bundle({ bundle }) {
             </label>
             <button
               type="button"
-              className={buttonStyles.ghost}
+              className={buttonClass('ghost', 'sm')}
               onClick={() => update(r.slug, { keep: !r.keep })}
               aria-label={`${r.keep ? 'Remove' : 'Restore'} ${r.name}`}
             >
@@ -287,9 +287,7 @@ function Comparison({ comparison }) {
       </div>
       {(notes.length > 0 || reasoning) && (
         <div className="border-l-2 border-line-strong pl-3 text-sm">
-          <p className="text-xs font-medium tracking-wide text-muted uppercase">
-            Assistant’s interpretation
-          </p>
+          <p className="type-overline text-muted">Assistant’s interpretation</p>
           {notes.map((n) => {
             const item = items.find((i) => i.slug === n.equipment);
             return (
@@ -326,7 +324,7 @@ function MissingEssentials({ list }) {
                 <StatusBadge tone={LEVEL_TONES[m.level]}>{m.level}</StatusBadge>
                 <button
                   type="button"
-                  className={buttonStyles.ghost}
+                  className={buttonClass('ghost', 'sm')}
                   onClick={() => setDismissed((d) => [...d, m.need])}
                   aria-label={`Dismiss ${m.need}`}
                 >
@@ -420,7 +418,7 @@ function SupportEscalation({ suggestion }) {
         <p>The assistant suggests contacting the shop about this.</p>
         <button
           type="button"
-          className={`${buttonStyles.secondary} mt-2`}
+          className={`${buttonClass('secondary')} mt-2`}
           onClick={() => setOpen(true)}
         >
           Review support request
@@ -465,10 +463,10 @@ function SupportEscalation({ suggestion }) {
       {form.reservation && <p className="text-xs text-ink-soft">Reservation: {form.reservation}</p>}
       {state.error && <FormMessage>{state.error.message}</FormMessage>}
       <div className="flex gap-2">
-        <button type="submit" className={buttonStyles.primary} disabled={state.busy}>
+        <button type="submit" className={buttonClass('primary')} disabled={state.busy}>
           {state.busy ? 'Sending…' : 'Submit support request'}
         </button>
-        <button type="button" className={buttonStyles.ghost} onClick={() => setOpen(false)}>
+        <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>

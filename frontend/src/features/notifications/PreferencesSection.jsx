@@ -3,7 +3,7 @@ import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
@@ -130,7 +130,7 @@ function PreferencesForm({ initial, onSaved }) {
           onChange={set('whatsappReminders')}
         />
       </fieldset>
-      <button type="submit" className={buttonStyles.primary} disabled={state.pending}>
+      <button type="submit" className={buttonClass('primary')} disabled={state.pending}>
         {state.pending ? 'Saving…' : 'Save preferences'}
       </button>
     </form>

@@ -379,7 +379,7 @@ describe('notifications, waitlist and support', () => {
     expect(screen.getByText('(unread)', { exact: false })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'All' }).getAttribute('aria-current')).toBe('page');
     fireEvent.click(
-      screen.getByRole('button', { name: 'Mark “Reservation RF-ABC234 confirmed” as read' }),
+      screen.getByRole('button', { name: 'Mark read: Reservation RF-ABC234 confirmed' }),
     );
     expect(await screen.findByRole('link', { name: 'Notifications' })).toBeTruthy();
   });

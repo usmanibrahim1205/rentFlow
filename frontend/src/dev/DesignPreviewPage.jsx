@@ -29,6 +29,7 @@ import {
   YAxis,
 } from 'recharts';
 import ErrorState from '../components/feedback/ErrorState.jsx';
+import { AiBlock, AiSource, Limitations } from '../features/vendor-ai/aiPresentation.jsx';
 import LoadingState, { Skeleton } from '../components/feedback/LoadingState.jsx';
 import CheckboxField from '../components/form/CheckboxField.jsx';
 import DateTimeField from '../components/form/DateTimeField.jsx';
@@ -826,9 +827,28 @@ export default function DesignPreviewPage() {
           </Block>
 
           <Block
+            id="ai"
+            title="AI output"
+            description="AI interpretation always sits in AiBlock (info rule, overline, source and time), apart from verified figures. The mock source is always labelled."
+          >
+            <div className="max-w-2xl space-y-3">
+              <AiBlock
+                label="Example AI interpretation"
+                source="mock"
+                kind="insights"
+                at="2026-11-29T05:00:00Z"
+              >
+                <p>Two rentals finished late this week; review the return reminders.</p>
+                <Limitations items={['Only seven days of activity — no firm conclusion.']} />
+              </AiBlock>
+              <AiSource source="gemini" model="example-model" kind="answer" />
+            </div>
+          </Block>
+
+          <Block
             id="shells"
-            title="Proposed portal shells"
-            description="Same tokens, two experiences. Sketches only; the shells are rebuilt in 9B (customer) and 9D (vendor)."
+            title="Portal shells"
+            description="Same tokens, two experiences: CustomerShell (editorial storefront, light) and VendorShell (carbon sidebar, compact workspace). Sketch of the layout; the real shells wrap every route."
           >
             <ShellSketches />
           </Block>

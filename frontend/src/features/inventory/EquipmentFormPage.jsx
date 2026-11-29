@@ -1,9 +1,11 @@
 import { useNavigate, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { useResource } from '../../lib/useResource.js';
 import EquipmentForm from './EquipmentForm.jsx';
+import ImageManager from './ImageManager.jsx';
 import { inventoryApi } from './inventory.api.js';
 
 /** `/vendor/inventory/new` and `/vendor/inventory/:equipmentId/edit`. */
@@ -25,10 +27,10 @@ export default function EquipmentFormPage() {
 
   const back = isEdit
     ? { to: `/vendor/inventory/${equipmentId}`, label: 'Back to equipment' }
-    : { to: '/vendor/inventory', label: 'Inventory' };
+    : { to: '/vendor/inventory', label: 'Equipment' };
 
-  if (resource.status === 'loading') return <LoadingState label="Loading form" />;
-  if (resource.status === 'error') {
+  if (!resource.data && resource.status === 'loading') return <LoadingState label="Loading form" />;
+  if (!resource.data && resource.status === 'error') {
     return (
       <div className="py-8">
         <LoadError error={resource.error} onRetry={resource.reload} what="the equipment form" />
@@ -47,12 +49,22 @@ export default function EquipmentFormPage() {
   }
 
   return (
-    <div className="max-w-4xl">
-      <PageHeader back={back} title={isEdit ? `Edit ${equipment.name}` : 'Add equipment'} />
+    <div className="max-w-5xl pb-8">
+      <PageHeader
+        back={back}
+        title={isEdit ? `Edit ${equipment.name}` : 'Add equipment'}
+        meta={
+          <span>
+            {isEdit
+              ? 'Changes apply to new quotes; confirmed reservations keep their agreed prices.'
+              : 'A catalogue item. Physical units are added after it is created.'}
+          </span>
+        }
+      />
       {!hasActiveCategory && !isEdit ? (
-        <p role="alert" className="border border-line px-4 py-4 text-sm text-ink-soft">
-          Create a category first — every equipment item belongs to an active category.
-        </p>
+        <EmptyState title="Create a category first">
+          Every equipment item belongs to an active category.
+        </EmptyState>
       ) : (
         <EquipmentForm
           equipment={equipment}
@@ -60,6 +72,14 @@ export default function EquipmentFormPage() {
           submitLabel={isEdit ? 'Save changes' : 'Create equipment'}
           onSubmit={save}
           onCancel={() => navigate(back.to)}
+          imagesSlot={
+            isEdit ? (
+              <ImageManager
+                equipment={equipment}
+                onChange={(updated) => resource.setData({ categories, equipment: updated })}
+              />
+            ) : null
+          }
         />
       )}
     </div>

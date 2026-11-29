@@ -40,3 +40,8 @@ backend/.mongodb-data/
 
 # Phase 9 design-review screenshots (local only, regenerate with npm run design:screens)
 design-review/
+
+# Phase 9F production build used only for lab performance measurements
+frontend/dist-perf/
+.perf-baseline/
+frontend/dist-perf-baseline/

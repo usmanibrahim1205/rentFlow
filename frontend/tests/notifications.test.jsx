@@ -89,12 +89,12 @@ describe('notifications page', () => {
     expect(screen.getAllByTestId('notification')).toHaveLength(2);
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Mark “Reservation RF-ABC234 confirmed” as read' }),
+      screen.getByRole('button', { name: 'Mark read: Reservation RF-ABC234 confirmed' }),
     );
     await waitFor(() => expect(callsTo(fetchMock, 'POST /notifications/n1/read')).toHaveLength(1));
     await waitFor(() =>
       expect(
-        screen.queryByRole('button', { name: /Mark “Reservation RF-ABC234 confirmed” as read/ }),
+        screen.queryByRole('button', { name: /Mark read: Reservation RF-ABC234 confirmed/ }),
       ).toBeNull(),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Mark all as read' }));

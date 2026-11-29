@@ -25,7 +25,13 @@ import { runOperationsSweep } from '../../backend/src/modules/operations/overdue
 import { expireStaleHolds } from '../../backend/src/modules/reservations/expiry.js';
 import { Reservation } from '../../backend/src/modules/reservations/reservation.model.js';
 import { createUser } from '../../backend/src/modules/users/users.service.js';
-import { E2E_API_PORT, E2E_CONTROL_PORT, E2E_VENDOR, E2E_WEB_URL } from './constants.js';
+import {
+  E2E_API_PORT,
+  E2E_CONTROL_PORT,
+  E2E_VENDOR,
+  E2E_VENDOR_ADVANCED,
+  E2E_WEB_URL,
+} from './constants.js';
 
 const replSet = await MongoMemoryReplSet.create({
   replSet: { count: 1, storageEngine: 'wiredTiger' },
@@ -96,6 +102,7 @@ const vendorAi = {
 const app = createApp(env, { aiProvider, vendorAiProviders: { text: vendorAi, image: vendorAi } });
 await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 await createUser(E2E_VENDOR, 'vendor');
+await createUser(E2E_VENDOR_ADVANCED, 'vendor');
 
 // Events, notifications, reminders and waitlist evaluation, as in production.
 const stopAutomation = startAutomationWorker({ env, providers: app.locals.providers });

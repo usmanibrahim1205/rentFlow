@@ -12,3 +12,11 @@ export const E2E_VENDOR = Object.freeze({
   fullName: 'E2E Vendor',
   password: 'e2e-vendor-password-1',
 });
+
+// A second vendor for specs that make their own AI requests (Phase 9F test isolation):
+// vendor AI allowances are per account, so parallel specs no longer share one counter.
+export const E2E_VENDOR_ADVANCED = Object.freeze({
+  email: 'e2e.vendor.advanced@rentflow.test',
+  fullName: 'E2E Advanced Vendor',
+  password: 'e2e-vendor-password-2',
+});

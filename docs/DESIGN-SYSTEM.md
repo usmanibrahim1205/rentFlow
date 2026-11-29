@@ -59,9 +59,10 @@ Never use raw hex values or Tailwind's default palette in components.
 | `focus`                          | carbon                | 2px focus outline, 2px offset                | 17:1                             |
 
 `slate` fails AA on canvas for small text, so body-size muted text uses `muted` instead.
-Legacy pre-9A names remain as aliases so unredesigned screens keep working: `paper` (= canvas)
-and `accent`/`accent-strong` (= warning amber). **New code must not use `accent`**; screens
-migrate in 9B–9E.
+The pre-9A aliases `paper`, `accent` and `accent-strong` were **removed in Phase 9F**; use
+`canvas`, `warning` and `warning-ink`. `lime-hover` (`#BDE63A`) is the hover colour of lime
+buttons only. A unit test (`tests/finalFrontend.test.jsx`) fails if an alias class, an
+arbitrary hex class or the old `buttonStyles` map reappears.
 
 ### Semantic status
 
@@ -148,7 +149,7 @@ One component per job. Before adding UI, use or extend these.
 | Need                  | Component                                                                               | Notes                                                                                                      |
 | --------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Button                | `ui/Button`                                                                             | `variant` primary, accent, secondary, danger, ghost, link · `size` sm/md/lg · `loading`, `icon`, `iconEnd` |
-| Button look on a link | `buttonStyles.*` / `buttonClass(v, s)`                                                  | Same strings as `Button`; keeps the ~40 existing call sites working                                        |
+| Button look on a link | `buttonClass(variant, size)`                                                            | The one definition of every button look; `Button` uses it too (`buttonStyles` removed in 9F)               |
 | Icon-only button      | `ui/IconButton`                                                                         | `label` required (accessible name + title)                                                                 |
 | Text / number / email | `form/TextField`                                                                        | All fields share `FieldShell` (label, hint, error, `aria-*`)                                               |
 | Select / textarea     | `form/SelectField`, `form/TextAreaField`                                                |                                                                                                            |
@@ -169,7 +170,7 @@ One component per job. Before adding UI, use or extend these.
 | Loading               | `feedback/LoadingState`, `Skeleton`                                                     | `inline` for sections                                                                                      |
 | Empty                 | `ui/EmptyState`                                                                         | Title, reason, at most one action                                                                          |
 | Errors                | `ui/LoadError` (retry), `feedback/ErrorState` (page), `ui/ActionError` (blocked action) |                                                                                                            |
-| Toast                 | `ui/ToastProvider` + `useToast()`                                                       | Not yet mounted at the root (9B); never the only copy of information                                       |
+| Toast                 | `ui/ToastProvider` + `useToast()`                                                       | Mounted at the root; never the only copy of information                                                    |
 | Tooltip               | `ui/Tooltip`                                                                            | Hover **and** focus; supplementary text only                                                               |
 
 ### Reuse requirements
@@ -277,7 +278,6 @@ requests, never as confirmed.
 - **Page titles:** `features/account/AccountHeader.jsx`, Space Grotesk, quieter than the storefront headline.
 - **Sign-in and registration:** `features/auth/CustomerAuthLayout.jsx` (form plus a carbon fact panel from `lg`) and `form/PasswordField.jsx`.
   - The password toggle is named **Show/Hide** with `aria-pressed` and `aria-controls`, so it never competes with the "Password" label.
-  - Vendor sign-in keeps `AuthCard` until 9D.
 
 ### Reservation wording and progress
 
@@ -574,3 +574,59 @@ From top to bottom:
     counts, a per-feature table, limits, and the backend's no-cost note. No keys, prompts or
     conversations.
 - **Profile:** account details and the shared `useProfileForm`, inside the workspace.
+
+## 13. Final refinement (Phase 9F)
+
+### Inventory patterns
+
+- **Form sections:** `FormSection` (exported from `features/inventory/EquipmentForm.jsx`) is a
+  `fieldset` with title and guidance on the left from `md`, fields on the right, and a single
+  column on phones.
+  - The equipment form: Basic information · Category and identification · Description ·
+    Specifications · Included accessories · Rental pricing · **Security deposit** (its own
+    section: refundable, never revenue) · Equipment images (managed in place when editing;
+    after creation for new items).
+  - The unit form: Equipment · Identification · Acquisition · Condition · Internal notes.
+- **Repeating rows** (specifications, accessories, package items): plain labelled inputs with
+  an `IconButton` "Remove …", and an "Add …" secondary button with a plus icon.
+- **Equipment detail:**
+  - an aside first on phones and on the right from `lg`: primary photo, rental pricing,
+    security deposit, stock summary (labelled "operational status today, not availability for
+    particular dates"), catalogue address;
+  - a main column: Physical units (`DataTable` with a custody column), Specifications,
+    Included accessories, Description, Photos.
+- **Unit detail:** "Status and custody" keeps three things separate — operational status,
+  physical custody (on the shelf / with a customer / awaiting inspection) and date-specific
+  availability, which is never shown on the unit. Then identification and condition, and the
+  recorded inspection and maintenance history.
+- **Packages:** a `DataTable` (package, contents, status, actions), and the editor in a
+  `Dialog` with a live "This package will contain" summary. It shows listed daily rates only;
+  customers are quoted for their dates.
+
+### Stability and performance rules
+
+- **No layout shift from loading:**
+  - The customer `main` has `min-height: calc(100dvh - 4rem)`, so the footer never jumps.
+  - Skeletons keep the footprint of what they replace (the Automation status block).
+  - Content that follows a loading section (the Analytics AI area) renders only once that
+    section has data.
+- **Charts load on demand:** the Recharts plots live in `analytics/charts.jsx`, loaded with
+  `React.lazy` into a fixed-height placeholder. Pages that draw no chart never download
+  Recharts.
+- **Page titles:** `lib/documentTitle.js` maps every route to "<Page> · RentFlow (vendor)".
+  Titles name the page, never a record, so no references or names end up in browser history.
+
+### Accessibility rules added in 9F
+
+- Form controls show the 2px focus outline on `:focus-visible` (no `focus:outline-none` on
+  controls).
+- A visible name must be part of the accessible name (2.5.3): "Mark read: <title>", "Add unit
+  to <item>", "rentflow vendor portal".
+- Text hidden on small screens uses `sr-only`, never `display: none`, when it is the only
+  name of a control.
+- Charts inside an `aria-hidden` figure use `accessibilityLayer={false}`.
+- Optional fields read "<Label> (optional)", with a space.
+
+See [FRONTEND-ACCESSIBILITY.md](FRONTEND-ACCESSIBILITY.md),
+[FRONTEND-PERFORMANCE.md](FRONTEND-PERFORMANCE.md) and
+[FRONTEND-ACCEPTANCE.md](FRONTEND-ACCEPTANCE.md).

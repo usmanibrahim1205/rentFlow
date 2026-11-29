@@ -1,4 +1,5 @@
 import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
+import { buttonClass } from '../components/ui/styles.js';
 import ErrorState from '../components/feedback/ErrorState.jsx';
 import NotFoundPage from './NotFoundPage.jsx';
 
@@ -27,7 +28,7 @@ export default function RouteErrorPage() {
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="rounded-md bg-ink px-4 py-2 text-paper hover:bg-ink-soft"
+            className={buttonClass('primary')}
           >
             Reload page
           </button>

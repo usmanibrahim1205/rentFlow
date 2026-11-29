@@ -10,7 +10,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { useResource } from '../../lib/useResource.js';
@@ -94,11 +94,11 @@ function CategoryForm({ category, onSubmit, onCancel }) {
         error={errors.description}
       />
       <div className="flex gap-3">
-        <button type="submit" className={buttonStyles.primary} disabled={pending}>
+        <button type="submit" className={buttonClass('primary')} disabled={pending}>
           {pending ? 'Saving…' : category ? 'Save category' : 'Create category'}
         </button>
         {onCancel && (
-          <button type="button" className={buttonStyles.secondary} onClick={onCancel}>
+          <button type="button" className={buttonClass('secondary')} onClick={onCancel}>
             Cancel
           </button>
         )}
@@ -141,7 +141,7 @@ export default function CategoriesPage() {
           !showCreate && (
             <button
               type="button"
-              className={buttonStyles.primary}
+              className={buttonClass('primary')}
               onClick={() => setShowCreate(true)}
             >
               New category
@@ -152,7 +152,7 @@ export default function CategoriesPage() {
 
       {showCreate && (
         <section className="mb-8 border border-line bg-surface p-5">
-          <h2 className="mb-4 text-base font-semibold">New category</h2>
+          <h2 className="mb-4 type-section">New category</h2>
           <CategoryForm
             onCancel={() => setShowCreate(false)}
             onSubmit={async (data) => {
@@ -167,7 +167,7 @@ export default function CategoriesPage() {
 
       {editingCategory && (
         <section className="mb-8 border border-line bg-surface p-5">
-          <h2 className="mb-4 text-base font-semibold">Edit {editingCategory.name}</h2>
+          <h2 className="mb-4 type-section">Edit {editingCategory.name}</h2>
           <CategoryForm
             key={editingCategory.id}
             category={editingCategory}
@@ -257,7 +257,7 @@ export default function CategoriesPage() {
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
-                    className={buttonStyles.small}
+                    className={buttonClass('secondary', 'sm')}
                     aria-label={`Edit ${category.name}`}
                     onClick={() => {
                       setShowCreate(false);
@@ -287,7 +287,7 @@ export default function CategoriesPage() {
                   ) : (
                     <button
                       type="button"
-                      className={buttonStyles.small}
+                      className={buttonClass('secondary', 'sm')}
                       onClick={() =>
                         act(
                           () => inventoryApi.restoreCategory(category.id),

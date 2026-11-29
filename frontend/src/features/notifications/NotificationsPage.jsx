@@ -173,7 +173,7 @@ export default function NotificationsPage() {
                   size="sm"
                   className="shrink-0"
                   onClick={() => markRead(n.id)}
-                  aria-label={`Mark “${n.title}” as read`}
+                  aria-label={`Mark read: ${n.title}`}
                 >
                   Mark read
                 </Button>

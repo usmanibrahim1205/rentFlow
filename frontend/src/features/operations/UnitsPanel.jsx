@@ -5,7 +5,7 @@ import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { ALLOCATION_STATE_LABELS, formatPKR } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
@@ -40,7 +40,7 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
 
   if (!open) {
     return (
-      <button type="button" className={buttonStyles.small} onClick={load}>
+      <button type="button" className={buttonClass('secondary', 'sm')} onClick={load}>
         Replace unit
       </button>
     );
@@ -80,14 +80,14 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
           />
           <button
             type="submit"
-            className={buttonStyles.primary}
+            className={buttonClass('primary')}
             disabled={op.busy || !choice || reason.trim().length < 3}
           >
             Reassign
           </button>
         </>
       )}
-      <button type="button" className={buttonStyles.ghost} onClick={() => setOpen(false)}>
+      <button type="button" className={buttonClass('ghost', 'sm')} onClick={() => setOpen(false)}>
         Close
       </button>
     </form>
@@ -199,7 +199,7 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
         value={form.notes}
         onChange={set('notes')}
       />
-      <button type="submit" className={buttonStyles.primary} disabled={op.busy}>
+      <button type="submit" className={buttonClass('primary')} disabled={op.busy}>
         {op.busy ? 'Saving…' : 'Record inspection'}
       </button>
     </form>
@@ -307,7 +307,7 @@ export default function UnitsPanel({ reservation, onChange }) {
                 {r.allowedActions.prepare && ['allocated', 'prepared'].includes(a.state) && (
                   <button
                     type="button"
-                    className={buttonStyles.small}
+                    className={buttonClass('secondary', 'sm')}
                     disabled={prep.busy}
                     onClick={() =>
                       prep.run(() =>
@@ -321,7 +321,7 @@ export default function UnitsPanel({ reservation, onChange }) {
                 {a.state === 'returned' && (
                   <button
                     type="button"
-                    className={buttonStyles.small}
+                    className={buttonClass('secondary', 'sm')}
                     onClick={() => setInspecting(inspecting === a.unit.id ? null : a.unit.id)}
                   >
                     Inspect
@@ -330,7 +330,7 @@ export default function UnitsPanel({ reservation, onChange }) {
                 {a.state === 'returned' && a.id && (
                   <button
                     type="button"
-                    className={buttonStyles.small}
+                    className={buttonClass('secondary', 'sm')}
                     aria-expanded={assisting === a.unit.id}
                     onClick={() => setAssisting(assisting === a.unit.id ? null : a.unit.id)}
                   >

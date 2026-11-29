@@ -17,7 +17,21 @@ export default defineConfig({
     baseURL: E2E_WEB_URL,
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /quality.spec.js/,
+    },
+    {
+      // Phase 9F: the accessibility scan and the six-width route matrix are CPU-heavy;
+      // running them after the functional specs keeps those from timing out under load.
+      name: 'quality',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /quality.spec.js/,
+      dependencies: ['chromium'],
+    },
+  ],
   webServer: [
     {
       name: 'api',

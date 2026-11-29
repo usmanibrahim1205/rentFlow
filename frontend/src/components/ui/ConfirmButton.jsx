@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { buttonStyles } from './styles.js';
+import { buttonClass } from './styles.js';
+
+// Trigger looks: `small` is the compact secondary used in dense rows.
+const VARIANT_LOOKS = {
+  secondary: buttonClass('secondary'),
+  small: buttonClass('secondary', 'sm'),
+  danger: buttonClass('danger'),
+};
 
 /**
  * Two-step button for consequential actions (archive, retire, remove).
@@ -20,7 +27,7 @@ export default function ConfirmButton({
     return (
       <button
         type="button"
-        className={buttonStyles[variant]}
+        className={VARIANT_LOOKS[variant]}
         disabled={disabled}
         onClick={() => setConfirming(true)}
       >
@@ -44,7 +51,7 @@ export default function ConfirmButton({
       {prompt && <span className="text-xs text-ink-soft">{prompt}</span>}
       <button
         type="button"
-        className={variant === 'danger' ? buttonStyles.danger : buttonStyles.primary}
+        className={variant === 'danger' ? buttonClass('danger') : buttonClass('primary')}
         disabled={busy}
         onClick={confirm}
       >
@@ -52,7 +59,7 @@ export default function ConfirmButton({
       </button>
       <button
         type="button"
-        className={buttonStyles.ghost}
+        className={buttonClass('ghost', 'sm')}
         disabled={busy}
         onClick={() => setConfirming(false)}
       >

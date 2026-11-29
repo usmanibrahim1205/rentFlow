@@ -1,15 +1,4 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 import LoadingState from '../../../components/feedback/LoadingState.jsx';
 import DataTable from '../../../components/ui/DataTable.jsx';
@@ -17,14 +6,6 @@ import EmptyState from '../../../components/ui/EmptyState.jsx';
 import LoadError from '../../../components/ui/LoadError.jsx';
 import Metric from '../../../components/ui/Metric.jsx';
 import SectionHeader from '../../../components/ui/SectionHeader.jsx';
-import {
-  axisProps,
-  barProps,
-  CHART_SERIES,
-  gridProps,
-  legendProps,
-  tooltipProps,
-} from '../../../lib/chartTheme.js';
 import { formatPKR, RESERVATION_STATUS_LABELS } from '../../../lib/format.js';
 import { formatDateTime } from '../../../lib/time.js';
 import { useResource } from '../../../lib/useResource.js';
@@ -32,9 +13,27 @@ import { CLASSIFICATION_LABELS, vendorAiApi } from '../vendorAi.api.js';
 import ChartFigure from './ChartFigure.jsx';
 import { dateLabel, fmt, periodLabel } from './format.js';
 
-const [S1, S2, , S4] = CHART_SERIES;
+const charts = {
+  FinancialTrendChart: lazy(() =>
+    import('./charts.jsx').then((m) => ({ default: m.FinancialTrendChart })),
+  ),
+  ReservationsTrendChart: lazy(() =>
+    import('./charts.jsx').then((m) => ({ default: m.ReservationsTrendChart })),
+  ),
+  UtilizationChart: lazy(() =>
+    import('./charts.jsx').then((m) => ({ default: m.UtilizationChart })),
+  ),
+};
 
-const compact = (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : v);
+/** Loads the chart code on first use; the fallback has the chart's height (no layout shift). */
+function LazyChart({ chart, data }) {
+  const Chart = charts[chart];
+  return (
+    <Suspense fallback={<div className="size-full animate-pulse bg-sunken" />}>
+      <Chart data={data} />
+    </Suspense>
+  );
+}
 
 function Delta({ comparison, unit }) {
   if (!comparison) return null;
@@ -98,8 +97,6 @@ function FigureList({ title, label, rows, note }) {
     </section>
   );
 }
-
-const chartMargin = { top: 4, right: 8, left: 0, bottom: 0 };
 
 // ---- overview ---------------------------------------------------------------------
 
@@ -185,38 +182,7 @@ export function Financials({ f }) {
           ['cashCollected', 'Cash collected', formatPKR],
         ]}
       >
-        <ResponsiveContainer>
-          <BarChart data={f.trend} margin={chartMargin}>
-            <CartesianGrid {...gridProps} />
-            <XAxis
-              dataKey="date"
-              {...axisProps}
-              tickFormatter={(d) => dateLabel(d)}
-              minTickGap={12}
-            />
-            <YAxis {...axisProps} width={44} tickFormatter={compact} domain={[0, 'auto']} />
-            <Tooltip
-              {...tooltipProps}
-              formatter={(value) => formatPKR(value)}
-              labelFormatter={(d) => dateLabel(d, true)}
-            />
-            <Legend {...legendProps} />
-            <Bar
-              dataKey="chargesAssessed"
-              name="Charges assessed (PKR)"
-              fill={S1}
-              {...barProps}
-              isAnimationActive={false}
-            />
-            <Bar
-              dataKey="cashCollected"
-              name="Cash collected (PKR)"
-              fill={S2}
-              {...barProps}
-              isAnimationActive={false}
-            />
-          </BarChart>
-        </ResponsiveContainer>
+        <LazyChart chart="FinancialTrendChart" data={f.trend} />
       </ChartFigure>
       <div className="grid gap-8 md:grid-cols-2">
         <FigureList
@@ -335,32 +301,7 @@ export function Rentals({ r }) {
             ['created', 'Created'],
           ]}
         >
-          <ResponsiveContainer>
-            <LineChart data={r.trend} margin={chartMargin}>
-              <CartesianGrid {...gridProps} />
-              <XAxis
-                dataKey="date"
-                {...axisProps}
-                tickFormatter={(d) => dateLabel(d)}
-                minTickGap={12}
-              />
-              <YAxis {...axisProps} width={32} allowDecimals={false} domain={[0, 'auto']} />
-              <Tooltip
-                {...tooltipProps}
-                cursor={{ stroke: 'var(--color-line-strong)' }}
-                labelFormatter={(d) => dateLabel(d, true)}
-              />
-              <Line
-                type="monotone"
-                dataKey="created"
-                name="Reservations created"
-                stroke={S1}
-                strokeWidth={2}
-                dot={{ r: 2 }}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+          <LazyChart chart="ReservationsTrendChart" data={r.trend} />
         </ChartFigure>
       </div>
       <div className="grid gap-8 pt-8 lg:grid-cols-2">
@@ -459,29 +400,7 @@ export function Utilization({ u }) {
           ['scheduled', 'Scheduled future occupancy %', (x) => `${x}%`],
         ]}
       >
-        <ResponsiveContainer>
-          <BarChart data={categories} layout="vertical" margin={chartMargin}>
-            <CartesianGrid {...gridProps} vertical horizontal={false} />
-            <XAxis type="number" domain={[0, 100]} unit="%" {...axisProps} />
-            <YAxis type="category" dataKey="name" width={96} {...axisProps} />
-            <Tooltip {...tooltipProps} formatter={(x) => (x === null ? '—' : `${x}%`)} />
-            <Legend {...legendProps} />
-            <Bar
-              dataKey="utilization"
-              name="Utilization"
-              fill={S1}
-              {...barProps}
-              isAnimationActive={false}
-            />
-            <Bar
-              dataKey="scheduled"
-              name="Scheduled future occupancy"
-              fill={S4}
-              {...barProps}
-              isAnimationActive={false}
-            />
-          </BarChart>
-        </ResponsiveContainer>
+        <LazyChart chart="UtilizationChart" data={categories} />
       </ChartFigure>
       {unmeasured.length > 0 && (
         <p className="type-caption text-muted">

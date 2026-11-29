@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextField from '../../components/form/TextField.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { formatPKR, parseRupees, PAYMENT_METHOD_LABELS } from '../../lib/format.js';
 import { durationLabel, formatDateTime, localInputToIso, toLocalInput } from '../../lib/time.js';
 import { operationsApi } from './operations.api.js';
@@ -148,7 +148,7 @@ export function CheckoutForm({ reservation, onDone }) {
           The customer checked the equipment and accepts its recorded condition.
         </label>
         <OperationError error={op.error} />
-        <button type="submit" className={buttonStyles.primary} disabled={op.busy || !ack}>
+        <button type="submit" className={buttonClass('primary')} disabled={op.busy || !ack}>
           {op.busy ? 'Checking out…' : 'Complete checkout'}
         </button>
       </form>
@@ -246,7 +246,7 @@ export function ReturnForm({ reservation, onDone }) {
         <OperationError error={op.error} />
         <button
           type="submit"
-          className={buttonStyles.primary}
+          className={buttonClass('primary')}
           disabled={op.busy || selected.size === 0}
         >
           {op.busy
@@ -301,7 +301,7 @@ export function ExtensionForm({
             setQuote(null);
           }}
         />
-        <button type="submit" className={buttonStyles.secondary} disabled={op.busy}>
+        <button type="submit" className={buttonClass('secondary')} disabled={op.busy}>
           Check price
         </button>
       </form>
@@ -332,7 +332,7 @@ export function ExtensionForm({
           ) : (
             <button
               type="button"
-              className={buttonStyles.primary}
+              className={buttonClass('primary')}
               disabled={op.busy}
               onClick={() =>
                 op.run(() =>

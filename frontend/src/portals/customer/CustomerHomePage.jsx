@@ -113,7 +113,11 @@ function Hero({ equipment }) {
             <figcaption className="sr-only">Equipment from the RentFlow catalogue</figcaption>
           </figure>
         ) : (
-          <div aria-hidden="true" className="hidden border-l border-line-inverse pl-8 lg:block">
+          <div
+            aria-hidden="true"
+            data-decorative="true"
+            className="hidden border-l border-line-inverse pl-8 lg:block"
+          >
             {['Cameras', 'Lenses', 'Lighting', 'Audio'].map((word) => (
               <p
                 key={word}

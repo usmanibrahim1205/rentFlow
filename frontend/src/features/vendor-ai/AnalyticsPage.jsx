@@ -186,7 +186,8 @@ export default function AnalyticsPage() {
           </TabPanel>
         </div>
       )}
-      {ready && <AnalyticsAi query={query} period={updating ? null : (d?.period ?? null)} />}
+      {/* Rendered once figures exist: below them, and never pushed down by them (layout shift). */}
+      {ready && d && <AnalyticsAi query={query} period={updating ? null : d.period} />}
     </div>
   );
 }

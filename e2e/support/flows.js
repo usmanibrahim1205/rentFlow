@@ -30,10 +30,11 @@ export async function apiPost(page, path, body, headers = {}) {
   });
 }
 
-export async function vendorLogin(page) {
+/** Signs in a seeded vendor (default: the shared e2e vendor). */
+export async function vendorLogin(page, account = E2E_VENDOR) {
   await page.goto('/vendor/login');
-  await page.getByLabel('Email').fill(E2E_VENDOR.email);
-  await page.getByLabel('Password').fill(E2E_VENDOR.password);
+  await page.getByLabel('Email').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Today’s operations' })).toBeVisible();
 }
