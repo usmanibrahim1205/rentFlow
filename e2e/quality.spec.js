@@ -236,6 +236,11 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 const findings = [];
 async function audit(page, label) {
+  // Audit the settled UI: drawers and dialogs fade in (`panel-in`), and axe measures
+  // colour contrast on semi-transparent text if it runs mid-animation (Phase 10B fix).
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
   // `[data-decorative]`: aria-hidden display words on the homepage — pure decoration,
   // exempt from WCAG 1.4.3 contrast. Nothing else is excluded.
   const result = await new AxeBuilder({ page })
