@@ -192,10 +192,18 @@ const calls = (...list) => ({
 });
 const respond = (args) => call('respond', args);
 
+// Whole-word matching (Phase 10C): a keyword matches a token that equals it or, for
+// keywords of 3+ letters, starts with it ("mic" → "microphone", "camera" → "cameras").
+// Raw substring matching let fragments inside identifiers match ("sd" inside a random
+// "…mx2sd4…" slug made a camera look like it supplied a memory card — the Phase 10B flake).
+const tokensOf = (value) =>
+  String(value ?? '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
 const matches = (item, words) => {
-  const hay =
-    `${item.name} ${item.category?.name ?? ''} ${item.category?.slug ?? ''}`.toLowerCase();
-  return words.some((w) => hay.includes(w));
+  const tokens = tokensOf(`${item.name} ${item.category?.name ?? ''} ${item.category?.slug ?? ''}`);
+  return words.some((w) => tokens.some((t) => t === w || (w.length >= 3 && t.startsWith(w))));
 };
 
 // ---- intents ------------------------------------------------------------------------------
@@ -347,7 +355,15 @@ function missingEssentials({ context, results, lang }) {
   const suggestions = ESSENTIALS.filter(
     (e) => hasCamera || ['microphone', 'mic', 'light', 'led'].some((w) => e.words.includes(w)),
   )
-    .filter((e) => !included.some((a) => e.words.some((w) => a.includes(w) && w !== 'card')))
+    .filter(
+      (e) =>
+        !included.some((a) =>
+          matches(
+            { name: a },
+            e.words.filter((w) => w !== 'card'),
+          ),
+        ),
+    )
     .filter((e) => !inCart(e.words.filter((w) => w !== 'card')))
     .map((e) => {
       const item = found.find(
