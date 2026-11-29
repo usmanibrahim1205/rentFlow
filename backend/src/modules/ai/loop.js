@@ -24,6 +24,17 @@ const withTimeout = (promise, ms, onTimeout) =>
     }),
   ]);
 
+/** Order-independent JSON for cache keys: {a,b} and {b,a} are the same call. */
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object')
+    return `{${Object.keys(value)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`)
+      .join(',')}}`;
+  return JSON.stringify(value ?? null);
+}
+
 const add = (a, b) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
 
 export async function runToolLoop({
@@ -100,14 +111,28 @@ export async function runToolLoop({
       (calls.length === 0 ? { id: null, name: finalTool, args: { message: result.text } } : null);
     if (calls.length) turns.push({ role: 'model', calls, text: result.text, raw: result.raw });
 
+    // Phase 10C: once only the final answer is allowed, a provider that still asks for
+    // tools is not given more rounds (no loop until the call budget runs out).
+    if (forceFinal && !finalCall) return done(fallback(), true, 'FINAL_ANSWER_NOT_GIVEN');
+
     if (finalCall) {
       await beforeValidate(finalCall.args ?? {}, (entry) => toolLog.push(entry));
       const checked = await validate(finalCall.args ?? {});
       if (checked.response) return done(checked.response, false);
-      if (corrections >= MAX_CORRECTIONS || !calls.length)
+      // Bounded diagnostics: which validation rules rejected the answer (Phase 10C evaluation).
+      const rejected = {
+        name: finalTool,
+        ok: false,
+        errorCode: 'RESPONSE_REJECTED',
+        durationMs: 0,
+        problems: (checked.problems ?? []).slice(0, 4).map((p) => String(p).slice(0, 160)),
+      };
+      if (corrections >= MAX_CORRECTIONS || !calls.length) {
+        toolLog.push(rejected);
         return done(fallback(), true, 'UNVERIFIABLE');
+      }
       corrections += 1;
-      toolLog.push({ name: finalTool, ok: false, errorCode: 'RESPONSE_REJECTED', durationMs: 0 });
+      toolLog.push(rejected);
       forceFinal = true; // the correction must be an answer, not more exploration
       turns.push({
         role: 'tool',
@@ -130,59 +155,92 @@ export async function runToolLoop({
       continue;
     }
 
-    const results = [];
+    // Phase 10C: decide every call's disposition in order (limits stay deterministic),
+    // then run the authorised read-only calls of this round concurrently. Identical
+    // calls (same name and canonical arguments) run once, in this round or earlier.
+    const planned = [];
+    let plannedRuns = 0;
+    const inRound = new Map();
     for (const call of calls) {
-      const started = Date.now();
-      const signature = `${call.name}:${JSON.stringify(call.args ?? {})}`;
-      let response;
-      let cached = false;
-      if (cache.has(signature)) {
-        // Same call in the same request: reuse the result, do not run it again.
-        response = { ...cache.get(signature), note: 'Same call already answered; result reused.' };
-        cached = true;
+      const signature = `${call.name}:${canonical(call.args ?? {})}`;
+      const used = (name) =>
+        toolLog.filter((t) => t.name === name && !t.cached && !t.auto).length +
+        planned.filter((x) => x.kind === 'run' && x.call.name === name).length;
+      if (cache.has(signature) || inRound.has(signature)) {
         // A repeat brings no new information: the next round must be the answer
         // (live run: repeats otherwise cost whole extra rounds).
         forceFinal = true;
-        cache.set(`${signature}#n`, (cache.get(`${signature}#n`) ?? 0) + 1);
+        planned.push({ call, signature, kind: 'cached' });
       } else if (
         perToolLimits[call.name] !== undefined &&
-        toolLog.filter((t) => t.name === call.name && !t.cached && !t.auto).length >=
-          perToolLimits[call.name]
+        used(call.name) >= perToolLimits[call.name]
       ) {
-        response = {
-          ok: false,
-          error: {
-            code: 'TOOL_LIMIT',
-            message: `${call.name} was already used enough. Answer with the results you have.`,
+        forceFinal = true;
+        planned.push({
+          call,
+          kind: 'refused',
+          response: {
+            ok: false,
+            error: {
+              code: 'TOOL_LIMIT',
+              message: `${call.name} was already used enough. Answer with the results you have.`,
+            },
           },
-        };
+        });
+      } else if (dataCalls() + plannedRuns >= limits.maxToolCalls) {
         forceFinal = true;
-      } else if (dataCalls() >= limits.maxToolCalls) {
-        response = {
-          ok: false,
-          error: { code: 'TOOL_LIMIT', message: `Limit reached. Call ${finalTool} now.` },
-        };
-        forceFinal = true;
+        planned.push({
+          call,
+          kind: 'refused',
+          response: {
+            ok: false,
+            error: { code: 'TOOL_LIMIT', message: `Limit reached. Call ${finalTool} now.` },
+          },
+        });
       } else if (!isKnownTool(call.name)) {
-        response = {
-          ok: false,
-          error: { code: 'UNKNOWN_TOOL', message: 'That tool does not exist.' },
-        };
+        planned.push({
+          call,
+          kind: 'refused',
+          response: {
+            ok: false,
+            error: { code: 'UNKNOWN_TOOL', message: 'That tool does not exist.' },
+          },
+        });
       } else {
-        response = await withTimeout(execute(call), TOOL_TIMEOUT_MS, () => ({
+        plannedRuns += 1;
+        const started = Date.now();
+        const pending = withTimeout(execute(call), TOOL_TIMEOUT_MS, () => ({
           ok: false,
           error: { code: 'TOOL_TIMEOUT', message: 'The tool took too long.' },
-        }));
-        cache.set(signature, response);
+        })).then((response) => ({ response, durationMs: Date.now() - started }));
+        inRound.set(signature, pending);
+        planned.push({ call, signature, kind: 'run', pending });
       }
+    }
+    const settled = await Promise.all(planned.map((x) => (x.kind === 'run' ? x.pending : null)));
+    planned.forEach((x, i) => {
+      if (x.kind === 'run') cache.set(x.signature, settled[i].response);
+    });
+    const results = [];
+    for (const [i, x] of planned.entries()) {
+      let response;
+      let durationMs = 0;
+      if (x.kind === 'run') ({ response, durationMs } = settled[i]);
+      else if (x.kind === 'cached')
+        // Same call in the same request: reuse the result, do not run it again.
+        response = {
+          ...cache.get(x.signature),
+          note: 'Same call already answered; result reused.',
+        };
+      else response = x.response;
       toolLog.push({
-        name: String(call.name).slice(0, 60),
+        name: String(x.call.name).slice(0, 60),
         ok: Boolean(response.ok),
         errorCode: response.ok ? null : (response.error?.code ?? 'ERROR'),
-        durationMs: Date.now() - started,
-        ...(cached && { cached: true }),
+        durationMs,
+        ...(x.kind === 'cached' && { cached: true }),
       });
-      results.push({ id: call.id, name: call.name, response });
+      results.push({ id: x.call.id, name: x.call.name, response });
     }
     turns.push({ role: 'tool', results });
     if (dataCalls() >= limits.maxToolCalls) forceFinal = true;

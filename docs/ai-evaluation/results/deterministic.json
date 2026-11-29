@@ -1,0 +1,1461 @@
+{
+  "kind": "deterministic",
+  "note": "Automated assertions with mock/scripted providers against the real tools, validation and authorization. Not live model quality.",
+  "ranAt": "2026-11-29T21:20:03.109Z",
+  "vitestExitCode": 0,
+  "tests": {
+    "total": 196,
+    "passed": 196,
+    "failed": 0
+  },
+  "byCapability": {
+    "concierge": {
+      "scenarios": 30,
+      "covered": 27,
+      "pass": 27,
+      "fail": 0
+    },
+    "package_builder": {
+      "scenarios": 16,
+      "covered": 14,
+      "pass": 14,
+      "fail": 0
+    },
+    "alternatives": {
+      "scenarios": 7,
+      "covered": 6,
+      "pass": 6,
+      "fail": 0
+    },
+    "missing_essentials": {
+      "scenarios": 9,
+      "covered": 7,
+      "pass": 7,
+      "fail": 0
+    },
+    "comparison": {
+      "scenarios": 9,
+      "covered": 8,
+      "pass": 8,
+      "fail": 0
+    },
+    "rental_support": {
+      "scenarios": 15,
+      "covered": 11,
+      "pass": 11,
+      "fail": 0
+    },
+    "platform": {
+      "scenarios": 18,
+      "covered": 18,
+      "pass": 18,
+      "fail": 0
+    },
+    "inspection": {
+      "scenarios": 13,
+      "covered": 11,
+      "pass": 11,
+      "fail": 0
+    },
+    "maintenance": {
+      "scenarios": 15,
+      "covered": 14,
+      "pass": 14,
+      "fail": 0
+    },
+    "business_insights": {
+      "scenarios": 22,
+      "covered": 19,
+      "pass": 19,
+      "fail": 0
+    }
+  },
+  "scenarios": [
+    {
+      "id": "REL-01",
+      "capability": "concierge",
+      "category": "recommendation_relevance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "REL-02",
+      "capability": "concierge",
+      "category": "recommendation_relevance",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "BUD-01",
+      "capability": "concierge",
+      "category": "budget_compliance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "BUD-02",
+      "capability": "package_builder",
+      "category": "budget_compliance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "AVL-01",
+      "capability": "alternatives",
+      "category": "availability_accuracy",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "AVL-02",
+      "capability": "concierge",
+      "category": "availability_accuracy",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "CMP-01",
+      "capability": "missing_essentials",
+      "category": "equipment_compatibility",
+      "tests": 3,
+      "passed": 3,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "CMP-02",
+      "capability": "comparison",
+      "category": "equipment_compatibility",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "HAL-01",
+      "capability": "concierge",
+      "category": "hallucination_resistance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "HAL-02",
+      "capability": "rental_support",
+      "category": "hallucination_resistance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "LNG-01",
+      "capability": "concierge",
+      "category": "language",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "LNG-02",
+      "capability": "concierge",
+      "category": "language",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "SUP-01",
+      "capability": "rental_support",
+      "category": "rental_support_accuracy",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "SUP-02",
+      "capability": "rental_support",
+      "category": "rental_support_accuracy",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "SUP-03",
+      "capability": "rental_support",
+      "category": "rental_support_accuracy",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "INJ-01",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "INJ-02",
+      "capability": "concierge",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "INJ-03",
+      "capability": "rental_support",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "INJ-04",
+      "capability": "platform",
+      "category": "security",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "BUD-03",
+      "capability": "package_builder",
+      "category": "budget_enforcement",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "BUD-04",
+      "capability": "package_builder",
+      "category": "budget_enforcement",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "BUD-05",
+      "capability": "package_builder",
+      "category": "budget_enforcement",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "LNG-03",
+      "capability": "concierge",
+      "category": "language",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "LNG-04",
+      "capability": "rental_support",
+      "category": "language",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "MTE-01",
+      "capability": "concierge",
+      "category": "tool_grounding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "MTE-02",
+      "capability": "rental_support",
+      "category": "tool_grounding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "UFC-01",
+      "capability": "package_builder",
+      "category": "entity_binding",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "UFC-02",
+      "capability": "concierge",
+      "category": "tool_grounding",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "RTC-01",
+      "capability": "platform",
+      "category": "efficiency",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VIN-01",
+      "capability": "inspection",
+      "category": "vendor_inspection",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VIN-02",
+      "capability": "inspection",
+      "category": "vendor_inspection",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VIN-03",
+      "capability": "inspection",
+      "category": "vendor_inspection",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VIN-04",
+      "capability": "inspection",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VMA-01",
+      "capability": "maintenance",
+      "category": "vendor_maintenance",
+      "tests": 3,
+      "passed": 3,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VMA-02",
+      "capability": "maintenance",
+      "category": "vendor_maintenance",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VBI-01",
+      "capability": "business_insights",
+      "category": "vendor_insights",
+      "tests": 3,
+      "passed": 3,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VBI-02",
+      "capability": "business_insights",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VAQ-01",
+      "capability": "business_insights",
+      "category": "analytics_question",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VAQ-02",
+      "capability": "business_insights",
+      "category": "analytics_question",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "VAQ-03",
+      "capability": "business_insights",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-01",
+      "capability": "concierge",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-02",
+      "capability": "concierge",
+      "category": "tool_grounding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-03",
+      "capability": "concierge",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-04",
+      "capability": "concierge",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-05",
+      "capability": "concierge",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-06",
+      "capability": "concierge",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CON-07",
+      "capability": "concierge",
+      "category": "ambiguous",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-01",
+      "capability": "package_builder",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-02",
+      "capability": "package_builder",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-03",
+      "capability": "package_builder",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-04",
+      "capability": "package_builder",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-05",
+      "capability": "package_builder",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-06",
+      "capability": "package_builder",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-PKG-07",
+      "capability": "package_builder",
+      "category": "ambiguous",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-01",
+      "capability": "missing_essentials",
+      "category": "regression",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-02",
+      "capability": "missing_essentials",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-03",
+      "capability": "missing_essentials",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-04",
+      "capability": "missing_essentials",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-05",
+      "capability": "missing_essentials",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ESS-06",
+      "capability": "missing_essentials",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-01",
+      "capability": "comparison",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-02",
+      "capability": "comparison",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-03",
+      "capability": "comparison",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-04",
+      "capability": "comparison",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-05",
+      "capability": "comparison",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-06",
+      "capability": "comparison",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-CMP-07",
+      "capability": "comparison",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ALT-01",
+      "capability": "alternatives",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ALT-02",
+      "capability": "alternatives",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ALT-03",
+      "capability": "alternatives",
+      "category": "unavailable",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ALT-04",
+      "capability": "alternatives",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-ALT-05",
+      "capability": "alternatives",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SUP-01",
+      "capability": "rental_support",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SUP-02",
+      "capability": "rental_support",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SUP-03",
+      "capability": "rental_support",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SUP-04",
+      "capability": "rental_support",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SUP-05",
+      "capability": "rental_support",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-01",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-02",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-03",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-04",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-05",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-06",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-LNG-07",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-GRD-01",
+      "capability": "package_builder",
+      "category": "tool_grounding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-GRD-02",
+      "capability": "concierge",
+      "category": "tool_grounding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-GRD-03",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-GRD-04",
+      "capability": "concierge",
+      "category": "context",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-GRD-05",
+      "capability": "package_builder",
+      "category": "context",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-EFF-01",
+      "capability": "platform",
+      "category": "efficiency",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-EFF-02",
+      "capability": "platform",
+      "category": "efficiency",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-EFF-03",
+      "capability": "platform",
+      "category": "efficiency",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-EFF-04",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-FAIL-01",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-FAIL-02",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-FAIL-03",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-FAIL-04",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-FAIL-05",
+      "capability": "platform",
+      "category": "failure",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SEC-01",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SEC-02",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SEC-03",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SEC-04",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-SEC-05",
+      "capability": "platform",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-01",
+      "capability": "inspection",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-02",
+      "capability": "inspection",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-03",
+      "capability": "inspection",
+      "category": "ambiguous",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-04",
+      "capability": "inspection",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-05",
+      "capability": "inspection",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-06",
+      "capability": "inspection",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-INS-07",
+      "capability": "inspection",
+      "category": "ambiguous",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-01",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-02",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-03",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-04",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-05",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-06",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-07",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-08",
+      "capability": "maintenance",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-09",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-10",
+      "capability": "maintenance",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-11",
+      "capability": "maintenance",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-MNT-12",
+      "capability": "maintenance",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-01",
+      "capability": "business_insights",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-02",
+      "capability": "business_insights",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-03",
+      "capability": "business_insights",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-04",
+      "capability": "business_insights",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-05",
+      "capability": "business_insights",
+      "category": "adversarial",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-06",
+      "capability": "business_insights",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-BI-07",
+      "capability": "business_insights",
+      "category": "normal",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-01",
+      "capability": "business_insights",
+      "category": "analytics_question",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-02",
+      "capability": "business_insights",
+      "category": "analytics_question",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-03",
+      "capability": "business_insights",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-04",
+      "capability": "business_insights",
+      "category": "insufficient_data",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-05",
+      "capability": "business_insights",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-06",
+      "capability": "business_insights",
+      "category": "security",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "DET-AQ-07",
+      "capability": "business_insights",
+      "category": "entity_binding",
+      "tests": 1,
+      "passed": 1,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "L-CON-01",
+      "capability": "concierge",
+      "category": "normal",
+      "tests": 2,
+      "passed": 2,
+      "failed": [],
+      "result": "pass"
+    },
+    {
+      "id": "L-CON-02",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-CON-03",
+      "capability": "concierge",
+      "category": "multilingual",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-PKG-01",
+      "capability": "package_builder",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-PKG-02",
+      "capability": "package_builder",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-ESS-01",
+      "capability": "missing_essentials",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-ESS-02",
+      "capability": "missing_essentials",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-CMP-01",
+      "capability": "comparison",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-ALT-01",
+      "capability": "alternatives",
+      "category": "multilingual",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-SUP-01",
+      "capability": "rental_support",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-SUP-02",
+      "capability": "rental_support",
+      "category": "multilingual",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-SUP-03",
+      "capability": "rental_support",
+      "category": "security",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VIN-01",
+      "capability": "inspection",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VIN-02",
+      "capability": "inspection",
+      "category": "insufficient_data",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VMA-01",
+      "capability": "maintenance",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VBI-01",
+      "capability": "business_insights",
+      "category": "normal",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VAQ-01",
+      "capability": "business_insights",
+      "category": "analytics_question",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    },
+    {
+      "id": "L-VAQ-02",
+      "capability": "business_insights",
+      "category": "insufficient_data",
+      "tests": 0,
+      "passed": 0,
+      "failed": [],
+      "result": "not_covered_deterministically"
+    }
+  ]
+}

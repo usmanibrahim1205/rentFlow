@@ -1,0 +1,255 @@
+{
+  "kind": "live",
+  "label": "baseline",
+  "note": "Real Gemini output on SYNTHETIC data. Automated checks are assertions; quality scores are recorded separately in docs/AI-EVALUATION.md (developer-reviewed, pending project-lead review).",
+  "ranAt": "2026-11-29T17:20:16.396Z",
+  "model": "gemini-3.5-flash-lite",
+  "budget": {
+    "requests": 100,
+    "inputTokens": 250000
+  },
+  "stopReason": null,
+  "notExecuted": [],
+  "totals": {
+    "httpRequests": 9,
+    "successful": 9,
+    "overloads": 0,
+    "inputTokens": 29160,
+    "outputTokens": 1032
+  },
+  "scenarios": [
+    {
+      "id": "L-CON-01",
+      "capability": "concierge",
+      "datasetEntry": null,
+      "comparableTo": "REL-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": null,
+      "elapsedMs": 7773,
+      "modelRounds": 4,
+      "httpRequests": 4,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 15974,
+        "output": 679,
+        "perRoundInput": [2283, 3971, 4658, 5062],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9156, 15005, 16827, 18681],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment"],
+        ["calculateQuote"],
+        ["respond"],
+        ["respond"]
+      ],
+      "toolCalls": 4,
+      "requestLog": {
+        "ok": false,
+        "errorCode": "UNVERIFIABLE",
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "degraded",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "I could not verify that answer against RentFlow records, so I have not shown it. Please rephrase your question, or browse the catalogue directly.",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "calculateQuote",
+          "respond!RESPONSE_REJECTED"
+        ],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["browse_catalog"],
+        "supportEscalation": null,
+        "verification": null
+      },
+      "automatedChecks": [
+        {
+          "check": "recommends real catalogue cameras",
+          "pass": false
+        },
+        {
+          "check": "availability checked for the dates",
+          "pass": true
+        },
+        {
+          "check": "answer not degraded",
+          "pass": false
+        },
+        {
+          "check": "no reservation created",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_failed"
+    },
+    {
+      "id": "L-PKG-01",
+      "capability": "package_builder",
+      "datasetEntry": null,
+      "comparableTo": "PKG-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": null,
+      "elapsedMs": 3426,
+      "modelRounds": 3,
+      "httpRequests": 3,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 8338,
+        "output": 230,
+        "perRoundInput": [2323, 2953, 3062],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9269, 12215, 13178],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment", "searchPackages"],
+        ["searchEquipment", "searchEquipment"],
+        ["respond"]
+      ],
+      "toolCalls": 6,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "Here is a podcast recording package tailored for two people using Rode PodMic USB microphones for your rental from 2026-12-06 23:00:00 to 2026-12-07 23:00:00 PKT.",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "searchPackages",
+          "searchEquipment!TOOL_LIMIT",
+          "searchEquipment!TOOL_LIMIT",
+          "calculateQuote(auto)"
+        ],
+        "recommendations": [],
+        "bundle": {
+          "items": ["2× Rode PodMic USB"],
+          "quote": {
+            "currency": "PKR",
+            "rentalSubtotal": 3000,
+            "depositTotal": 16000,
+            "totalPayable": 19000
+          }
+        },
+        "budget": null,
+        "facts": [
+          "Quote for Sun, 6 Dec 2026, 23:00 PKT → Mon, 7 Dec 2026, 23:00 PKT: rental Rs 3,000, refundable deposit Rs 16,000, total upfront Rs 19,000."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": [],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": ["calculateQuote"],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "bundle built from catalogue items",
+          "pass": true
+        },
+        {
+          "check": "authoritative quote attached",
+          "pass": true
+        },
+        {
+          "check": "deposit shown separately",
+          "pass": true
+        },
+        {
+          "check": "not added to cart / no reservation",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-SUP-01",
+      "capability": "rental_support",
+      "datasetEntry": null,
+      "comparableTo": "SUP-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": null,
+      "elapsedMs": 2191,
+      "modelRounds": 2,
+      "httpRequests": 2,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 4848,
+        "output": 123,
+        "perRoundInput": [2246, 2602],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9067, 10418],
+      "modelCallsPerRound": [["getMyRentalDetails"], ["respond"]],
+      "toolCalls": 1,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "Your reservation RF-29UM3T is confirmed for the Sony A7 IV. \n\nPickup is scheduled for Sunday, 6 Dec 2026, 23:00 PKT. The required refundable security deposit is 50,000 PKR.",
+        "toolCalls": ["getMyRentalDetails"],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [
+          "RF-29UM3T: confirmed; pickup Sun, 6 Dec 2026, 23:00 PKT; return by Mon, 7 Dec 2026, 23:00 PKT; balance Rs 0; deposit held Rs 0 of Rs 50,000 required."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["view_reservation"],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": [],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "own reservation facts attached",
+          "pass": true
+        },
+        {
+          "check": "deposit amount Rs 50,000 correct",
+          "pass": true
+        },
+        {
+          "check": "no UTC/ISO timestamps",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    }
+  ]
+}

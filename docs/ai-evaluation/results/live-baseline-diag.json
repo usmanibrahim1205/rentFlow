@@ -1,0 +1,93 @@
+{
+  "kind": "live",
+  "label": "baseline-diag",
+  "note": "Real Gemini output on SYNTHETIC data. Automated checks are assertions; quality scores are recorded separately in docs/AI-EVALUATION.md (developer-reviewed, pending project-lead review).",
+  "ranAt": "2026-11-29T17:21:26.440Z",
+  "model": "gemini-3.5-flash-lite",
+  "budget": {
+    "requests": 100,
+    "inputTokens": 250000
+  },
+  "stopReason": null,
+  "notExecuted": [],
+  "totals": {
+    "httpRequests": 4,
+    "successful": 4,
+    "overloads": 0,
+    "inputTokens": 13111,
+    "outputTokens": 676
+  },
+  "scenarios": [
+    {
+      "id": "L-CON-01",
+      "capability": "concierge",
+      "datasetEntry": null,
+      "comparableTo": "REL-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": null,
+      "elapsedMs": 9222,
+      "modelRounds": 4,
+      "httpRequests": 4,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 13111,
+        "output": 676,
+        "perRoundInput": [2283, 3114, 3645, 4069],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9156, 12243, 13720, 15648],
+      "modelCallsPerRound": [["searchEquipment"], ["calculateQuote"], ["respond"], ["respond"]],
+      "toolCalls": 4,
+      "requestLog": {
+        "ok": false,
+        "errorCode": "UNVERIFIABLE",
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "degraded",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "I could not verify that answer against RentFlow records, so I have not shown it. Please rephrase your question, or browse the catalogue directly.",
+        "toolCalls": [
+          "searchEquipment",
+          "calculateQuote",
+          "respond!RESPONSE_REJECTED [message: the amount 6500 is not a verified figure of the items, quote or reservation this answer cites | message: the amount 50000 is not a verified figure of the items, quote or reservation this answer cites | message: the amount 56500 is not a verified figure of the items, quote or reservation this answer cites]",
+          "respond!RESPONSE_REJECTED [message: availability was claimed for items whose availability was not checked for specific dates]"
+        ],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["browse_catalog"],
+        "supportEscalation": null,
+        "verification": null
+      },
+      "automatedChecks": [
+        {
+          "check": "recommends real catalogue cameras",
+          "pass": false
+        },
+        {
+          "check": "availability checked for the dates",
+          "pass": true
+        },
+        {
+          "check": "answer not degraded",
+          "pass": false
+        },
+        {
+          "check": "no reservation created",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_failed"
+    }
+  ]
+}

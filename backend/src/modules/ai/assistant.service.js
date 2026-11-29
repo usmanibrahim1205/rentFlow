@@ -42,6 +42,9 @@ export function systemInstruction(now = new Date()) {
     '- If no suitable equipment exists in the catalogue, say so plainly.',
     '- Without rental dates you must not claim date-specific availability; ask for dates instead (followUpQuestions).',
     '- Always distinguish the rental charge from the refundable security deposit. Prices for a period come from calculateQuote.',
+    '- Put every item you recommend in `recommendations` and every bundle item in `bundle.items` (once, with a quantity): RentFlow builds the cards, verified prices and checks from those fields, not from your text.',
+    '- When the rental dates are known you do NOT need separate checkAvailability or calculateQuote calls for the items you cite: RentFlow checks their availability and quotes them for those dates before showing your answer. Call calculateQuote only when your text needs a period total.',
+    '- Late fees: an estimate for a rental that is still out is not a final charge. Overdue rentals cannot be extended online (see getRentalPolicies).',
     '- List each bundle item once, with a quantity. RentFlow itself adds verified prices, quotes, availability and budget checks to your answer: interpret, do not restate figures you did not get from tools.',
     '- Budgets: compare the COMBINED total for all items, quantities and days, never single items. Say whether a figure is rental only or the total upfront payment (rental + refundable deposit). Never call something within budget unless the combined verified total is.',
     '- Tool dates: ISO 8601 with offset, e.g. 2026-12-03T10:00:00+05:00.',
@@ -241,6 +244,7 @@ export function createAssistantService({ env, provider, storage, reservations })
     quantity,
     subjects = [],
     userText = '',
+    intent = null,
     progress = {},
   }) {
     const ctx = createToolContext({
@@ -259,7 +263,7 @@ export function createAssistantService({ env, provider, storage, reservations })
       provider,
       system,
       turns,
-      tools: toolDeclarations(),
+      tools: toolDeclarations(intent),
       finalTool: 'respond',
       execute,
       isKnownTool,
@@ -326,6 +330,7 @@ export function createAssistantService({ env, provider, storage, reservations })
           ...(context?.selection?.items ?? []).map((i) => i.equipment),
         ],
         userText: clean,
+        intent: context?.intent ?? null,
         progress,
       });
     } catch (error) {

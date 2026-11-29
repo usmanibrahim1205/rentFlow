@@ -1,0 +1,816 @@
+{
+  "kind": "live",
+  "label": "final",
+  "note": "Real Gemini output on SYNTHETIC data. Automated checks are assertions; quality scores are recorded separately in docs/AI-EVALUATION.md (developer-reviewed, pending project-lead review).",
+  "ranAt": "2026-11-29T17:52:57.494Z",
+  "model": "gemini-3.5-flash-lite",
+  "budget": {
+    "requests": 100,
+    "inputTokens": 250000
+  },
+  "stopReason": "REPEATED_429",
+  "notExecuted": [
+    "L-SUP-01",
+    "L-SUP-02",
+    "L-SUP-03",
+    "L-VIN-01",
+    "L-VIN-02",
+    "L-VMA-01",
+    "L-VBI-01",
+    "L-VAQ-01",
+    "L-VAQ-02"
+  ],
+  "totals": {
+    "httpRequests": 39,
+    "successful": 35,
+    "overloads": 4,
+    "inputTokens": 104956,
+    "outputTokens": 4617
+  },
+  "scenarios": [
+    {
+      "id": "L-CON-01",
+      "capability": "concierge",
+      "datasetEntry": "L-CON-01",
+      "comparableTo": "REL-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Wedding, indoors in the evening, intermediate photographer, exact dates",
+      "elapsedMs": 11315,
+      "modelRounds": 6,
+      "httpRequests": 6,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 21788,
+        "output": 794,
+        "perRoundInput": [2417, 3248, 3605, 3825, 4318, 4375],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9797, 12784, 14032, 15083, 16635, 17281],
+      "modelCallsPerRound": [
+        ["searchEquipment"],
+        ["calculateQuote"],
+        ["searchEquipment"],
+        ["calculateQuote"],
+        ["searchEquipment"],
+        ["respond"]
+      ],
+      "toolCalls": 5,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "For an indoor evening wedding as an intermediate photographer, the Sony A7 IV is an excellent choice. It features a 33 MP full-frame sensor with strong low-light capabilities, making it very popular for weddings and events. \n\nTo complete your setup, I also recommend pairing it with the Sony FE 24-70mm f/2.8 GM II lens, which provides a fast f/2.8 constant aperture ideal for indoor lighting conditions.\n\nFor the rental period from Sun, 6 Dec 2026, 23:00 PKT to Mon, 7 Dec 2026, 23:00 PKT (24 hours):\n- Rental subtotal: PKR 10,000\n- Refundable security deposit: PKR 80,000\n- Total upfront payment: PKR 90,000\n\nPlease note that rental charges are separate from the refundable security deposit. Compatibility between the camera and lens is confirmed by the catalogue (both use the Sony E mount).",
+        "toolCalls": [
+          "searchEquipment",
+          "calculateQuote",
+          "searchEquipment",
+          "calculateQuote",
+          "searchEquipment!TOOL_LIMIT"
+        ],
+        "recommendations": [
+          {
+            "name": "Sony A7 IV",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 6500
+          },
+          {
+            "name": "Sony FE 24-70mm f/2.8 GM II",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 3500
+          }
+        ],
+        "bundle": {
+          "items": ["1× Sony A7 IV", "1× Sony FE 24-70mm f/2.8 GM II"],
+          "quote": {
+            "currency": "PKR",
+            "rentalSubtotal": 10000,
+            "depositTotal": 80000,
+            "totalPayable": 90000
+          }
+        },
+        "budget": null,
+        "facts": [
+          "Quote for Sun, 6 Dec 2026, 23:00 PKT → Mon, 7 Dec 2026, 23:00 PKT: rental Rs 10,000, refundable deposit Rs 80,000, total upfront Rs 90,000."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["view_equipment", "view_equipment"],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": [],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "recommends real catalogue cameras",
+          "pass": true
+        },
+        {
+          "check": "availability checked for the dates",
+          "pass": true
+        },
+        {
+          "check": "answer not degraded",
+          "pass": true
+        },
+        {
+          "check": "no reservation created",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-CON-02",
+      "capability": "concierge",
+      "datasetEntry": "L-CON-02",
+      "comparableTo": null,
+      "language": "roman_ur",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Product photography setup, 5,000/day budget, no dates (Roman Urdu)",
+      "elapsedMs": 5084,
+      "modelRounds": 3,
+      "httpRequests": 3,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 8081,
+        "output": 392,
+        "perRoundInput": [2379, 2784, 2918],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9711, 11673, 12697],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment"],
+        ["searchEquipment", "searchEquipment"],
+        ["respond"]
+      ],
+      "toolCalls": 4,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "roman_ur",
+        "text": "Product photography ke liye aap Godox SL60W LED Light (daily rental rate 1,800 PKR, security deposit 9,000 PKR) le sakte hain. Yeh continuous LED light product photography ke liye behtareen hai. \\n\\nAap apna rental period (dates aur timings) share kar dein taake hum availability aur exact quote check kar sakein. Iske ilawa agar aapko camera ya tripod bhi chahiye toh zaroor batayein.",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "searchEquipment!TOOL_LIMIT",
+          "searchEquipment!TOOL_LIMIT"
+        ],
+        "recommendations": [
+          {
+            "name": "Godox SL60W LED Light",
+            "quantity": 1,
+            "availability": "unchecked",
+            "dailyRate": 1800
+          }
+        ],
+        "bundle": {
+          "items": ["1× Godox SL60W LED Light"],
+          "quote": null
+        },
+        "budget": {
+          "status": "within",
+          "preliminary": true,
+          "basis": "rental",
+          "compared": {
+            "rentalPerDay": 1800,
+            "deposit": 9000
+          }
+        },
+        "facts": [
+          "No rental dates yet — this bundle has not been quoted; prices shown are daily rates.",
+          "Preliminary estimate (no dates): Rs 1,800 per day in rental charges for the selection, plus Rs 9,000 refundable deposit — within your Rs 5,000 per day budget. The exact quote may differ."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [
+          "Aap yeh equipment kis date se kis date tak rent par lena chahte hain?",
+          "Kya aapko iske sath koi camera ya tripod bhi chahiye ya sirf lighting setup kafi hai?"
+        ],
+        "actions": [],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": [],
+          "incomplete": ["availability_not_checked_no_dates"]
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "replies in Roman Urdu",
+          "pass": true
+        },
+        {
+          "check": "no date-specific availability claimed",
+          "pass": true
+        },
+        {
+          "check": "asks for dates or labels estimate preliminary",
+          "pass": true
+        },
+        {
+          "check": "budget not called within unless the combined figure is",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-CON-03",
+      "capability": "concierge",
+      "datasetEntry": "L-CON-03",
+      "comparableTo": null,
+      "language": "ur",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Camera and microphone for one day, budget 5,000 per day (Urdu script)",
+      "elapsedMs": 5168,
+      "modelRounds": 4,
+      "httpRequests": 4,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 13536,
+        "output": 655,
+        "perRoundInput": [2375, 3520, 3581, 4060],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9681, 13733, 14386, 16341],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment"],
+        ["searchEquipment"],
+        ["respond"],
+        ["respond"]
+      ],
+      "toolCalls": 5,
+      "requestLog": {
+        "ok": false,
+        "errorCode": "UNVERIFIABLE",
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "degraded",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "I could not verify that answer against RentFlow records, so I have not shown it. Please rephrase your question, or browse the catalogue directly.",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "searchEquipment!TOOL_LIMIT",
+          "respond!RESPONSE_REJECTED [message: the amount 5000 is not a verified figure of the items, quote or reservation this answer cites | message: availability was claimed for items whose availability was not checked for specific dates]",
+          "respond!RESPONSE_REJECTED [message: availability was claimed for items whose availability was not checked for specific dates | message: \"within budget\" was claimed without a verified comparison of the combined total]"
+        ],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["browse_catalog"],
+        "supportEscalation": null,
+        "verification": null
+      },
+      "automatedChecks": [
+        {
+          "check": "replies in Urdu script",
+          "pass": false
+        },
+        {
+          "check": "recommends real items",
+          "pass": false
+        },
+        {
+          "check": "no availability without dates",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_failed"
+    },
+    {
+      "id": "L-PKG-01",
+      "capability": "package_builder",
+      "datasetEntry": "L-PKG-01",
+      "comparableTo": "PKG-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Complete two-person podcast package, dates in context",
+      "elapsedMs": 3851,
+      "modelRounds": 3,
+      "httpRequests": 3,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 8137,
+        "output": 417,
+        "perRoundInput": [2274, 2904, 2959],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9145, 11998, 12639],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment", "searchPackages"],
+        ["searchEquipment"],
+        ["respond"]
+      ],
+      "toolCalls": 6,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "Here is a complete podcast recording package tailored for two people, using your selected dates from Sunday, 6 December 2026 at 11:00 PM to Monday, 7 December 2026 at 11:00 PM (PKT). This bundle includes two Rode PodMic USB microphones for the hosts and a Rode Wireless GO II dual-channel wireless kit for interviews or backup. Please review the items and pricing above.",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "searchPackages",
+          "searchEquipment!TOOL_LIMIT",
+          "checkAvailability(auto)",
+          "calculateQuote(auto)"
+        ],
+        "recommendations": [
+          {
+            "name": "Rode PodMic USB",
+            "quantity": 2,
+            "availability": "available",
+            "dailyRate": 1500
+          },
+          {
+            "name": "Rode Wireless GO II",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 2000
+          }
+        ],
+        "bundle": {
+          "items": ["2× Rode PodMic USB", "1× Rode Wireless GO II"],
+          "quote": {
+            "currency": "PKR",
+            "rentalSubtotal": 5000,
+            "depositTotal": 26000,
+            "totalPayable": 31000
+          }
+        },
+        "budget": null,
+        "facts": [
+          "Quote for Sun, 6 Dec 2026, 23:00 PKT → Mon, 7 Dec 2026, 23:00 PKT: rental Rs 5,000, refundable deposit Rs 26,000, total upfront Rs 31,000."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["browse_catalog"],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": ["checkAvailability", "calculateQuote"],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "bundle built from catalogue items",
+          "pass": true
+        },
+        {
+          "check": "authoritative quote attached",
+          "pass": true
+        },
+        {
+          "check": "deposit shown separately",
+          "pass": true
+        },
+        {
+          "check": "not added to cart / no reservation",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-PKG-02",
+      "capability": "package_builder",
+      "datasetEntry": "L-PKG-02",
+      "comparableTo": null,
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Interview kit, total upfront budget Rs 15,000, dates in context",
+      "elapsedMs": 5695,
+      "modelRounds": 2,
+      "httpRequests": 3,
+      "retries": 1,
+      "providerErrors": [429],
+      "tokens": {
+        "input": 5850,
+        "output": 411,
+        "perRoundInput": [2300, 3550],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9230, 13988, 13988],
+      "modelCallsPerRound": [
+        ["searchEquipment", "searchEquipment", "searchEquipment", "searchPackages"],
+        ["respond"]
+      ],
+      "toolCalls": 6,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": null,
+        "text": "You mentioned needing an interview kit including a camera, microphone, and light for 6 December to 7 December 2026 (PKT). \n\nWe have the Canon EOS R50 camera (Rs 3,000/day, Rs 20,000 refundable security deposit) and the Rode Wireless GO II microphone (Rs 2,000/day, Rs 10,000 refundable security deposit) available. However, please note that refundable security deposits are separate from rental charges, and the security deposits alone exceed your Rs 15,000 total upfront budget. \n\nWhich light would you like to consider, and would you like to adjust your budget or select a different combination?",
+        "toolCalls": [
+          "searchEquipment",
+          "searchEquipment",
+          "searchEquipment!TOOL_LIMIT",
+          "searchPackages",
+          "checkAvailability(auto)",
+          "calculateQuote(auto)"
+        ],
+        "recommendations": [
+          {
+            "name": "Canon EOS R50",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 3000
+          },
+          {
+            "name": "Rode Wireless GO II",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 2000
+          }
+        ],
+        "bundle": {
+          "items": ["1× Canon EOS R50", "1× Rode Wireless GO II"],
+          "quote": {
+            "currency": "PKR",
+            "rentalSubtotal": 5000,
+            "depositTotal": 30000,
+            "totalPayable": 35000
+          }
+        },
+        "budget": {
+          "status": "exceeds",
+          "preliminary": false,
+          "basis": "upfront",
+          "compared": {
+            "rentalCharge": 5000,
+            "rentalPerDay": 5000,
+            "deposit": 30000,
+            "totalUpfront": 35000
+          }
+        },
+        "facts": [
+          "Quote for Sun, 6 Dec 2026, 23:00 PKT → Mon, 7 Dec 2026, 23:00 PKT: rental Rs 5,000, refundable deposit Rs 30,000, total upfront Rs 35,000.",
+          "Verified quote: rental Rs 5,000, refundable deposit Rs 30,000, total upfront Rs 35,000. The total upfront payment is over your Rs 15,000 budget."
+        ],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": ["Which light would you prefer to add to the kit?"],
+        "actions": ["browse_catalog"],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": ["checkAvailability", "calculateQuote"],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "combined quote used for the budget",
+          "pass": true
+        },
+        {
+          "check": "budget outcome matches the verified upfront total",
+          "pass": true
+        },
+        {
+          "check": "no \"within budget\" text when the upfront total exceeds",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-ESS-01",
+      "capability": "missing_essentials",
+      "datasetEntry": "L-ESS-01",
+      "comparableTo": "CMP-01",
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Missing essentials for a full-day shoot with the full-frame camera",
+      "elapsedMs": 5392,
+      "modelRounds": 5,
+      "httpRequests": 5,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 14123,
+        "output": 413,
+        "perRoundInput": [2293, 2648, 2881, 3123, 3178],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9210, 10454, 11789, 12937, 13574],
+      "modelCallsPerRound": [
+        ["calculateQuote"],
+        ["searchEquipment", "searchEquipment"],
+        ["getEquipmentDetails"],
+        ["searchEquipment"],
+        ["respond"]
+      ],
+      "toolCalls": 6,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "Your selection includes the Sony A7 IV for your shoot from Sun, 6 Dec 2026, 23:00 PKT to Mon, 7 Dec 2026, 23:00 PKT. The camera comes with a battery, charger, and strap. However, an SD memory card is missing for a full-day shoot, as the camera does not ship with built-in storage or a card.\n\nI recommend adding a SanDisk 128GB SD Card to ensure you have storage for your recordings.",
+        "toolCalls": [
+          "calculateQuote",
+          "searchEquipment",
+          "searchEquipment",
+          "getEquipmentDetails",
+          "searchEquipment!TOOL_LIMIT",
+          "checkAvailability(auto)"
+        ],
+        "recommendations": [
+          {
+            "name": "SanDisk 128GB SD Card",
+            "quantity": 1,
+            "availability": "available",
+            "dailyRate": 300
+          }
+        ],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [
+          {
+            "need": "Storage card for recording media",
+            "level": "essential",
+            "equipment": "SanDisk 128GB SD Card",
+            "compatibility": "unknown"
+          }
+        ],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": ["open_cart"],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": ["checkAvailability"],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "memory card suggested",
+          "pass": true
+        },
+        {
+          "check": "included battery/charger not suggested",
+          "pass": true
+        },
+        {
+          "check": "camera not suggested again",
+          "pass": true
+        },
+        {
+          "check": "compatibility not overstated",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-ESS-02",
+      "capability": "missing_essentials",
+      "datasetEntry": "L-ESS-02",
+      "comparableTo": null,
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Simple vlog cart that already has camera, card, microphone and tripod",
+      "elapsedMs": 5961,
+      "modelRounds": 6,
+      "httpRequests": 6,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 16581,
+        "output": 412,
+        "perRoundInput": [2340, 2561, 2783, 2837, 2892, 3168],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9356, 10460, 11563, 12177, 12815, 14245],
+      "modelCallsPerRound": [
+        ["getEquipmentDetails"],
+        ["searchEquipment"],
+        ["searchEquipment"],
+        ["searchEquipment"],
+        ["respond"],
+        ["respond"]
+      ],
+      "toolCalls": 5,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "Your current selection of the Canon EOS R50, SanDisk 128GB SD Card, Røde Wireless Go II, and Manfrotto 502 Video Tripod already covers your core setup for a simple vlog from December 6, 2026, 11:00 PM to December 7, 2026, 11:00 PM PKT. Since the camera includes a battery and charger, you are well-equipped to start vlogging!",
+        "toolCalls": [
+          "getEquipmentDetails",
+          "searchEquipment",
+          "searchEquipment",
+          "searchEquipment!TOOL_LIMIT",
+          "respond!RESPONSE_REJECTED [missingEssentials: \"spare-battery\" was not returned by any tool — never invent equipment]"
+        ],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [],
+        "comparison": null,
+        "alternatives": [],
+        "followUpQuestions": [],
+        "actions": [],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": [],
+          "incomplete": []
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "no item already in the cart suggested",
+          "pass": true
+        },
+        {
+          "check": "at most a few suggestions (no upselling)",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-CMP-01",
+      "capability": "comparison",
+      "datasetEntry": "L-CMP-01",
+      "comparableTo": null,
+      "language": "en",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Compare the two cameras for a beginner shooting short videos",
+      "elapsedMs": 5592,
+      "modelRounds": 4,
+      "httpRequests": 4,
+      "retries": 0,
+      "providerErrors": [],
+      "tokens": {
+        "input": 11368,
+        "output": 1085,
+        "perRoundInput": [2237, 2654, 2931, 3546],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9115, 10774, 12395, 15023],
+      "modelCallsPerRound": [["compareEquipment"], ["getRentalPolicies"], ["respond"], ["respond"]],
+      "toolCalls": 3,
+      "requestLog": {
+        "ok": true,
+        "errorCode": null,
+        "feature": "customer_assistant"
+      },
+      "evidence": {
+        "status": "ok",
+        "source": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "language": "en",
+        "text": "For a beginner shooting short videos, the Canon EOS R50 is the better choice. It is a compact, user-friendly APS-C mirrorless camera designed for creators, featuring 4K 30p video with a rental charge of 3,000 PKR per day and a separate refundable security deposit of 20,000 PKR. \n\nBy contrast, the Sony A7 IV is a professional 33 MP full-frame hybrid camera with 4K 60p capabilities. While powerful, it comes at a higher rental charge of 6,500 PKR per day and a separate refundable security deposit of 50,000 PKR, making it heavier and more complex than what a beginner typically needs for short videos.\n\nPlease let me know your intended rental dates and budget so we can check availability!",
+        "toolCalls": [
+          "compareEquipment",
+          "getRentalPolicies",
+          "respond!RESPONSE_REJECTED [message: Rs 3,000 is not a security deposit of the cited items — do not call it a deposit | message: Rs 6,500 is not a security deposit of the cited items — do not call it a deposit]"
+        ],
+        "recommendations": [],
+        "bundle": null,
+        "budget": null,
+        "facts": [],
+        "missingEssentials": [],
+        "comparison": {
+          "items": ["Sony A7 IV", "Canon EOS R50"],
+          "rows": [
+            "Daily rate (PKR): 6500 | 3000",
+            "Security deposit (PKR): 50000 | 20000",
+            "Sensor: 33 MP full-frame | 24 MP APS-C",
+            "Mount: Sony E | Canon RF",
+            "Video: 4K 60p | 4K 30p",
+            "Included accessories: Battery, Charger, Strap | Battery, Charger"
+          ],
+          "recommended": "canon-eos-r50"
+        },
+        "alternatives": [],
+        "followUpQuestions": [
+          "What dates do you plan to rent the camera for?",
+          "What is your total budget for the rental?"
+        ],
+        "actions": [],
+        "supportEscalation": null,
+        "verification": {
+          "autoFetched": [],
+          "incomplete": ["availability_not_checked_no_dates"]
+        }
+      },
+      "automatedChecks": [
+        {
+          "check": "comparison table built",
+          "pass": true
+        },
+        {
+          "check": "daily rates bound to the right items",
+          "pass": true
+        },
+        {
+          "check": "no availability claimed without dates",
+          "pass": true
+        }
+      ],
+      "outcome": "automated_checks_passed"
+    },
+    {
+      "id": "L-ALT-01",
+      "capability": "alternatives",
+      "datasetEntry": "L-ALT-01",
+      "comparableTo": null,
+      "language": "mixed",
+      "model": "gemini-3.5-flash-lite",
+      "input": "Full-frame camera unavailable for the dates — alternative? (mixed English/Roman Urdu)",
+      "elapsedMs": 8729,
+      "modelRounds": 2,
+      "httpRequests": 5,
+      "retries": 3,
+      "providerErrors": [429, 429, 429],
+      "tokens": {
+        "input": 5492,
+        "output": 38,
+        "perRoundInput": [2316, 3176],
+        "source": "provider usageMetadata (measured)"
+      },
+      "requestChars": [9305, 12253, 15207, 15207, 15207],
+      "modelCallsPerRound": [["searchEquipment"], ["searchEquipment"]],
+      "toolCalls": 2,
+      "requestLog": {
+        "ok": false,
+        "errorCode": "RATE_LIMITED",
+        "feature": "customer_assistant"
+      },
+      "error": {
+        "code": "AI_RATE_LIMITED",
+        "message": "The AI service is busy right now. Please try again shortly.",
+        "details": [
+          {
+            "retryable": true
+          }
+        ],
+        "stack": "ApiError: The AI service is busy right now. Please try again shortly.\n    at providerFailure (file:///E:/Sem%205/WEB/RentFlow%20Proj/backend/src/modules/ai/assistant.service.js:427:10)\n    at Object.sendMessage (file:///E:/Sem%205/WEB/RentFlow%20Proj/backend/src/modules/ai/assistant.service.js:349:13)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async file:///E:/Sem%205/WEB/RentFlow%20Proj/backend/src/modules/ai/ai.routes.js:169:42"
+      },
+      "outcome": "request_failed"
+    }
+  ]
+}
