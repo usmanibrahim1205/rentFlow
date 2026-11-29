@@ -808,6 +808,10 @@ describe('conversations', () => {
   it('per-user request limits apply', async () => {
     const limited = await createAiApp({ env: { AI_USER_REQUESTS_PER_MINUTE: '2' } });
     const customer = await signInAs(limited.app, 'customer');
+    // The limit uses fixed calendar-minute buckets. Start well inside a minute so all three
+    // requests share one bucket (a request after the boundary is legitimately allowed).
+    const intoMinute = Date.now() % 60_000;
+    if (intoMinute > 45_000) await new Promise((r) => setTimeout(r, 60_500 - intoMinute));
     answerOf(await ask(customer.api, 'one'));
     answerOf(await ask(customer.api, 'two'));
     const third = await ask(customer.api, 'three');
