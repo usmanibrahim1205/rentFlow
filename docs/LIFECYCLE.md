@@ -109,9 +109,65 @@ available to customers (`/customer/reservations/:reference/...`) for **active** 
   checked inside the transaction, and the units' `allocationRevision` is incremented, so an
   extension and a new booking racing for the same unit cannot both succeed.
 - Customers get `409 RENTAL_OVERDUE` for overdue rentals.
-- When a vendor extends an overdue rental, the late fees accrued up to now are posted first,
-  so moving the end time never erases what is owed.
-- Every extension is stored (`extensions[]`) and charged as an `extension_charge` entry.
+- Every extension is stored (`extensions[]`, with `rentFrom`) and charged as an
+  `extension_charge` entry.
+
+### Overdue extensions (approved policy, Phase 10B)
+
+An extension approved **after** the current deadline has passed must not charge the elapsed
+time twice. The **approval time** is the server's clock when the vendor confirms the
+extension.
+
+| Interval                               | Charged by                                                                                |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Original period `[start, deadline)`    | the original rental charge (unchanged)                                                    |
+| Elapsed overdue `[deadline, approval)` | **late fees only**, with deductible grace, per outstanding unit, from the policy snapshot |
+| Prospective `[approval, new end)`      | **extension rent only**                                                                   |
+
+- **Extension rent:**
+  `price(start → deadline + (new end − approval)) − price(start → deadline)`, using each line's
+  original price snapshot. The prospective duration is appended to the original period, so the
+  existing cumulative daily/hourly pricing applies. Partial hours round up.
+- **Continuity:** before the deadline, the approval time is not used and the formula is
+  exactly the previous one. At the deadline the two give the same price.
+- **Who is charged:** only units still out (`checked_out`) are charged late fees and rent.
+  Returned units are excluded, as before.
+- **The quotation** shows `lateFees` (per unit, units, total, overdue minutes, billable hours,
+  grace, rate), `rentFrom`, the rent (`totalCharge`) and `totalDue`. Its `quoteVersion` covers
+  the billable rent hours and the late fee, not the raw clock.
+  - On acceptance everything is recalculated **inside the transaction**, at the acceptance
+    time.
+  - If more overdue time or fewer prospective hours changed either amount, the answer is
+    `409 QUOTE_CHANGED` with the new quotation, and nothing is posted. The vendor reviews and
+    accepts again.
+  - Unchanged terms a few seconds later are accepted.
+- **Availability** is checked for `[approval − buffer, new end + buffer)`. A booking that lay
+  entirely in the elapsed overdue time no longer blocks the extension.
+- **Finalisation and idempotency:**
+  - late fees are finalised once (`late_fee:<allocation>:ext<n>`);
+  - replays with the same `Idempotency-Key` post nothing;
+  - concurrent submissions produce one extension (the reservation version conflicts).
+- **History:**
+  - a later late return is measured from the **new** deadline
+    (`late_fee:<allocation>:return`), and earlier late fees stay;
+  - existing ledger entries are never changed;
+  - extensions recorded before Phase 10B show `rentFrom` equal to their old end (rent started
+    there under the previous rule).
+- **Authorization:** customers still cannot extend overdue rentals online.
+
+**Worked examples.** A 4-hour rental at Rs 800/hour (the daily rate never cheaper here), grace
+30 min, Rs 100 per started hour per unit. The vendor approves an extension to 6 hours after
+approval.
+
+| Late at approval | Units out | Late fees                      | Extension rent          | Previous rule (for comparison) |
+| ---------------- | --------- | ------------------------------ | ----------------------- | ------------------------------ |
+| 0 (before)       | 1         | Rs 0                           | 6 h → Rs 4,800          | same                           |
+| 20 min           | 1         | Rs 0 (within grace)            | 6 h → Rs 4,800          | 7 h rent → Rs 5,600            |
+| 110 min          | 1         | 80 billable min → 2 h → Rs 200 | 6 h → Rs 4,800          | Rs 200 + 8 h rent → Rs 6,400   |
+| 110 min          | 2         | Rs 200 × 2 = Rs 400            | Rs 4,800 × 2 = Rs 9,600 | Rs 400 + Rs 12,800             |
+
+Regression tests: `backend/tests/overdueExtension.test.js` (15) and
+`frontend/tests/overdueExtensionQuote.test.jsx` (3).
 
 ## Overdue detection
 

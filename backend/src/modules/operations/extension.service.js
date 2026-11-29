@@ -25,11 +25,35 @@ const problem = (path, message) => ApiError.validation([{ location: 'body', path
  *   charge = price(new total hours) − price(current total hours)
  * (never negative — extensions never refund). Units already returned are not
  * extended and not charged.
+ *
+ * Overdue extensions (Phase 10B, approved policy): when the current deadline
+ * has already passed at `now` (the authoritative approval/quotation time),
+ * extension rent starts at `now`, not at the old deadline. The elapsed
+ * overdue interval [old deadline, now) is charged ONLY by the deductible-grace
+ * late-fee policy (`lateFees` below), never also as rent. The prospective
+ * duration [now, newEndAt) is appended to the original period, so
+ *   charge = price(start → deadline + (newEnd − now)) − price(start → deadline)
+ * which equals the pre-deadline formula exactly when now ≤ deadline.
  */
-export function extensionQuote(doc, newEndAt) {
+export function extensionQuote(doc, newEndAt, { now = new Date(), lateFeePolicy = null } = {}) {
+  const overdue = doc.endAt.getTime() <= now.getTime();
+  const rentFrom = overdue ? now : doc.endAt;
+  const chargedEnd = new Date(doc.endAt.getTime() + (newEndAt.getTime() - rentFrom.getTime()));
   const currentHours = billableHours(doc.startAt, doc.endAt);
-  const newHours = billableHours(doc.startAt, newEndAt);
+  const newHours = billableHours(doc.startAt, chargedEnd);
   const outstanding = (doc.allocations ?? []).filter((a) => a.state === 'checked_out');
+  // Late fees accrued up to `now` for every unit still out (finalised on acceptance).
+  const lateFee = overdue && lateFeePolicy ? computeLateFee(doc.endAt, now, lateFeePolicy) : null;
+  const lateFees = {
+    perUnit: lateFee?.amount ?? 0,
+    units: lateFee ? outstanding.length : 0,
+    total: (lateFee?.amount ?? 0) * (lateFee ? outstanding.length : 0),
+    overdueMinutes: lateFee?.overdueMinutes ?? 0,
+    billableHours: lateFee?.billableHours ?? 0,
+    withinGrace: lateFee?.withinGrace ?? false,
+    graceMinutes: lateFeePolicy?.graceMinutes ?? null,
+    hourlyFeePerUnit: lateFeePolicy?.hourlyFeePerUnit ?? null,
+  };
   const lines = [];
   doc.items.forEach((item, itemIndex) => {
     const quantity = outstanding.filter((a) => a.itemIndex === itemIndex).length;
@@ -50,6 +74,9 @@ export function extensionQuote(doc, newEndAt) {
     });
   });
   const totalCharge = lines.reduce((sum, line) => sum + line.charge, 0);
+  // The version covers what the customer/vendor agrees to pay — not the raw
+  // clock — so accepting a few seconds later still matches unless the billable
+  // hours or the late fee actually changed (then QUOTE_CHANGED forces review).
   const version = createHash('sha256')
     .update(
       JSON.stringify({
@@ -57,15 +84,26 @@ export function extensionQuote(doc, newEndAt) {
         from: doc.endAt.toISOString(),
         to: newEndAt.toISOString(),
         lines: lines.map((l) => [l.itemIndex, l.quantity, l.unitCharge]),
+        // Pre-deadline quotes keep exactly their previous fingerprint.
+        ...(overdue && {
+          overdue: {
+            rentHours: newHours - currentHours,
+            lateFee: [lateFees.perUnit, lateFees.units],
+          },
+        }),
       }),
     )
     .digest('hex');
   return {
     fromEndAt: doc.endAt,
     toEndAt: newEndAt,
+    overdue,
+    rentFrom,
     additionalHours: newHours - currentHours,
     lines,
     totalCharge,
+    lateFees,
+    totalDue: totalCharge + lateFees.total,
     quoteVersion: version,
     units: outstanding.map((a) => a.unit),
   };
@@ -111,11 +149,15 @@ export function createExtensionService() {
     const doc = await load(scope, null);
     ensureAllocations(doc);
     checkRequest(doc, endAt, { actorType, now });
-    const result = extensionQuote(doc, endAt);
-    const { turnaroundMinutes } = await getOperationalSettings();
+    const settings = await getOperationalSettings();
+    // Read-only: the rental's own policy snapshot (legacy rentals: the current policy).
+    const lateFeePolicy = doc.policy?.lateFee ?? settings.lateFee;
+    const result = extensionQuote(doc, endAt, { now, lateFeePolicy });
+    const { turnaroundMinutes } = settings;
     const busy = await busyUnitIds({
       unitIds: result.units,
-      startAt: doc.endAt,
+      // Overdue: the elapsed interval is not rented again; only [now, newEnd) must be free.
+      startAt: result.rentFrom,
       endAt,
       now,
       bufferMs: turnaroundMinutes * 60_000,
@@ -139,7 +181,9 @@ export function createExtensionService() {
       ensureAllocations(doc);
       checkRequest(doc, endAt, { actorType, now });
       const policy = await ensurePolicy(doc, session, now);
-      const result = extensionQuote(doc, endAt);
+      // Re-quoted at the authoritative acceptance time: late fees accrued and rent
+      // start are recalculated, and any change requires review (QUOTE_CHANGED).
+      const result = extensionQuote(doc, endAt, { now, lateFeePolicy: policy.lateFee });
       if (result.quoteVersion !== quoteVersion) {
         throw new ApiError(
           409,
@@ -152,7 +196,7 @@ export function createExtensionService() {
       const { turnaroundMinutes } = await getOperationalSettings(session);
       const busy = await busyUnitIds({
         unitIds: result.units,
-        startAt: doc.endAt,
+        startAt: result.rentFrom,
         endAt,
         now,
         session,
@@ -176,11 +220,13 @@ export function createExtensionService() {
       }
       await bumpUnits(result.units, session);
 
-      // Vendor extending an overdue rental: the lateness so far is charged
-      // first, so moving the end time never erases late fees already owed.
+      // Vendor extending an overdue rental: the lateness so far is finalised as
+      // late fees (deductible grace), so moving the end time never erases them —
+      // and extension rent only starts now (result.rentFrom), so the elapsed
+      // interval is never charged twice.
       let lateFeesPosted = 0;
       const extensionNumber = doc.extensions.length + 1;
-      if (doc.endAt <= now) {
+      if (result.overdue) {
         for (const allocation of doc.allocations.filter((a) => a.state === 'checked_out')) {
           const fee = computeLateFee(doc.endAt, now, policy.lateFee);
           if (!allocation.overdueSince) allocation.overdueSince = doc.endAt;
@@ -222,6 +268,7 @@ export function createExtensionService() {
           charge,
         })),
         totalCharge: result.totalCharge,
+        rentFrom: result.rentFrom,
         lateFeesPosted,
         actorType,
         actor,

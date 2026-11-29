@@ -207,6 +207,10 @@ const extensionSchema = new mongoose.Schema({
   totalCharge: { type: Number, required: true, min: 0 },
   // Late fees accrued up to the extension (vendor extending an overdue rental).
   lateFeesPosted: { type: Number, default: 0 },
+  // When extension rent starts: the old end, or — for an overdue extension —
+  // the approval time (the elapsed overdue time is covered by late fees only).
+  // Null on extensions recorded before Phase 10B (rent started at fromEndAt).
+  rentFrom: { type: Date, default: null },
   actorType: { type: String, enum: ['customer', 'vendor'], required: true },
   actor: { type: ObjectId, ref: 'User', required: true },
   idempotencyKey: { type: String, default: null },

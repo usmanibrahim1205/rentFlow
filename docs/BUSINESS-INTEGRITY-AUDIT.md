@@ -230,9 +230,11 @@ No discount or new pricing rule was introduced.
 - **Late fees:**
   - a vendor extending an overdue rental first posts the late fee accrued so far
     (`late_fee:<allocation>:ext<n>`), so late fees are never erased;
-  - **policy note:** the extension charge is priced from the old end, so the overdue hours are
-    covered by both the late fee and the extension charge. This is the documented approved
-    behaviour (LIFECYCLE.md), so it was **not** changed. Recorded for product review.
+  - **policy note (resolved in Phase 10B):** at the time of this audit the extension charge was
+    priced from the old end, so the overdue hours were covered by both the late fee and the
+    extension charge. The project lead approved a correction: rent for an overdue extension now
+    starts at approval, and the elapsed time is charged by late fees only. See LIFECYCLE.md,
+    "Overdue extensions", and `overdueExtension.test.js`.
 
 ## Late fees
 
@@ -467,9 +469,9 @@ or ledger corruption was reproduced.
 
 - Concurrency was tested on one machine and a single-node replica set. Multi-node failover and
   network partitions were not tested.
-- Two approved policies are recorded for product review, not changed:
-  - overdue units remain bookable after `now + buffer`;
-  - overdue extensions charge both a late fee and extension time.
+- Approved policies recorded for product review:
+  - overdue units remain bookable after `now + buffer` (kept; re-verified in Phase 10B);
+  - overdue extensions charging both a late fee and extension time — **corrected in Phase 10B**.
 - Reminder suppression reasons and the reminders' no-mutation property are verified by code
   review plus the existing reminder tests. Controlled failed or uncertain delivery end-to-end is
   Phase 10B.

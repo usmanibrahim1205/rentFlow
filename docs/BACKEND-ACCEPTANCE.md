@@ -93,10 +93,11 @@ Total: 828 passing, matching the reported Phase 9 state.
 - **DID-10A-01 (Low):** public equipment images keep their EXIF metadata. Recommended:
   re-encode them after DEP-10A-01.
 - **CFG-10A-04 (Informational):** `/health` shows the environment and database name publicly.
-- **Policy items for product review (not defects, not changed):**
-  - overdue units remain bookable for periods starting after `now + buffer`;
-  - extending an overdue rental charges both the late fee and the extension time for the
-    overdue hours.
+- **Policy items for product review:**
+  - overdue units remain bookable for periods starting after `now + buffer` (kept);
+  - extending an overdue rental charged both the late fee and the extension time for the
+    overdue hours — **corrected in Phase 10B** (see "Phase 10B: overdue-extension policy
+    correction" below).
 
 ## Regression and audit tests added
 
@@ -194,6 +195,36 @@ Hygiene checks:
 - **Artifacts:** no generated artifact is committed (test results and uploads are git-ignored).
 - **Edits after verification:** only this report was edited after the run (Markdown, re-checked
   with Prettier).
+
+## Phase 10B: overdue-extension policy correction
+
+Authorised by the project lead. Policy and worked examples: [LIFECYCLE.md](LIFECYCLE.md),
+"Overdue extensions".
+
+- **Before:** an overdue extension posted late fees for `[deadline, approval)` **and** charged
+  extension rent from the old deadline, so the elapsed interval was charged twice.
+- **After:**
+  - rent starts at the authoritative approval time;
+  - the elapsed interval is charged by deductible-grace late fees only;
+  - pre-deadline extensions are unchanged (same formula and the same quote fingerprint);
+  - the quotation separates late fees from rent and is revalidated in the transaction;
+  - a changed charge returns `QUOTE_CHANGED`.
+- **Code:** `operations/extension.service.js`; `rentFrom` on extension records; quote view
+  fields `overdue`, `rentFrom`, `lateFees` and `totalDue`; the vendor extension form shows
+  the breakdown.
+- **Regression evidence:**
+  - `backend/tests/overdueExtension.test.js`, 15 tests, covering:
+    - before and exactly at the deadline;
+    - overdue within and beyond grace;
+    - several units and partial returns;
+    - unchanged-terms acceptance and a changed quotation;
+    - repeated acceptance and concurrent submissions;
+    - a conflicting booking, and a booking only in the elapsed interval;
+    - customer refusal;
+    - a later overdue return, ledger preservation and legacy extension history.
+  - 9 of the 15 fail on the previous source and all 15 pass after the change.
+  - `frontend/tests/overdueExtensionQuote.test.jsx`: 3 tests.
+- Finalised ledger entries were not rewritten.
 
 ## Remaining Phase 10 tasks
 
