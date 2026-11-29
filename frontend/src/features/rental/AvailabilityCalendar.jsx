@@ -10,7 +10,7 @@ const STATUS_STYLES = {
   available: 'bg-success-soft text-success-ink',
   partial: 'bg-warning-soft text-warning-ink',
   unavailable: 'bg-danger-soft text-danger-ink line-through',
-  past: 'text-line-strong',
+  past: 'text-muted line-through decoration-line-strong',
 };
 const STATUS_TEXT = {
   available: 'available all day',

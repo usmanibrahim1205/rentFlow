@@ -6,7 +6,7 @@ import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import Button from '../../components/ui/Button.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import {
   formatPKR,
   LEDGER_TYPE_LABELS,
@@ -123,7 +123,7 @@ function EntryForm({ reservationId, onDone }) {
         onChange={set('reason')}
       />
       <OperationError error={op.error} />
-      <button type="submit" className={buttonStyles.secondary} disabled={op.busy}>
+      <button type="submit" className={buttonClass('secondary')} disabled={op.busy}>
         Record entry
       </button>
     </form>
@@ -184,7 +184,7 @@ function ChargeDecision({ reservationId, inspection, onDone }) {
       <div className="flex gap-2">
         <button
           type="button"
-          className={buttonStyles.primary}
+          className={buttonClass('primary')}
           disabled={op.busy}
           onClick={() => decide('charged')}
         >
@@ -192,7 +192,7 @@ function ChargeDecision({ reservationId, inspection, onDone }) {
         </button>
         <button
           type="button"
-          className={buttonStyles.secondary}
+          className={buttonClass('secondary')}
           disabled={op.busy}
           onClick={() => decide('waived')}
         >

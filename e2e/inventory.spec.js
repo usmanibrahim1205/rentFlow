@@ -87,7 +87,7 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await page.getByRole('link', { name: 'Add unit' }).click();
     await page.getByLabel('Asset code').fill(ASSET_CODE.toLowerCase());
     await page.getByLabel('Serial number').fill(SERIAL);
-    await page.getByLabel('Condition', { exact: true }).selectOption('excellent');
+    await page.getByLabel('Condition grade').selectOption('excellent');
     await page.getByLabel('Internal notes').fill(INTERNAL_NOTE);
     await page.getByRole('button', { name: 'Add unit' }).click();
 

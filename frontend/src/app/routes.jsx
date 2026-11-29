@@ -3,6 +3,7 @@ import CustomerShell from '../components/layout/customer/CustomerShell.jsx';
 import { Outlet, ScrollRestoration } from 'react-router';
 import VendorShell from '../components/layout/vendor/VendorShell.jsx';
 import RequireAuth from '../features/auth/RequireAuth.jsx';
+import { useDocumentTitle } from '../lib/documentTitle.js';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 import RouteErrorPage, { RootErrorPage } from '../pages/RouteErrorPage.jsx';
 
@@ -29,6 +30,7 @@ const fallback = () => <LoadingState label="Loading RentFlow" />;
 
 /** /vendor root: no customer chrome. Sign-in stands alone; everything else is in VendorShell. */
 function VendorRoot() {
+  useDocumentTitle();
   return (
     <>
       <Outlet />

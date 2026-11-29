@@ -1,16 +1,21 @@
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
+import Button from '../../components/ui/Button.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
+import Dialog from '../../components/ui/Dialog.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
+import IconButton from '../../components/ui/IconButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
-import { RECORD_STATUS_LABELS } from '../../lib/format.js';
+import { buttonClass, controlStyles } from '../../components/ui/styles.js';
+import { formatPKR, RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { useResource } from '../../lib/useResource.js';
 import { inventoryApi } from '../inventory/inventory.api.js';
@@ -18,6 +23,7 @@ import { vendorReservationsApi } from './vendorReservations.api.js';
 
 let rowSeq = 0;
 const newRow = (equipment = '', quantity = 1) => ({ rowId: ++rowSeq, equipment, quantity });
+const control = `block min-h-10 w-full ${controlStyles}`;
 
 function validatePackageForm({ name, components }) {
   const errors = {};
@@ -33,6 +39,47 @@ function validatePackageForm({ name, components }) {
   return errors;
 }
 
+/** What the package will contain, before saving — listed rates only, never a quote. */
+function Composition({ rows, options }) {
+  const chosen = rows
+    .filter((r) => r.equipment)
+    .map((r) => ({ ...r, item: options.find((o) => o.id === r.equipment) }));
+  if (!chosen.length) return null;
+  const listed = chosen.every((c) => c.item?.pricing?.dailyRate !== undefined);
+  const total = chosen.reduce(
+    (s, c) => s + (c.item?.pricing?.dailyRate ?? 0) * (Number(c.quantity) || 0),
+    0,
+  );
+  return (
+    <section
+      aria-label="Package contents"
+      className="border-l-2 border-line-strong bg-sunken px-4 py-3"
+    >
+      <p className="type-label text-ink">This package will contain</p>
+      <ul className="mt-2 space-y-1 text-sm">
+        {chosen.map((c) => (
+          <li key={c.rowId} className="flex justify-between gap-4">
+            <span className="min-w-0 break-words">
+              {Number(c.quantity) || 0} × {c.item?.name ?? 'Unknown item'}
+            </span>
+            {c.item?.pricing && (
+              <span className="shrink-0 text-ink-soft tabular-nums">
+                {formatPKR(c.item.pricing.dailyRate)}/day each
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {listed && (
+        <p className="mt-2 type-caption text-ink-soft">
+          Listed daily rates add up to {formatPKR(total)} per day. Customers are quoted the sum of
+          these items for their exact dates, with availability checked for the whole package.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
   const [name, setName] = useState(pkg?.name ?? '');
   const [description, setDescription] = useState(pkg?.description ?? '');
@@ -42,6 +89,16 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
+  // Components that are no longer active stay selectable while editing (they are flagged).
+  const options = [
+    ...equipmentOptions,
+    ...(pkg?.components ?? [])
+      .filter((c) => !equipmentOptions.some((o) => o.id === c.equipment.id))
+      .map((c) => ({
+        id: c.equipment.id,
+        name: `${c.equipment.name ?? 'Missing item'} (not active)`,
+      })),
+  ];
 
   const setRow = (rowId, patch) =>
     setRows((list) => list.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
@@ -75,7 +132,7 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="space-y-5">
+    <form noValidate onSubmit={handleSubmit} aria-label="Package details" className="space-y-5">
       <FormMessage>{message}</FormMessage>
       <TextField
         label="Package name"
@@ -93,68 +150,81 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
         onChange={(e) => setDescription(e.target.value)}
         error={errors.description}
       />
-      <fieldset>
-        <legend className="text-sm font-medium">Included equipment</legend>
-        <p className="text-xs text-muted">
-          Price is the sum of these items for the customer’s dates.
+      <fieldset className="space-y-3">
+        <legend className="type-label text-ink">Included equipment</legend>
+        <p className="type-caption text-muted">
+          One row per item; use the quantity for several units of the same item.
         </p>
         <FormMessage>{errors.components}</FormMessage>
-        <ul className="mt-3 space-y-3">
-          {rows.map((row, index) => (
-            <li key={row.rowId} className="grid grid-cols-[1fr_5rem_auto] items-start gap-2">
-              <div>
-                <select
-                  aria-label={`Item ${index + 1}`}
-                  className={`${filterSelectStyles} w-full sm:w-full`}
-                  value={row.equipment}
-                  onChange={(e) => setRow(row.rowId, { equipment: e.target.value })}
-                >
-                  <option value="">Choose equipment</option>
-                  {equipmentOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name}
-                    </option>
-                  ))}
-                </select>
-                {errors[`row:${row.rowId}`] && (
-                  <p className="mt-1 text-xs text-danger-ink">{errors[`row:${row.rowId}`]}</p>
-                )}
-              </div>
-              <input
-                type="number"
-                min={1}
-                max={20}
-                aria-label={`Quantity of item ${index + 1}`}
-                className={`${filterSelectStyles} w-full sm:w-full`}
-                value={row.quantity}
-                onChange={(e) => setRow(row.rowId, { quantity: e.target.value })}
-              />
-              <button
-                type="button"
-                className={`${buttonStyles.ghost} mt-1`}
-                aria-label={`Remove item ${index + 1}`}
-                onClick={() => setRows((list) => list.filter((r) => r.rowId !== row.rowId))}
+        <ul className="space-y-3">
+          {rows.map((row, index) => {
+            const error = errors[`row:${row.rowId}`];
+            return (
+              <li
+                key={row.rowId}
+                className="grid grid-cols-[minmax(0,1fr)_5rem_2.5rem] items-start gap-2"
               >
-                Remove
-              </button>
-            </li>
-          ))}
+                <div className="min-w-0">
+                  <select
+                    aria-label={`Item ${index + 1}`}
+                    className={control}
+                    value={row.equipment}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? `pkg-row-${row.rowId}` : undefined}
+                    onChange={(e) => setRow(row.rowId, { equipment: e.target.value })}
+                  >
+                    <option value="">Choose equipment</option>
+                    {options.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </select>
+                  {error && (
+                    <p
+                      id={`pkg-row-${row.rowId}`}
+                      className="mt-1 type-caption font-medium text-danger-ink"
+                    >
+                      <span className="sr-only">Error: </span>
+                      {error}
+                    </p>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  aria-label={`Quantity of item ${index + 1}`}
+                  className={control}
+                  value={row.quantity}
+                  onChange={(e) => setRow(row.rowId, { quantity: e.target.value })}
+                />
+                <IconButton
+                  icon={X}
+                  label={`Remove item ${index + 1}`}
+                  onClick={() => setRows((list) => list.filter((r) => r.rowId !== row.rowId))}
+                />
+              </li>
+            );
+          })}
         </ul>
-        <button
-          type="button"
-          className={`${buttonStyles.small} mt-3`}
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={Plus}
           onClick={() => setRows((l) => [...l, newRow()])}
         >
           Add item
-        </button>
+        </Button>
       </fieldset>
-      <div className="flex gap-3">
-        <button type="submit" className={buttonStyles.primary} disabled={pending}>
-          {pending ? 'Saving…' : pkg ? 'Save package' : 'Create package'}
-        </button>
-        <button type="button" className={buttonStyles.secondary} onClick={onCancel}>
+      <Composition rows={rows} options={equipmentOptions} />
+      <div className="flex flex-wrap gap-3 border-t border-line pt-4">
+        <Button type="submit" loading={pending} loadingLabel="Saving…">
+          {pkg ? 'Save package' : 'Create package'}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -188,32 +258,141 @@ export default function PackagesManagePage() {
   }
 
   const editingPackage = list.data?.find((p) => p.id === editing);
+  const columns = [
+    {
+      key: 'name',
+      header: 'Package',
+      width: '28%',
+      render: (pkg) => (
+        <div className="min-w-0">
+          <p className="font-medium break-words text-ink">{pkg.name}</p>
+          {pkg.status === 'active' && pkg.bookable && (
+            <Link
+              to={`/packages/${pkg.slug}`}
+              className="type-caption underline underline-offset-4"
+            >
+              View in catalogue
+            </Link>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'contents',
+      header: 'Contents',
+      render: (pkg) => (
+        <ul className="space-y-0.5">
+          {pkg.components.map((c) => (
+            <li key={c.equipment.id} className="break-words">
+              {c.quantity} × {c.equipment.name ?? 'Missing item'}
+              {c.equipment.name && !c.equipment.bookable && (
+                <span className="text-warning-ink"> — not bookable</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (pkg) => (
+        <div className="flex flex-wrap gap-1">
+          <StatusBadge status={pkg.status}>{RECORD_STATUS_LABELS[pkg.status]}</StatusBadge>
+          {!pkg.bookable && pkg.status === 'active' && (
+            <StatusBadge tone="warning" wrap>
+              Hidden: an item is archived
+            </StatusBadge>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">Actions</span>,
+      align: 'right',
+      render: (pkg) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            className={buttonClass('secondary', 'sm')}
+            aria-label={`Edit ${pkg.name}`}
+            onClick={() => setEditing(pkg.id)}
+          >
+            Edit
+          </button>
+          {pkg.status === 'active' ? (
+            <ConfirmButton
+              variant="small"
+              confirmLabel="Archive"
+              onConfirm={() =>
+                act(() => vendorReservationsApi.archivePackage(pkg.id), `“${pkg.name}” archived.`)
+              }
+            >
+              Archive
+            </ConfirmButton>
+          ) : (
+            <button
+              type="button"
+              className={buttonClass('secondary', 'sm')}
+              onClick={() =>
+                act(() => vendorReservationsApi.restorePackage(pkg.id), `“${pkg.name}” restored.`)
+              }
+            >
+              Restore
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="pb-12">
       <PageHeader
         title="Rental packages"
-        meta={<span>Bundles of existing equipment, booked from real stock.</span>}
+        meta={
+          <span>
+            Bundles of existing equipment, booked from real stock. Archiving hides a package from
+            customers; existing reservations keep it.
+          </span>
+        }
         actions={
-          !editing && (
-            <button
-              type="button"
-              className={buttonStyles.primary}
-              onClick={() => setEditing('new')}
-            >
-              New package
-            </button>
-          )
+          <Button icon={Plus} onClick={() => setEditing('new')} aria-haspopup="dialog">
+            New package
+          </Button>
         }
       />
 
-      {editing && (
-        <section className="mb-8 border border-line bg-surface p-5">
-          <h2 className="mb-4 text-base font-semibold">
-            {editing === 'new' ? 'New package' : `Edit ${editingPackage?.name ?? ''}`}
-          </h2>
-          {!equipment.data ? (
-            <LoadingState label="Loading equipment" />
+      <div className="mb-4 empty:hidden">
+        <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
+      </div>
+
+      {list.status === 'error' && !list.data ? (
+        <LoadError error={list.error} onRetry={list.reload} what="packages" />
+      ) : !list.data ? (
+        <LoadingState label="Loading packages" />
+      ) : list.data.length === 0 ? (
+        <EmptyState title="No packages yet">
+          Create a bundle such as “Wedding photography kit”.
+        </EmptyState>
+      ) : (
+        <DataTable caption="Packages" columns={columns} rows={list.data} minWidth="44rem" />
+      )}
+
+      <Dialog
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        size="lg"
+        title={editing === 'new' ? 'New package' : `Edit ${editingPackage?.name ?? 'package'}`}
+      >
+        {editing &&
+          (!equipment.data ? (
+            equipment.status === 'error' ? (
+              <LoadError error={equipment.error} onRetry={equipment.reload} what="equipment" />
+            ) : (
+              <LoadingState label="Loading equipment" />
+            )
           ) : (
             <PackageForm
               key={editing}
@@ -228,89 +407,8 @@ export default function PackagesManagePage() {
                 list.reload();
               }}
             />
-          )}
-        </section>
-      )}
-
-      <div className="mb-4">
-        <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
-      </div>
-
-      {list.status === 'error' ? (
-        <LoadError error={list.error} onRetry={list.reload} what="packages" />
-      ) : !list.data ? (
-        <LoadingState label="Loading packages" />
-      ) : list.data.length === 0 ? (
-        <EmptyState title="No packages yet">
-          Create a bundle such as “Wedding photography kit”.
-        </EmptyState>
-      ) : (
-        <ul className="divide-y divide-line border-y border-line">
-          {list.data.map((pkg) => (
-            <li key={pkg.id} className="flex flex-wrap items-start justify-between gap-4 py-4">
-              <div className="min-w-0 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium">{pkg.name}</p>
-                  <StatusBadge status={pkg.status}>{RECORD_STATUS_LABELS[pkg.status]}</StatusBadge>
-                  {!pkg.bookable && pkg.status === 'active' && (
-                    <StatusBadge tone="warning">Hidden: an item is archived</StatusBadge>
-                  )}
-                </div>
-                <p className="mt-1 text-sm text-ink-soft">
-                  {pkg.components
-                    .map((c) => `${c.quantity} × ${c.equipment.name ?? 'Missing item'}`)
-                    .join(' · ')}
-                </p>
-                {pkg.status === 'active' && pkg.bookable && (
-                  <Link
-                    to={`/packages/${pkg.slug}`}
-                    className="text-xs text-ink underline underline-offset-2 underline-offset-4 hover:underline"
-                  >
-                    View in catalogue
-                  </Link>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={buttonStyles.small}
-                  aria-label={`Edit ${pkg.name}`}
-                  onClick={() => setEditing(pkg.id)}
-                >
-                  Edit
-                </button>
-                {pkg.status === 'active' ? (
-                  <ConfirmButton
-                    variant="small"
-                    confirmLabel="Archive"
-                    onConfirm={() =>
-                      act(
-                        () => vendorReservationsApi.archivePackage(pkg.id),
-                        `“${pkg.name}” archived.`,
-                      )
-                    }
-                  >
-                    Archive
-                  </ConfirmButton>
-                ) : (
-                  <button
-                    type="button"
-                    className={buttonStyles.small}
-                    onClick={() =>
-                      act(
-                        () => vendorReservationsApi.restorePackage(pkg.id),
-                        `“${pkg.name}” restored.`,
-                      )
-                    }
-                  >
-                    Restore
-                  </button>
-                )}
-              </div>
-            </li>
           ))}
-        </ul>
-      )}
+      </Dialog>
     </div>
   );
 }

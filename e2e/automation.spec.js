@@ -23,12 +23,24 @@ const P1 = { start: karachi(base), end: karachi(base + 24 * HOUR) };
 const P2 = { start: karachi(base + 48 * HOUR), end: karachi(base + 72 * HOUR) };
 const P3 = { start: karachi(base + 96 * HOUR), end: karachi(base + 120 * HOUR) };
 
-/** Reloads until the text appears (the worker processes events asynchronously). */
-async function eventually(page, locator) {
-  await expect(async () => {
-    await page.reload();
-    await expect(locator()).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 20_000 });
+/**
+ * Waits for the background worker to create the in-app notification — polling
+ * the signed-in user's notifications API (an observable state change, cheaper
+ * than reloading the page every second) — then checks the page shows it.
+ */
+async function awaitNotification(page, title) {
+  await expect
+    .poll(
+      async () => {
+        const res = await page.request.get(`${E2E_API_URL}/notifications?limit=20`);
+        if (!res.ok()) return false;
+        return (await res.json()).items.some((n) => n.title === title);
+      },
+      { timeout: 20_000, intervals: [250, 500, 1000] },
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(page.getByRole('link', { name: title })).toBeVisible();
 }
 
 async function setPeriod(page, period) {
@@ -71,19 +83,15 @@ test.describe.serial('automation, notifications and waitlist', () => {
   });
 
   test('1. customer submits a reservation and receives an in-app acknowledgement', async () => {
-    // Waits for the background worker; allow for a busy, fully parallel suite.
-    test.setTimeout(60_000);
     await register(alice, 'Alice Notified', `auto.${run}`);
     aliceRef = await reserve(alice, cameraSlug, P1);
     await alice.goto('/account/notifications');
-    await eventually(alice, () =>
-      alice.getByRole('link', { name: `Request ${aliceRef} received` }),
-    );
+    await awaitNotification(alice, `Request ${aliceRef} received`);
   });
 
   test('2. vendor receives a new reservation alert', async () => {
     await vendor.goto('/vendor/notifications');
-    await eventually(vendor, () => vendor.getByRole('link', { name: `New request ${aliceRef}` }));
+    await awaitNotification(vendor, `New request ${aliceRef}`);
     await vendor.getByRole('link', { name: `New request ${aliceRef}` }).click();
     await expect(vendor).toHaveURL(/\/vendor\/reservations\/[a-f0-9]{24}$/);
   });
@@ -93,9 +101,7 @@ test.describe.serial('automation, notifications and waitlist', () => {
     await vendor.getByRole('button', { name: 'Confirm reservation' }).click();
     await expect(vendor.getByRole('button', { name: 'Start preparation' })).toBeVisible();
     await alice.goto('/account/notifications');
-    await eventually(alice, () =>
-      alice.getByRole('link', { name: `Reservation ${aliceRef} confirmed` }),
-    );
+    await awaitNotification(alice, `Reservation ${aliceRef} confirmed`);
   });
 
   test('4. customer marks notifications as read', async () => {
@@ -103,7 +109,7 @@ test.describe.serial('automation, notifications and waitlist', () => {
     await expect(bell).toBeVisible();
     await alice.getByRole('button', { name: 'Mark all as read' }).click();
     await expect(alice.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible();
-    await expect(alice.getByRole('button', { name: /^Mark “/ })).toHaveCount(0);
+    await expect(alice.getByRole('button', { name: /^Mark read:/ })).toHaveCount(0);
   });
 
   test('5. another customer joins the waitlist for the booked camera', async () => {
@@ -130,9 +136,7 @@ test.describe.serial('automation, notifications and waitlist', () => {
 
   test('7. the waiting customer receives a waitlist notification', async () => {
     await bob.goto('/account/notifications');
-    await eventually(bob, () =>
-      bob.getByRole('link', { name: 'Equipment you waited for is available' }),
-    );
+    await awaitNotification(bob, 'Equipment you waited for is available');
     await expect(bob.getByText(/not a reservation/)).toBeVisible();
     await bob.goto('/account/waitlist');
     await expect(bob.getByText('Available — reserve now')).toBeVisible();

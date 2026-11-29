@@ -17,6 +17,7 @@ import Dialog from '../../ui/Dialog.jsx';
 import DropdownMenu from '../../ui/DropdownMenu.jsx';
 import IconButton from '../../ui/IconButton.jsx';
 import CustomerFooter from './CustomerFooter.jsx';
+import { useDocumentTitle } from '../../../lib/documentTitle.js';
 
 /** Primary destinations — existing routes only. Vendors see their portal instead of Ask. */
 function primaryNav(user) {
@@ -104,7 +105,7 @@ function AccountControl() {
         </NavLink>
         <Link
           to="/register"
-          className="inline-flex min-h-9 items-center rounded-md bg-lime px-3 text-sm font-medium text-carbon hover:bg-[#bde63a]"
+          className="inline-flex min-h-9 items-center rounded-md bg-lime px-3 text-sm font-medium text-carbon hover:bg-lime-hover"
         >
           Create account
         </Link>
@@ -230,6 +231,7 @@ function MobileMenu() {
  * route sets `handle: { fullBleed: true }` (the homepage).
  */
 export default function CustomerShell() {
+  useDocumentTitle();
   const navigation = useNavigation();
   const { user } = useAuth();
   const fullBleed = useMatches().some((m) => m.handle?.fullBleed);
@@ -275,13 +277,15 @@ export default function CustomerShell() {
         />
       </header>
 
+      {/* min-height keeps the footer below the fold while a page loads, so it is not
+          pushed down when the content arrives (measured CLS 0.6+ on slow connections). */}
       <main
         id="main"
         tabIndex={-1}
         className={
           fullBleed
-            ? 'flex-1 outline-none'
-            : 'mx-auto w-full max-w-storefront flex-1 px-4 outline-none sm:px-6 lg:px-8'
+            ? 'min-h-[calc(100dvh-4rem)] flex-1 outline-none'
+            : 'mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-storefront flex-1 px-4 outline-none sm:px-6 lg:px-8'
         }
       >
         <Outlet />

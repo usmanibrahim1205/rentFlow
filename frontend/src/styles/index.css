@@ -7,8 +7,8 @@
  * success/warning/danger/info …), never raw hex values. Documented with
  * contrast ratios in docs/DESIGN-SYSTEM.md.
  *
- * Legacy names (paper, ink-soft, accent, accent-strong) are kept as aliases so
- * screens not yet redesigned keep working; new code must not use `accent`.
+ * The pre-9A aliases (paper, accent, accent-strong) were removed in Phase 9F
+ * after the last screens migrated; use canvas / warning / warning-ink instead.
  */
 @theme {
   /* ── Type ─────────────────────────────────────────────────────────── */
@@ -48,6 +48,7 @@
   --color-white: #ffffff;
   --color-lime: #c8f34b;
   --color-lime-soft: #eefbd0;
+  --color-lime-hover: #bde63a; /* hover on lime buttons only */
   --color-slate: #737373; /* icons, large text and text on white only (4.74:1) */
   --color-mist: #e5e5e2;
 
@@ -97,11 +98,6 @@
   --color-chart-4: #737373;
   --color-chart-grid: #e5e5e2;
   --color-chart-highlight: #c8f34b; /* always with a carbon outline */
-
-  /* ── Legacy aliases (pre-9A names; migrate in 9B–9E) ──────────────── */
-  --color-paper: #f7f7f5;
-  --color-accent: #b45309;
-  --color-accent-strong: #92400e;
 
   /* ── Layout ───────────────────────────────────────────────────────── */
   --container-reading: 42rem;

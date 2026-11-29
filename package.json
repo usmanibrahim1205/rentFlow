@@ -25,9 +25,11 @@
     "test:backend": "npm run test -w backend",
     "test:frontend": "npm run test -w frontend",
     "test:e2e": "playwright test",
-    "design:screens": "playwright test -c playwright.screens.config.js"
+    "design:screens": "playwright test -c playwright.screens.config.js",
+    "perf:measure": "playwright test -c playwright.perf.config.js"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.7",

@@ -6,3 +6,6 @@ test-results/
 blob-report/
 package-lock.json
 design-review/
+frontend/dist-perf/
+frontend/dist-perf-baseline/
+.perf-baseline/

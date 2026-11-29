@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { inventoryApi } from './inventory.api.js';
 import {
@@ -90,7 +90,7 @@ export default function ImageManager({ equipment, onChange }) {
                 {!image.isPrimary && (
                   <button
                     type="button"
-                    className={buttonStyles.small}
+                    className={buttonClass('secondary', 'sm')}
                     onClick={() => run(() => inventoryApi.makePrimaryImage(equipment.id, image.id))}
                   >
                     Make primary
@@ -111,7 +111,7 @@ export default function ImageManager({ equipment, onChange }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <label
-          className={`${buttonStyles.secondary} cursor-pointer ${remaining <= 0 || uploading ? 'pointer-events-none opacity-60' : ''}`}
+          className={`${buttonClass('secondary')} cursor-pointer ${remaining <= 0 || uploading ? 'pointer-events-none opacity-60' : ''}`}
         >
           {uploading ? `Uploading ${uploading}…` : 'Upload photos'}
           <input

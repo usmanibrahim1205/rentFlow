@@ -7,10 +7,11 @@ import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import Button from '../../components/ui/Button.jsx';
 import { CONDITION_LABELS } from '../../lib/format.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { useResource } from '../../lib/useResource.js';
+import { FormSection } from './EquipmentForm.jsx';
 import { inventoryApi } from './inventory.api.js';
 import { todayIso as today, validateUnitForm } from './validation.js';
 
@@ -30,7 +31,7 @@ function toForm(unit) {
   };
 }
 
-function UnitForm({ unit, onSubmit, onCancel, submitLabel }) {
+function UnitForm({ unit, equipmentName, onSubmit, onCancel, submitLabel }) {
   const [form, setForm] = useState(() => toForm(unit));
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -69,76 +70,98 @@ function UnitForm({ unit, onSubmit, onCancel, submitLabel }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="max-w-2xl space-y-5 pb-10">
-      <FormMessage>{message}</FormMessage>
-      {retired && (
-        <p className="border-l-2 border-line pl-3 text-sm text-ink-soft">
-          This unit is retired. Only its notes can be changed.
-        </p>
-      )}
-      <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
-          label="Asset code"
-          name="assetCode"
-          hint="The label on the physical item. Must be unique."
-          value={form.assetCode}
-          onChange={set('assetCode')}
-          error={errors.assetCode}
-          disabled={retired}
-          required
-        />
-        <TextField
-          label="Serial number"
-          name="serialNumber"
-          value={form.serialNumber}
-          onChange={set('serialNumber')}
-          error={errors.serialNumber}
-          disabled={retired}
-        />
-        <SelectField
-          label="Condition"
-          name="conditionGrade"
-          value={form.conditionGrade}
-          onChange={set('conditionGrade')}
-          error={errors.conditionGrade}
-          options={CONDITION_OPTIONS}
-          disabled={retired}
-        />
+    <form noValidate onSubmit={handleSubmit} aria-label="Unit details" className="pb-6">
+      <div className="space-y-3 pb-5 empty:hidden">
+        <FormMessage>{message}</FormMessage>
+        {retired && (
+          <p className="border-l-2 border-line-strong bg-sunken px-3 py-2 text-sm text-ink-soft">
+            This unit is retired. Only its notes can be changed.
+          </p>
+        )}
+      </div>
+      <FormSection title="Equipment" description="The catalogue item this unit belongs to.">
+        <p className="text-sm text-ink">{equipmentName}</p>
+      </FormSection>
+      <FormSection
+        title="Identification"
+        description="The label on the physical item. Asset codes are unique across the shop."
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label="Asset code"
+            name="assetCode"
+            hint="2–40 letters, numbers and hyphens."
+            value={form.assetCode}
+            onChange={set('assetCode')}
+            error={errors.assetCode}
+            disabled={retired}
+            required
+          />
+          <TextField
+            label="Serial number"
+            name="serialNumber"
+            optional
+            value={form.serialNumber}
+            onChange={set('serialNumber')}
+            error={errors.serialNumber}
+            disabled={retired}
+          />
+        </div>
+      </FormSection>
+      <FormSection title="Acquisition" description="When the shop acquired the item, if known.">
         <TextField
           label="Acquired on"
           name="acquiredOn"
           type="date"
+          optional
+          className="sm:max-w-xs"
           max={today()}
           value={form.acquiredOn}
           onChange={set('acquiredOn')}
           error={errors.acquiredOn}
           disabled={retired}
         />
-      </div>
-      <TextAreaField
-        label="Condition notes"
-        name="conditionNotes"
-        rows={3}
-        value={form.conditionNotes}
-        onChange={set('conditionNotes')}
-        error={errors.conditionNotes}
-      />
-      <TextAreaField
-        label="Internal notes"
-        name="internalNotes"
-        rows={3}
-        hint="Visible to staff only."
-        value={form.internalNotes}
-        onChange={set('internalNotes')}
-        error={errors.internalNotes}
-      />
-      <div className="flex flex-wrap gap-3 pt-2">
-        <button type="submit" className={buttonStyles.primary} disabled={pending}>
-          {pending ? 'Saving…' : submitLabel}
-        </button>
-        <button type="button" className={buttonStyles.secondary} onClick={onCancel}>
+      </FormSection>
+      <FormSection
+        title="Condition"
+        description="The unit's current physical condition. Operational status (maintenance, retirement) is changed on the unit page."
+      >
+        <SelectField
+          label="Condition grade"
+          name="conditionGrade"
+          className="sm:max-w-xs"
+          value={form.conditionGrade}
+          onChange={set('conditionGrade')}
+          error={errors.conditionGrade}
+          options={CONDITION_OPTIONS}
+          disabled={retired}
+        />
+        <TextAreaField
+          label="Condition notes"
+          name="conditionNotes"
+          rows={3}
+          value={form.conditionNotes}
+          onChange={set('conditionNotes')}
+          error={errors.conditionNotes}
+        />
+      </FormSection>
+      <FormSection title="Internal notes" description="Visible to staff only.">
+        <TextAreaField
+          label="Internal notes"
+          name="internalNotes"
+          rows={3}
+          value={form.internalNotes}
+          onChange={set('internalNotes')}
+          error={errors.internalNotes}
+        />
+      </FormSection>
+      <div className="flex flex-wrap gap-3 border-t border-line pt-6">
+        <Button type="submit" loading={pending} loadingLabel="Saving…">
+          {submitLabel}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -163,8 +186,9 @@ export default function UnitFormPage() {
     `unit-form:${unitId ?? equipmentId}`,
   );
 
-  if (resource.status === 'loading') return <LoadingState label="Loading" />;
-  if (resource.status === 'error') {
+  if (!resource.data && resource.status === 'loading')
+    return <LoadingState label="Loading unit form" />;
+  if (!resource.data && resource.status === 'error') {
     return (
       <div className="py-8">
         <LoadError error={resource.error} onRetry={resource.reload} what="this unit" />
@@ -188,13 +212,14 @@ export default function UnitFormPage() {
   }
 
   return (
-    <div>
+    <div className="max-w-5xl pb-8">
       <PageHeader
         back={back}
         title={isEdit ? `Edit unit ${unit.assetCode}` : `Add a unit of ${equipment.name}`}
       />
       <UnitForm
         unit={unit}
+        equipmentName={equipment.name}
         submitLabel={isEdit ? 'Save unit' : 'Add unit'}
         onSubmit={save}
         onCancel={() => navigate(back.to)}

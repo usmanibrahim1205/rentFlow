@@ -158,6 +158,9 @@ test('13. the header leads to the existing AI assistant (mock provider)', async 
 });
 
 test('14. mobile navigation and no page-level overflow from 320 to 1440 px', async ({ page }) => {
+  // 25 full page loads (5 routes × 5 widths), each waiting for network idle: the baseline
+  // run already took 29.7 s of the default 30 s, so the test gets an explicit budget.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Open menu' }).click();

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import FormMessage from '../../components/form/FormMessage.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { waitlistApi } from './notifications.api.js';
 
@@ -53,7 +53,12 @@ export default function JoinWaitlistButton({ selection }) {
 
   return (
     <div className="space-y-2">
-      <button type="button" className={buttonStyles.secondary} onClick={join} disabled={state.busy}>
+      <button
+        type="button"
+        className={buttonClass('secondary')}
+        onClick={join}
+        disabled={state.busy}
+      >
         {state.busy ? 'Joining…' : 'Join waitlist'}
       </button>
       <p className="text-xs text-muted">

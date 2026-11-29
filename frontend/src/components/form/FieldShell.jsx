@@ -17,7 +17,7 @@ export default function FieldShell({ label, error, hint, className = '', optiona
     <div className={className}>
       <label htmlFor={id} className="block type-label text-ink">
         {label}
-        {optional && <span className="ml-1 font-normal text-muted">(optional)</span>}
+        {optional && <span className="font-normal text-muted"> (optional)</span>}
       </label>
       {children({
         id,

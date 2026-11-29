@@ -10,6 +10,10 @@ export default defineConfig([
     'design-review/',
     '**/node_modules/',
     '**/dist/',
+    // Phase 9F lab-performance builds (generated, git-ignored)
+    '**/dist-perf/',
+    '**/dist-perf-baseline/',
+    '.perf-baseline/',
     '**/coverage/',
     'playwright-report/',
     'test-results/',
@@ -56,13 +60,14 @@ export default defineConfig([
       'backend/*.config.js',
       'e2e/**/*.js',
       'e2e-screens/**/*.js',
+      'e2e-perf/**/*.js',
       'integrations/**/*.{js,mjs}',
     ],
     languageOptions: { globals: globals.node },
   },
   {
     // Playwright specs also contain callbacks that run inside the browser (page.evaluate).
-    files: ['e2e/**/*.spec.js', 'e2e-screens/**/*.spec.js'],
+    files: ['e2e/**/*.spec.js', 'e2e-screens/**/*.spec.js', 'e2e-perf/**/*.spec.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 

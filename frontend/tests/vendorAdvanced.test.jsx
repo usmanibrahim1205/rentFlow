@@ -706,14 +706,10 @@ describe('automation (9E)', () => {
       },
     });
     renderApp('/vendor/automation');
-    const region = await screen.findByRole(
-      'region',
-      { name: 'Integration status' },
-      { timeout: 5000 },
-    );
-    expect(
-      within(screen.getByTestId('provider-WhatsApp')).getByText('Configured (not verified)'),
-    ).toBeTruthy();
+    // The status block shows a same-size skeleton first (no layout shift); wait for the data.
+    const whatsapp = await screen.findByTestId('provider-WhatsApp', {}, { timeout: 5000 });
+    expect(within(whatsapp).getByText('Configured (not verified)')).toBeTruthy();
+    const region = screen.getByRole('region', { name: 'Integration status' });
     expect(region.textContent).not.toMatch(/connected/i);
     expect(region.textContent).toMatch(/Processing a job does not prove a message arrived/);
     const rows = await screen.findAllByTestId('job');

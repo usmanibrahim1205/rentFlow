@@ -15,7 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useNavigation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate, useNavigation } from 'react-router';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
 import Wordmark from '../../brand/Wordmark.jsx';
@@ -104,9 +104,10 @@ function NavList({ pathname, inverse, onNavigate }) {
               const Icon = item.icon;
               return (
                 <li key={item.to}>
-                  <NavLink
+                  {/* Link, not NavLink: NavLink would replace aria-current with its own
+                      path match, losing nested sections such as unit pages under Equipment. */}
+                  <Link
                     to={item.to}
-                    end={item.end}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={`relative flex min-h-9 items-center gap-2.5 rounded-sm px-3 text-sm transition-colors ${
@@ -127,7 +128,7 @@ function NavList({ pathname, inverse, onNavigate }) {
                     )}
                     <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
                     {item.label}
-                  </NavLink>
+                  </Link>
                 </li>
               );
             })}
@@ -153,7 +154,8 @@ function AccountMenu() {
           >
             {user.fullName.slice(0, 1).toUpperCase()}
           </span>
-          <span className="hidden max-w-36 truncate sm:inline">{user.fullName}</span>
+          {/* sr-only on phones keeps the accessible name when only the initial shows */}
+          <span className="sr-only sm:not-sr-only sm:max-w-36 sm:truncate">{user.fullName}</span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted" />
         </>
       }
@@ -203,7 +205,11 @@ export default function VendorShell() {
         className="hidden bg-inverse lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col"
       >
         <div className="px-6 pt-5 pb-6">
-          <Link to="/vendor" aria-label="Vendor portal" className="inline-block rounded-xs">
+          <Link
+            to="/vendor"
+            aria-label="rentflow vendor portal"
+            className="inline-block rounded-xs"
+          >
             <Wordmark tone="inverse" className="text-xl" />
           </Link>
           <p className="mt-0.5 text-xs text-on-inverse-muted">Vendor portal</p>
@@ -227,7 +233,7 @@ export default function VendorShell() {
                 onClick={() => setDrawer(true)}
               />
             </div>
-            <Link to="/vendor" aria-label="Vendor portal home" className="lg:hidden">
+            <Link to="/vendor" aria-label="rentflow vendor portal home" className="lg:hidden">
               <Wordmark className="text-lg" />
             </Link>
             <p className="hidden min-w-0 truncate text-sm sm:block">

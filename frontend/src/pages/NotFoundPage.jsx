@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router';
-import { buttonStyles } from '../components/ui/styles.js';
+import { buttonClass } from '../components/ui/styles.js';
 
 export default function NotFoundPage() {
   const { pathname } = useLocation();
@@ -12,7 +12,7 @@ export default function NotFoundPage() {
       <p className="mt-3 text-ink-soft">
         There is no page at <code className="font-mono text-sm break-all">{pathname}</code>.
       </p>
-      <Link to={inVendor ? '/vendor' : '/'} className={`${buttonStyles.secondary} mt-6`}>
+      <Link to={inVendor ? '/vendor' : '/'} className={`${buttonClass('secondary')} mt-6`}>
         {inVendor ? 'Back to the vendor portal' : 'Back to RentFlow'}
       </Link>
     </section>

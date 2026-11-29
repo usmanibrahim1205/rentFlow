@@ -7,12 +7,7 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import {
-  buttonClass,
-  buttonStyles,
-  filterSelectStyles,
-  inputStyles,
-} from '../../components/ui/styles.js';
+import { buttonClass, filterSelectStyles, inputStyles } from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { formatPKR, RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { useResource } from '../../lib/useResource.js';
@@ -70,7 +65,7 @@ export default function InventoryListPage() {
         title="Inventory"
         meta={<span>Equipment models, pricing, photos and physical units.</span>}
         actions={
-          <Link to="/vendor/inventory/new" className={buttonStyles.primary}>
+          <Link to="/vendor/inventory/new" className={buttonClass('primary')}>
             Add equipment
           </Link>
         }
@@ -93,7 +88,7 @@ export default function InventoryListPage() {
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
           />
-          <button type="submit" className={buttonStyles.secondary}>
+          <button type="submit" className={buttonClass('secondary')}>
             Search
           </button>
         </form>
@@ -159,7 +154,7 @@ export default function InventoryListPage() {
               hasFilters ? (
                 <button
                   type="button"
-                  className={buttonStyles.secondary}
+                  className={buttonClass('secondary')}
                   onClick={() => {
                     setSearchText('');
                     setParams(new URLSearchParams());
@@ -168,7 +163,7 @@ export default function InventoryListPage() {
                   Clear filters
                 </button>
               ) : (
-                <Link to="/vendor/inventory/new" className={buttonStyles.primary}>
+                <Link to="/vendor/inventory/new" className={buttonClass('primary')}>
                   Add your first equipment
                 </Link>
               )
@@ -276,7 +271,7 @@ export default function InventoryListPage() {
                     <Link
                       to={`/vendor/inventory/${item.id}/units/new`}
                       className={buttonClass('ghost', 'sm')}
-                      aria-label={`Add a unit to ${item.name}`}
+                      aria-label={`Add unit to ${item.name}`}
                     >
                       Add unit
                     </Link>

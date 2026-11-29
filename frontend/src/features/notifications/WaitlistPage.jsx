@@ -7,7 +7,7 @@ import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles, filterSelectStyles } from '../../components/ui/styles.js';
+import { buttonClass, filterSelectStyles } from '../../components/ui/styles.js';
 import { formatDateTime, toLocalInput } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { useRentalCart } from '../rental/RentalCartContext.js';
@@ -139,7 +139,7 @@ export default function WaitlistPage() {
         <EmptyState
           title="You are not waiting for anything"
           action={
-            <Link to="/equipment" className={buttonStyles.secondary}>
+            <Link to="/equipment" className={buttonClass('secondary')}>
               Browse equipment
             </Link>
           }
@@ -186,7 +186,9 @@ export default function WaitlistPage() {
                     <button
                       type="button"
                       className={
-                        entry.status === 'notified' ? buttonStyles.primary : buttonStyles.secondary
+                        entry.status === 'notified'
+                          ? buttonClass('primary')
+                          : buttonClass('secondary')
                       }
                       onClick={() => restore(entry)}
                     >

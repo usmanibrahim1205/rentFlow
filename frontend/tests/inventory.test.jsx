@@ -153,7 +153,7 @@ describe('equipment form', () => {
 
     type('Name', '  Sony A7 IV ');
     type('Category', cameras.id);
-    type('Brand', 'Sony');
+    type('Brand (optional)', 'Sony');
     type('Daily rate (PKR)', '6,500');
     type('Security deposit (PKR)', '50000');
     type('Specification 1 name', 'Sensor');
@@ -336,8 +336,8 @@ describe('physical units', () => {
     expect(await screen.findByText(/Use 2–40 letters, numbers and hyphens/)).toBeTruthy();
 
     type('Asset code', 'cam-a7iv-001');
-    type('Serial number', 'SN-1');
-    type('Condition', 'excellent');
+    type('Serial number (optional)', 'SN-1');
+    type('Condition grade', 'excellent');
     fireEvent.click(screen.getByRole('button', { name: 'Add unit' }));
 
     expect(await screen.findByRole('heading', { name: 'Sony A7 IV' })).toBeTruthy();

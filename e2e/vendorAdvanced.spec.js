@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { E2E_API_URL } from './support/constants.js';
+import { E2E_API_URL, E2E_VENDOR_ADVANCED } from './support/constants.js';
 import {
   HOUR,
   apiPost,
@@ -37,7 +37,8 @@ const ok = async (res) => {
 
 test.beforeAll(async ({ browser }) => {
   vendor = await (await browser.newContext()).newPage();
-  await vendorLogin(vendor);
+  // Its own vendor account: AI allowances are per vendor (Phase 9F test isolation).
+  await vendorLogin(vendor, E2E_VENDOR_ADVANCED);
   slug = await createEquipment(vendor, { category: `Advanced ${run}`, name: NAME, codes: [CODE] });
   const list = await ok(
     await vendor.request.get(`${E2E_API_URL}/vendor/equipment?search=${encodeURIComponent(NAME)}`),
@@ -129,17 +130,17 @@ test('10–16. analytics: period controls, sections, data tables and AI insights
     vendor.getByRole('table', { name: 'Maintenance downtime in this period' }),
   ).toBeVisible();
 
-  // Generating insights and asking questions run in vendorAi.spec.js through the same UI.
-  // This spec sends no further AI text requests: both specs use the same vendor account,
-  // and its per-minute allowance (6) is shared across specs running in parallel.
-  await expect(
-    vendor.getByRole('button', { name: 'Generate insights for this period' }),
-  ).toBeEnabled();
+  // Uses its own vendor account, so these requests do not share vendorAi.spec.js's allowance.
+  await vendor.getByRole('button', { name: 'Generate insights for this period' }).click();
+  const insight = vendor.getByLabel('Latest insights');
+  await expect(insight).toContainText('Mock test insights — not real AI');
+  await expect(insight).toContainText('Reporting period:');
   await vendor.getByRole('button', { name: 'Which equipment needs maintenance review?' }).click();
-  await expect(vendor.getByLabel('Ask about this period')).toHaveValue(
-    'Which equipment needs maintenance review?',
+  await expect(vendor.getByLabel('Analytics answer')).toHaveCount(0); // a starter never sends
+  await vendor.getByRole('button', { name: 'Ask', exact: true }).click();
+  await expect(vendor.getByLabel('Analytics answer')).toContainText(
+    'Mock test answer — not real AI',
   );
-  await expect(vendor.getByLabel('Analytics answer')).toHaveCount(0); // starters never send
 });
 
 test('18–23. automation: honest provider states, captured jobs, reminders, waitlist, missed pickups', async () => {

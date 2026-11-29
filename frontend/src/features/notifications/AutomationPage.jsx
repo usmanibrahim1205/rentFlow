@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import LoadingState from '../../components/feedback/LoadingState.jsx';
+import LoadingState, { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import CheckboxField from '../../components/form/CheckboxField.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -84,11 +84,37 @@ const templateLabel = (t) => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
+/** Same footprint as the loaded status, so the sections below do not jump (layout shift). */
+function StatusSkeleton() {
+  return (
+    <section aria-label="Integration status" aria-busy="true" className="space-y-6">
+      <p role="status" className="sr-only">
+        Loading status…
+      </p>
+      <div className="grid gap-px overflow-hidden border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((n) => (
+          <div key={n} className="min-h-32 space-y-2 bg-surface p-4">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-3 w-full" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-10 w-full max-w-reading" />
+      <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 xl:grid-cols-8">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+          <Skeleton key={n} className="h-14" />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ProviderStatus() {
   const status = useResource((signal) => automationApi.status({ signal }), 'automation-status');
   if (status.status === 'error')
     return <LoadError error={status.error} onRetry={status.reload} what="integration status" />;
-  if (!status.data) return <LoadingState label="Loading status" />;
+  if (!status.data) return <StatusSkeleton />;
   const s = status.data;
   const rows = [
     ['In-app', 'In-app', s.providers.inApp],

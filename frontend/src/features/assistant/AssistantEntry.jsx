@@ -1,7 +1,13 @@
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.js';
-import { buttonStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { assistantState } from './assistant.api.js';
+
+const VARIANT_LOOKS = {
+  small: buttonClass('secondary', 'sm'),
+  secondary: buttonClass('secondary'),
+  primary: buttonClass('primary'),
+};
 
 /**
  * Contextual entry point into the assistant. It only pre-fills the composer
@@ -21,7 +27,7 @@ export default function AssistantEntry({
     <Link
       to="/assistant"
       state={assistantState(prompt, context)}
-      className={`${buttonStyles[variant]} ${className}`}
+      className={`${VARIANT_LOOKS[variant]} ${className}`}
     >
       {children}
     </Link>

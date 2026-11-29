@@ -1,33 +1,57 @@
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
-import { buttonStyles, inputStyles } from '../../components/ui/styles.js';
+import Button from '../../components/ui/Button.jsx';
+import IconButton from '../../components/ui/IconButton.jsx';
+import { controlStyles } from '../../components/ui/styles.js';
 import { formErrorsFrom } from '../../lib/forms.js';
+import { MAX_IMAGES } from './validation.js';
 import { mapServerErrors, newRowId, toFormState, validateEquipmentForm } from './equipmentForm.js';
 
-function Section({ title, description, children }) {
+/**
+ * One form section: title and guidance on the left (desktop), fields on the
+ * right; a single column on phones. A fieldset, so screen readers announce the
+ * section name with every field in it.
+ */
+export function FormSection({ title, description, children }) {
   return (
-    <fieldset className="grid gap-6 border-t border-line py-8 md:grid-cols-[14rem_1fr]">
+    <fieldset className="grid gap-4 border-t border-line py-7 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8">
       <div>
         <legend className="type-section text-ink">{title}</legend>
-        {description && <p className="mt-1 text-xs text-muted">{description}</p>}
+        {description && <p className="mt-1 type-caption text-muted">{description}</p>}
       </div>
       <div className="min-w-0 space-y-5">{children}</div>
     </fieldset>
   );
 }
 
-function RowError({ message }) {
-  return message ? <p className="mt-1 text-xs text-danger-ink">{message}</p> : null;
+function RowError({ id, message }) {
+  return message ? (
+    <p id={id} className="mt-1 type-caption font-medium text-danger-ink">
+      <span className="sr-only">Error: </span>
+      {message}
+    </p>
+  ) : null;
 }
+
+const rowInput = `block min-h-10 w-full ${controlStyles}`;
 
 /**
  * Create/edit form for equipment. `onSubmit(payload)` must return a promise;
- * API errors are mapped back onto the fields that caused them.
+ * API errors are mapped back onto the fields that caused them. Images are
+ * managed on the equipment page (`imagesSlot` renders that manager in edit mode).
  */
-export default function EquipmentForm({ equipment, categories, onSubmit, submitLabel, onCancel }) {
+export default function EquipmentForm({
+  equipment,
+  categories,
+  onSubmit,
+  submitLabel,
+  onCancel,
+  imagesSlot,
+}) {
   const [form, setForm] = useState(() => toFormState(equipment));
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
@@ -73,12 +97,12 @@ export default function EquipmentForm({ equipment, categories, onSubmit, submitL
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit}>
-      <div className="pb-6">
+    <form noValidate onSubmit={handleSubmit} aria-label="Equipment details">
+      <div className="pb-5 empty:hidden">
         <FormMessage>{message}</FormMessage>
       </div>
 
-      <Section title="Basics" description="How the item appears in the catalogue.">
+      <FormSection title="Basic information" description="How the item is named in the catalogue.">
         <TextField
           label="Name"
           name="name"
@@ -87,6 +111,30 @@ export default function EquipmentForm({ equipment, categories, onSubmit, submitL
           error={errors.name}
           required
         />
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label="Brand"
+            name="brand"
+            optional
+            value={form.brand}
+            onChange={set('brand')}
+            error={errors.brand}
+          />
+          <TextField
+            label="Model"
+            name="model"
+            optional
+            value={form.model}
+            onChange={set('model')}
+            error={errors.model}
+          />
+        </div>
+      </FormSection>
+
+      <FormSection
+        title="Category and identification"
+        description="Every item belongs to one active category."
+      >
         <SelectField
           label="Category"
           name="category"
@@ -97,22 +145,15 @@ export default function EquipmentForm({ equipment, categories, onSubmit, submitL
           placeholder="Choose a category"
           required
         />
-        <div className="grid gap-5 sm:grid-cols-2">
-          <TextField
-            label="Brand"
-            name="brand"
-            value={form.brand}
-            onChange={set('brand')}
-            error={errors.brand}
-          />
-          <TextField
-            label="Model"
-            name="model"
-            value={form.model}
-            onChange={set('model')}
-            error={errors.model}
-          />
-        </div>
+        {equipment && (
+          <p className="text-sm text-ink-soft">
+            Catalogue address: <code className="font-mono">/equipment/{equipment.slug}</code>. It
+            does not change when the name changes.
+          </p>
+        )}
+      </FormSection>
+
+      <FormSection title="Description" description="Shown on the equipment page.">
         <TextAreaField
           label="Description"
           name="description"
@@ -121,16 +162,123 @@ export default function EquipmentForm({ equipment, categories, onSubmit, submitL
           onChange={set('description')}
           error={errors.description}
         />
-        {equipment && (
-          <p className="text-xs text-muted">
-            Catalogue address: <code className="font-mono">/equipment/{equipment.slug}</code> (does
-            not change when the name changes)
-          </p>
-        )}
-      </Section>
+      </FormSection>
 
-      <Section title="Pricing" description="Whole Pakistani rupees. The hourly rate is optional.">
-        <div className="grid gap-5 sm:grid-cols-3">
+      <FormSection
+        title="Specifications"
+        description="Details such as sensor, mount or wattage. Each needs a name and a value; empty rows are ignored."
+      >
+        <FormMessage>{errors.specifications}</FormMessage>
+        <div className="hidden grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_2.5rem] gap-2 type-caption text-muted sm:grid">
+          <span>Name</span>
+          <span>Value</span>
+        </div>
+        <ul className="space-y-3">
+          {form.specifications.map((row, index) => {
+            const keyError = errors[`spec:${row.rowId}:key`];
+            const valueError = errors[`spec:${row.rowId}:value`];
+            return (
+              <li
+                key={row.rowId}
+                className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_2.5rem]"
+              >
+                <div className="min-w-0">
+                  <input
+                    aria-label={`Specification ${index + 1} name`}
+                    placeholder="e.g. Sensor"
+                    className={rowInput}
+                    value={row.key}
+                    aria-invalid={keyError ? true : undefined}
+                    aria-describedby={keyError ? `spec-${row.rowId}-key` : undefined}
+                    onChange={(e) => setRow('specifications', row.rowId, { key: e.target.value })}
+                  />
+                  <RowError id={`spec-${row.rowId}-key`} message={keyError} />
+                </div>
+                <div className="order-3 col-span-1 min-w-0 sm:order-none">
+                  <input
+                    aria-label={`Specification ${index + 1} value`}
+                    placeholder="e.g. 24 MP full-frame"
+                    className={rowInput}
+                    value={row.value}
+                    aria-invalid={valueError ? true : undefined}
+                    aria-describedby={valueError ? `spec-${row.rowId}-value` : undefined}
+                    onChange={(e) => setRow('specifications', row.rowId, { value: e.target.value })}
+                  />
+                  <RowError id={`spec-${row.rowId}-value`} message={valueError} />
+                </div>
+                <IconButton
+                  icon={X}
+                  label={`Remove specification ${index + 1}`}
+                  onClick={() => removeRow('specifications', row.rowId)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={Plus}
+          onClick={() => addRow('specifications', { key: '', value: '' })}
+        >
+          Add specification
+        </Button>
+      </FormSection>
+
+      <FormSection
+        title="Included accessories"
+        description="What comes with every rental; staff check these at preparation and return."
+      >
+        <FormMessage>{errors.includedAccessories}</FormMessage>
+        {form.includedAccessories.length === 0 && (
+          <p className="text-sm text-muted">No accessories listed.</p>
+        )}
+        <ul className="space-y-3">
+          {form.includedAccessories.map((row, index) => {
+            const error = errors[`acc:${row.rowId}`];
+            return (
+              <li
+                key={row.rowId}
+                className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-start gap-2"
+              >
+                <div className="min-w-0">
+                  <input
+                    aria-label={`Accessory ${index + 1}`}
+                    placeholder="e.g. Spare battery"
+                    className={rowInput}
+                    value={row.value}
+                    aria-invalid={error ? true : undefined}
+                    aria-describedby={error ? `acc-${row.rowId}` : undefined}
+                    onChange={(e) =>
+                      setRow('includedAccessories', row.rowId, { value: e.target.value })
+                    }
+                  />
+                  <RowError id={`acc-${row.rowId}`} message={error} />
+                </div>
+                <IconButton
+                  icon={X}
+                  label={`Remove accessory ${index + 1}`}
+                  onClick={() => removeRow('includedAccessories', row.rowId)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={Plus}
+          onClick={() => addRow('includedAccessories', { value: '' })}
+        >
+          Add accessory
+        </Button>
+      </FormSection>
+
+      <FormSection
+        title="Rental pricing"
+        description="Whole Pakistani rupees. Customers are quoted for their exact dates."
+      >
+        <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             label="Daily rate (PKR)"
             name="dailyRate"
@@ -144,122 +292,51 @@ export default function EquipmentForm({ equipment, categories, onSubmit, submitL
             label="Hourly rate (PKR)"
             name="hourlyRate"
             inputMode="numeric"
-            hint="Leave empty if not rented hourly"
+            optional
+            hint="Leave empty if not rented hourly."
             value={form.hourlyRate}
             onChange={set('hourlyRate')}
             error={errors['pricing.hourlyRate']}
           />
-          <TextField
-            label="Security deposit (PKR)"
-            name="securityDeposit"
-            inputMode="numeric"
-            value={form.securityDeposit}
-            onChange={set('securityDeposit')}
-            error={errors['pricing.securityDeposit']}
-            required
-          />
         </div>
-      </Section>
+      </FormSection>
 
-      <Section
-        title="Specifications"
-        description="Category-specific details such as sensor, mount or wattage. Empty rows are ignored."
+      <FormSection
+        title="Security deposit"
+        description="Refundable. Held separately from rental charges and never counted as revenue."
       >
-        <FormMessage>{errors.specifications}</FormMessage>
-        <ul className="space-y-3">
-          {form.specifications.map((row, index) => (
-            <li key={row.rowId} className="grid grid-cols-[1fr_1.5fr_auto] items-start gap-2">
-              <div>
-                <input
-                  aria-label={`Specification ${index + 1} name`}
-                  placeholder="e.g. Sensor"
-                  className={inputStyles}
-                  value={row.key}
-                  aria-invalid={errors[`spec:${row.rowId}:key`] ? true : undefined}
-                  onChange={(e) => setRow('specifications', row.rowId, { key: e.target.value })}
-                />
-                <RowError message={errors[`spec:${row.rowId}:key`]} />
-              </div>
-              <div>
-                <input
-                  aria-label={`Specification ${index + 1} value`}
-                  placeholder="e.g. 24 MP full-frame"
-                  className={inputStyles}
-                  value={row.value}
-                  aria-invalid={errors[`spec:${row.rowId}:value`] ? true : undefined}
-                  onChange={(e) => setRow('specifications', row.rowId, { value: e.target.value })}
-                />
-                <RowError message={errors[`spec:${row.rowId}:value`]} />
-              </div>
-              <button
-                type="button"
-                className={`${buttonStyles.ghost} mt-1.5`}
-                aria-label={`Remove specification ${index + 1}`}
-                onClick={() => removeRow('specifications', row.rowId)}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className={buttonStyles.small}
-          onClick={() => addRow('specifications', { key: '', value: '' })}
-        >
-          Add specification
-        </button>
-      </Section>
+        <TextField
+          label="Security deposit (PKR)"
+          name="securityDeposit"
+          inputMode="numeric"
+          className="sm:max-w-xs"
+          value={form.securityDeposit}
+          onChange={set('securityDeposit')}
+          error={errors['pricing.securityDeposit']}
+          required
+        />
+      </FormSection>
 
-      <Section title="Included accessories" description="What comes with every rental.">
-        <FormMessage>{errors.includedAccessories}</FormMessage>
-        {form.includedAccessories.length === 0 && (
-          <p className="text-sm text-muted">No accessories listed.</p>
+      <FormSection
+        title="Equipment images"
+        description={`Up to ${MAX_IMAGES} photos; the first becomes the primary image. Photo changes are saved immediately.`}
+      >
+        {imagesSlot ?? (
+          <p className="text-sm text-ink-soft">
+            Photos are added on the equipment page after it is created — you are taken there when
+            you save.
+          </p>
         )}
-        <ul className="space-y-3">
-          {form.includedAccessories.map((row, index) => (
-            <li key={row.rowId} className="grid grid-cols-[1fr_auto] items-start gap-2">
-              <div>
-                <input
-                  aria-label={`Accessory ${index + 1}`}
-                  placeholder="e.g. Spare battery"
-                  className={inputStyles}
-                  value={row.value}
-                  aria-invalid={errors[`acc:${row.rowId}`] ? true : undefined}
-                  onChange={(e) =>
-                    setRow('includedAccessories', row.rowId, { value: e.target.value })
-                  }
-                />
-                <RowError message={errors[`acc:${row.rowId}`]} />
-              </div>
-              <button
-                type="button"
-                className={`${buttonStyles.ghost} mt-1.5`}
-                aria-label={`Remove accessory ${index + 1}`}
-                onClick={() => removeRow('includedAccessories', row.rowId)}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className={buttonStyles.small}
-          onClick={() => addRow('includedAccessories', { value: '' })}
-        >
-          Add accessory
-        </button>
-      </Section>
+      </FormSection>
 
       <div className="flex flex-wrap gap-3 border-t border-line py-6">
-        <button type="submit" className={buttonStyles.primary} disabled={pending}>
-          {pending ? 'Saving…' : submitLabel}
-        </button>
+        <Button type="submit" loading={pending} loadingLabel="Saving…">
+          {submitLabel}
+        </Button>
         {onCancel && (
-          <button type="button" className={buttonStyles.secondary} onClick={onCancel}>
+          <Button variant="secondary" onClick={onCancel}>
             Cancel
-          </button>
+          </Button>
         )}
       </div>
     </form>

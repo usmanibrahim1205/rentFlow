@@ -1,15 +1,24 @@
-import ActionError from '../../components/ui/ActionError.jsx';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
+import ActionError from '../../components/ui/ActionError.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
+import SectionHeader from '../../components/ui/SectionHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { buttonStyles } from '../../components/ui/styles.js';
-import { CONDITION_LABELS, formatDate, UNIT_STATUS_LABELS } from '../../lib/format.js';
+import { buttonClass } from '../../components/ui/styles.js';
+import {
+  CONDITION_LABELS,
+  formatDate,
+  MAINTENANCE_STATUS_LABELS,
+  UNIT_STATUS_LABELS,
+} from '../../lib/format.js';
+import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
+import { vendorAiApi } from '../vendor-ai/vendorAi.api.js';
 import { inventoryApi } from './inventory.api.js';
+import { CUSTODY_LABELS } from './labels.js';
 
 const ACTIONS = {
   maintenance: { label: 'Send to maintenance', variant: 'secondary' },
@@ -19,13 +28,49 @@ const ACTIONS = {
 
 function Detail({ label, children }) {
   return (
-    <div className="grid grid-cols-[9rem_1fr] gap-3 py-2.5">
-      <dt className="text-muted">{label}</dt>
-      <dd className="whitespace-pre-line">{children || '—'}</dd>
+    <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
+      <dt className="text-ink-soft">{label}</dt>
+      <dd className="break-words whitespace-pre-line">{children || '—'}</dd>
     </div>
   );
 }
 
+/** Recorded inspections and maintenance for this unit (read-only, from the existing indicators endpoint). */
+function History({ unitId }) {
+  const history = useResource(
+    (signal) => vendorAiApi.unitIntelligence(unitId, { signal }).then((r) => r.unit.history),
+    `unit-history:${unitId}`,
+  );
+  if (history.status === 'error')
+    return <p className="text-sm text-muted">History could not be loaded.</p>;
+  if (!history.data) return <LoadingState label="Loading history" />;
+  const events = [
+    ...history.data.inspections.map((i) => ({
+      key: `i-${i.id}`,
+      at: i.at,
+      text: `Inspection ${i.result === 'fail' ? 'failed' : 'passed'}${i.fault ? `: ${i.fault}` : ''}`,
+    })),
+    ...history.data.maintenance.map((m) => ({
+      key: `m-${m.id}`,
+      at: m.openedAt,
+      text: `Maintenance (${MAINTENANCE_STATUS_LABELS[m.status] ?? m.status}): ${m.fault}`,
+    })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  if (!events.length)
+    return <p className="text-sm text-muted">No inspections or maintenance recorded yet.</p>;
+  return (
+    <ol className="space-y-2 border-l border-line pl-4 text-sm">
+      {events.map((e) => (
+        <li key={e.key}>
+          <p className="break-words">{e.text}</p>
+          <p className="type-caption text-muted">{formatDateTime(e.at)}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** `/vendor/units/:unitId` — one physical unit. */
 export default function UnitDetailPage() {
   const { unitId } = useParams();
   const [actionError, setActionError] = useState(null);
@@ -35,16 +80,17 @@ export default function UnitDetailPage() {
     return { unit, equipment };
   }, `unit:${unitId}`);
 
-  if (resource.status === 'loading') return <LoadingState label="Loading unit" />;
-  if (resource.status === 'error') {
+  if (!resource.data && resource.status === 'error') {
     return (
       <div className="py-8">
         <LoadError error={resource.error} onRetry={resource.reload} what="this unit" />
       </div>
     );
   }
+  if (!resource.data) return <LoadingState label="Loading unit" />;
 
   const { unit, equipment } = resource.data;
+  const retired = unit.status === 'retired';
 
   async function changeStatus(status) {
     setActionError(null);
@@ -57,30 +103,63 @@ export default function UnitDetailPage() {
   }
 
   return (
-    <div className="max-w-3xl">
+    <div className="max-w-4xl pb-12">
       <PageHeader
         back={{ to: `/vendor/inventory/${equipment.id}`, label: equipment.name }}
+        eyebrow="Physical unit"
         title={<span className="font-mono">{unit.assetCode}</span>}
         meta={
           <>
             <StatusBadge status={unit.status}>{UNIT_STATUS_LABELS[unit.status]}</StatusBadge>
-            <span>Physical unit of {equipment.name}</span>
+            <span>
+              Unit of{' '}
+              <Link
+                to={`/vendor/inventory/${equipment.id}`}
+                className="underline underline-offset-4"
+              >
+                {equipment.name}
+              </Link>
+            </span>
           </>
         }
         actions={
-          <Link to={`/vendor/units/${unit.id}/edit`} className={buttonStyles.secondary}>
-            {unit.status === 'retired' ? 'Edit notes' : 'Edit details'}
+          <Link to={`/vendor/units/${unit.id}/edit`} className={buttonClass('secondary')}>
+            {retired ? 'Edit notes' : 'Edit details'}
           </Link>
         }
       />
 
-      <section className="border-t border-line py-6">
-        <h2 className="text-base font-semibold">Operational status</h2>
-        <p className="mt-1 text-sm text-ink-soft">
-          {unit.status === 'retired'
-            ? `Retired on ${formatDate(unit.retiredAt)}. Retired units are kept for records and cannot return to service.`
-            : 'Units in maintenance are not offered to customers. Retiring is permanent.'}
-        </p>
+      <section aria-labelledby="state-heading">
+        <SectionHeader
+          id="state-heading"
+          title="Status and custody"
+          rule={false}
+          description="Three separate things: whether the unit may be rented (status), where it is now (custody), and whether it is free for particular dates (decided per booking, not shown here)."
+        />
+        <dl className="divide-y divide-line border-y border-line text-sm">
+          <Detail label="Operational status">
+            {retired
+              ? `Retired on ${formatDate(unit.retiredAt)} — kept for records, never returned to service.`
+              : unit.status === 'maintenance'
+                ? 'Out of service for maintenance; not offered to customers.'
+                : 'In service; offered to customers.'}
+          </Detail>
+          <Detail label="Custody">
+            {CUSTODY_LABELS[unit.physicalState] ?? unit.physicalState}
+            {unit.custodyReservation && (
+              <>
+                {' · '}
+                <Link
+                  to={`/vendor/reservations/${unit.custodyReservation}`}
+                  className="underline underline-offset-4"
+                >
+                  Open the rental
+                </Link>
+              </>
+            )}
+          </Detail>
+          <Detail label="Status changed">{formatDate(unit.statusChangedAt)}</Detail>
+        </dl>
         <div className="mt-4 space-y-3">
           <ActionError error={actionError} />
           <div className="flex flex-wrap gap-3">
@@ -99,28 +178,58 @@ export default function UnitDetailPage() {
                 <button
                   key={status}
                   type="button"
-                  className={buttonStyles[ACTIONS[status].variant]}
+                  className={buttonClass(ACTIONS[status].variant)}
                   onClick={() => changeStatus(status)}
                 >
                   {ACTIONS[status].label}
                 </button>
               ),
             )}
+            {!retired && (
+              <Link to={`/vendor/maintenance?unit=${unit.id}`} className={buttonClass('ghost')}>
+                Report a fault
+              </Link>
+            )}
           </div>
+          {!retired && (
+            <p className="type-caption text-muted">
+              Reporting a fault opens a maintenance record; units with a customer cannot be put on
+              hold until they are returned.
+            </p>
+          )}
         </div>
       </section>
 
-      <section className="border-t border-line py-6">
-        <h2 className="text-base font-semibold">Details</h2>
-        <dl className="mt-2 divide-y divide-line text-sm">
+      <section aria-labelledby="details-heading" className="pt-8">
+        <SectionHeader id="details-heading" title="Identification and condition" />
+        <dl className="divide-y divide-line border-y border-line text-sm">
+          <Detail label="Equipment">{equipment.name}</Detail>
+          <Detail label="Asset code">
+            <span className="font-mono">{unit.assetCode}</span>
+          </Detail>
           <Detail label="Serial number">{unit.serialNumber}</Detail>
-          <Detail label="Condition">{CONDITION_LABELS[unit.conditionGrade]}</Detail>
-          <Detail label="Condition notes">{unit.conditionNotes}</Detail>
           <Detail label="Acquired on">{unit.acquiredOn && formatDate(unit.acquiredOn)}</Detail>
+          <Detail label="Added to RentFlow">{formatDate(unit.createdAt)}</Detail>
+          <Detail label="Condition grade">{CONDITION_LABELS[unit.conditionGrade]}</Detail>
+          <Detail label="Condition notes">{unit.conditionNotes}</Detail>
           <Detail label="Internal notes">{unit.internalNotes}</Detail>
-          <Detail label="Status changed">{formatDate(unit.statusChangedAt)}</Detail>
-          <Detail label="Added">{formatDate(unit.createdAt)}</Detail>
         </dl>
+      </section>
+
+      <section aria-labelledby="history-heading" className="pt-8">
+        <SectionHeader
+          id="history-heading"
+          title="Inspection and maintenance history"
+          actions={
+            <Link
+              to="/vendor/maintenance?tab=health"
+              className="text-sm underline underline-offset-4"
+            >
+              Equipment health
+            </Link>
+          }
+        />
+        <History unitId={unit.id} />
       </section>
     </div>
   );
