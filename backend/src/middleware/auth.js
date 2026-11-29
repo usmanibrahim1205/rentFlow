@@ -11,6 +11,10 @@ export function createAuthenticate(env) {
   const cookieName = cookieNames(env).session;
 
   return async function authenticate(req, res, next) {
+    // Phase 10A: `/users/*` is served by two routers that each authenticate.
+    // The session was already resolved for THIS request, so do not repeat the
+    // two database reads. (req.user / req.auth are only ever set here.)
+    if (req.user && req.auth?.sessionId) return next();
     const token = req.cookies?.[cookieName];
     if (!token) return next(ApiError.unauthenticated());
 

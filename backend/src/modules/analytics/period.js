@@ -32,6 +32,13 @@ const addDays = (isoDate, n) => {
 const daysBetween = (from, to) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
 
+/** True for a YYYY-MM-DD string that names a real day (no 2026-02-31, no 2025-02-29). */
+export function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
+}
+
 export class PeriodError extends Error {}
 
 /** { from, to, days, start, end, previous: { from, to, start, end } } */
@@ -51,7 +58,9 @@ export function resolvePeriod({ preset = '30d', from, to } = {}, now = new Date(
     f = addDays(today, -(n - 1));
     t = today;
   }
-  if (Number.isNaN(Date.parse(`${f}T00:00:00Z`)) || Number.isNaN(Date.parse(`${t}T00:00:00Z`))) {
+  // Phase 10A (SEC-10A-01): a real calendar date only. `Date.parse` rolls
+  // 2026-02-31 over to 3 March, which silently widened the period.
+  if (!isCalendarDate(f) || !isCalendarDate(t)) {
     throw new PeriodError('Invalid date');
   }
   if (t < f) throw new PeriodError('The end date must not be before the start date');

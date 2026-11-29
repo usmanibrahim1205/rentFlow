@@ -51,7 +51,17 @@ export async function getOperationalSettings(session = null) {
   } catch (error) {
     if (error?.code !== 11000) throw error; // created concurrently — fine
   }
-  return BusinessSettings.findById('operations').session(session).lean();
+  const created = await BusinessSettings.findById('operations').session(session).lean();
+  if (!created && session?.inTransaction()) {
+    // Phase 10A (BIZ-10A-01): the defaults were just created OUTSIDE this
+    // transaction, after its snapshot was taken, so the snapshot cannot see
+    // them. Ask runTransaction to retry on a fresh snapshot (a synthetic write
+    // conflict, bounded like every other retry) instead of returning null.
+    const error = new Error('Operational settings created after the transaction snapshot');
+    error.code = 112;
+    throw error;
+  }
+  return created;
 }
 
 /** The policy as snapshotted onto a reservation. */
