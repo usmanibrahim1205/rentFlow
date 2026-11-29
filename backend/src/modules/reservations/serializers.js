@@ -319,6 +319,7 @@ export function vendorReservation(doc, now = new Date()) {
       })),
       totalCharge: e.totalCharge,
       lateFeesPosted: e.lateFeesPosted ?? 0,
+      rentFrom: e.rentFrom ?? e.fromEndAt,
       actorType: e.actorType,
       actor: id(e.actor),
       at: e.at,

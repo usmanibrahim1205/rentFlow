@@ -323,7 +323,24 @@ export function ExtensionForm({
               </li>
             ))}
           </ul>
-          <p className="font-medium">Additional charge: {formatPKR(quote.totalCharge)}</p>
+          {quote.overdue ? (
+            <>
+              <p>
+                Extension rent from {formatDateTime(quote.rentFrom)} (approval time — the overdue
+                time is not rented again): {formatPKR(quote.totalCharge)}
+              </p>
+              <p>
+                Late fees for the overdue time so far
+                {quote.lateFees?.units > 1 ? ` (${quote.lateFees.units} units)` : ''}:{' '}
+                {formatPKR(quote.lateFees?.total ?? 0)}
+                {quote.lateFees?.withinGrace ? ' — within the grace period' : ''}. Finalised when
+                you confirm.
+              </p>
+              <p className="font-medium">Total added: {formatPKR(quote.totalDue)}</p>
+            </>
+          ) : (
+            <p className="font-medium">Additional charge: {formatPKR(quote.totalCharge)}</p>
+          )}
           {quote.available === false ? (
             <p className="text-danger-ink">
               This extension cannot be accommodated — the units are not free for the extra time

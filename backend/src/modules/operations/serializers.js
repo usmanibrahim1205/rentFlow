@@ -192,6 +192,23 @@ export function extensionQuoteView(q) {
       charge: l.charge,
     })),
     totalCharge: q.totalCharge,
+    // Phase 10B: overdue extensions separate accrued late fees (elapsed time,
+    // deductible grace) from prospective rent, which starts at `rentFrom`.
+    overdue: q.overdue ?? false,
+    rentFrom: q.rentFrom ?? q.fromEndAt,
+    lateFees: q.lateFees
+      ? {
+          perUnit: q.lateFees.perUnit,
+          units: q.lateFees.units,
+          total: q.lateFees.total,
+          overdueMinutes: q.lateFees.overdueMinutes,
+          billableHours: q.lateFees.billableHours,
+          withinGrace: q.lateFees.withinGrace,
+          graceMinutes: q.lateFees.graceMinutes,
+          hourlyFeePerUnit: q.lateFees.hourlyFeePerUnit,
+        }
+      : null,
+    totalDue: q.totalDue ?? q.totalCharge,
     available: q.available ?? null,
     quoteVersion: q.quoteVersion,
   };
