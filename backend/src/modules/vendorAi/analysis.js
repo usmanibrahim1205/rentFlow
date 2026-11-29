@@ -119,11 +119,36 @@ const NO_FORECAST = [
     'no revenue forecasts',
   ],
   [/\bguarantee/i, 'no guaranteed outcomes'],
-  [/\bprofit|\bmargin\b|\bprofitab/i, 'profit cannot be assessed: RentFlow records no cost data'],
+  [
+    // Phase 10C: a profit/margin CLAIM is rejected; an honest statement that profit
+    // cannot be calculated (no cost data) is the required limitation and is allowed.
+    {
+      test: (text) =>
+        String(text)
+          .split(/(?<=[.!?;\n])/)
+          .some(
+            (sentence) =>
+              /\bprofit|\bmargin\b|\bprofitab/i.test(sentence) &&
+              !/\bno cost data\b|\bcannot\b|\bcan't\b|\bunable\b|\bnot (?:be )?(?:possible|available|recorded|calculated|assessed|determined)\b|\bdoes(?: not|n't) record\b|\bno (?:cost|expense) (?:data|records?)\b/i.test(
+                sentence,
+              ),
+          ),
+    },
+    'profit cannot be assessed: RentFlow records no cost data',
+  ],
   [
     /\b(?:caused|causes|because of|due to|led to|leads to|results? in)\b/i,
     'correlation is not causation: describe patterns, not causes',
   ],
+];
+/**
+ * Phase 10C meaning binding: RentFlow records charges assessed, cash collected and
+ * deposits — never "revenue", "income" or "earnings" (ANALYTICS.md). A figure written
+ * as one of those is mislabelled (e.g. cash collected or a deposit presented as revenue).
+ */
+const REVENUE_LABEL = [
+  /(?<!\b(?:not|never)\s+(?:an?\s+|as\s+)?)\b(?:revenue|income|earnings|earned|sales)\b(?![^.;\n]{0,40}\b(?:not|never)\b)[^.;\n\d]{0,40}\d|\d[\d,]*(?:\.\d+)?\s*(?:pkr|rs\.?|rupees)?\s*(?:in|of|as)?\s*(?:total\s+)?(?:revenue|income|earnings|sales)\b/i,
+  'label figures by their metric (charges assessed, cash collected, deposits) — RentFlow does not record revenue or income',
 ];
 const COST = [/\b(?:rs\.?|pkr|rupees?)\s?\d|\d[\d,]*\s?(?:rs|pkr)\b/i, 'no repair cost estimates'];
 
@@ -287,10 +312,15 @@ export function validateMaintenanceOutput(args, views) {
       ...u.operationalRisks.map((r) => r.description),
     ];
     problems.push(...forbidden(texts, [...NO_PREDICTION, COST]));
-    const bad = unverifiedNumbers(texts, allowed);
+    // Phase 10C entity binding: a unit's text may only use THAT unit's recorded values
+    // (not another unit's indicators, which the group-wide set used to allow).
+    const own = new Set([0, 1, 2, 3]);
+    collectNumbers(view.indicators, own);
+    for (const r of view.reasons) collectNumbers(r.values, own);
+    const bad = unverifiedNumbers(texts, own);
     if (bad.length)
       problems.push(
-        `${u.unit}: numbers not in the recorded indicators: ${bad.slice(0, 4).join(', ')}`,
+        `${u.unit}: numbers not in this unit's recorded indicators: ${bad.slice(0, 4).join(', ')}`,
       );
     return {
       unit: { id: view.unit.id, assetCode: view.unit.assetCode, ref: u.unit.toUpperCase() },
@@ -563,7 +593,7 @@ export function validateInsightsOutput(args, catalog, sufficiency) {
       ins.evidence,
       ins.limitations,
     ];
-    problems.push(...forbidden(texts, NO_FORECAST));
+    problems.push(...forbidden(texts, [...NO_FORECAST, REVENUE_LABEL]));
     const bad = unverifiedNumbers(texts, allowed);
     if (bad.length)
       problems.push(
@@ -1064,7 +1094,7 @@ export function createVendorAnalysisService({ env, provider }) {
             ],
           };
         const texts = [parsed.data.answer, ...parsed.data.limitations];
-        const problems = forbidden(texts, NO_FORECAST);
+        const problems = forbidden(texts, [...NO_FORECAST, REVENUE_LABEL]);
         // Dates in the answer must be the bounds of a period that was actually queried.
         const periodDates = new Set(
           sources.flatMap((x) => (x.period ? [x.period.from, x.period.to] : [])),

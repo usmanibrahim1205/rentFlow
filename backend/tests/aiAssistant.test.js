@@ -12,7 +12,7 @@ import { AiProviderError, createScriptedAiProvider } from '../src/modules/ai/pro
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { SupportIssue } from '../src/modules/support/support.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
-import { expectStatus } from './inventoryHelpers.js';
+import { expectStatus, makeCategory, makeEquipment, makeUnit } from './inventoryHelpers.js';
 import { checkedOutRental } from './lifecycleHelpers.js';
 import { at, book, iso, selection } from './reservationHelpers.js';
 import {
@@ -133,6 +133,34 @@ describe('missing essentials', () => {
     expect(card).toMatchObject({ level: 'essential', compatibility: 'unknown' });
     expect(card.equipment.slug).toBe(slugOf('memoryCard'));
     expect(needs.find((n) => n.need === 'Tripod').level).toBe('recommended');
+  });
+
+  // Phase 10C regression: the Phase 10B intermittent failure. Test categories and
+  // names carry a random base36 timestamp; when it happened to contain "sd" the
+  // mock's substring matching treated the camera as already supplying a memory
+  // card (≈0.5% of runs). Here the identifiers contain "sd" deterministically.
+  it('[DET-ESS-01] is not misled by keyword fragments inside generated identifiers (Phase 10B flake)', async () => {
+    const category = await makeCategory(vendor.api, { name: `Cameras-mx2sd4-${catalog.tag}` });
+    const camera = await makeEquipment(vendor.api, category.id, {
+      name: `Gamma Camera k7sd2${catalog.tag}`,
+      model: `G-ledsd-${catalog.tag}`,
+      includedAccessories: ['Battery'],
+      pricing: { dailyRate: 4000, hourlyRate: null, securityDeposit: 30000 },
+    });
+    await makeUnit(vendor.api, camera.id);
+    const answer = answerOf(
+      await ask(alice.api, 'What am I missing?', {
+        intent: 'missing_essentials',
+        selection: { items: [{ equipment: camera.slug, quantity: 1 }] },
+      }),
+    );
+    const needs = answer.structured.missingEssentials;
+    const card = needs.find((n) => n.need === 'Memory card');
+    expect(card).toMatchObject({ level: 'essential', compatibility: 'unknown' });
+    expect(card.equipment.slug).toBe(slugOf('memoryCard'));
+    expect(needs.map((n) => n.need)).not.toContain('Spare battery');
+    // Nothing was added to any cart or reservation.
+    expect(await Reservation.countDocuments({ customer: alice.user._id })).toBe(0);
   });
 });
 

@@ -265,21 +265,87 @@ Local only; no real email or WhatsApp message, no live AI call, nothing pushed o
 
 - **Phase 10B — done locally** (above). Still outstanding and needing authorisation: one live
   Resend email to a named address; WAHA (Docker, a dedicated number, policy risk acceptance).
-- **Phase 10C — AI evaluation:**
-  - scored evaluation of all nine capabilities on the existing 40-scenario dataset;
-  - customer AI efficiency;
-  - entity-bound factual accuracy and combined-budget correctness;
-  - Urdu and Roman Urdu;
-  - live provider quality;
-  - synthetic and real inspection images (and their limitations);
-  - provider overload behaviour;
-  - usage and resource consumption.
+- **Phase 10C — AI evaluation: done locally, conditionally.** See
+  [AI-EVALUATION.md](AI-EVALUATION.md), [AI-PERFORMANCE.md](AI-PERFORMANCE.md) and
+  [AI-SAFETY-AND-LIMITATIONS.md](AI-SAFETY-AND-LIMITATIONS.md).
+  - **Done:**
+    - deterministic evaluation of all nine capabilities: 154-scenario dataset v3, 196 AI tests pass;
+    - the root cause of the `missing essentials` flake;
+    - entity, unit and meaning binding;
+    - Urdu-script amounts and number words;
+    - orchestration fixes;
+    - live baseline and final runs.
+  - **Open:**
+    - 9 of 18 live scenarios were not executed (provider quota), including all vendor capabilities;
+    - live scores are developer-reviewed, and project-lead review is pending;
+    - real-photo inspection quality is unevaluated.
 - **Phase 10D — deployment:**
   - CFG-10A-01, CFG-10A-02 and DEP-10A-01;
   - shared rate-limit storage, if more than one instance is planned (CFG-10A-03);
   - database latency and the dashboard/analytics command counts measured in place;
   - TLS, proxy and CDN;
   - the frontend loading strategy.
+  - **Carried over from Phase 10C and earlier phases:**
+    - the `sharp` security upgrade in an environment that allows the patched native binary;
+    - reverse-proxy trust configuration and explicit production environment configuration;
+    - public image metadata hardening (DID-10A-01) and minimising public health-endpoint information (CFG-10A-04);
+    - a live Resend test, subject to authorisation;
+    - WAHA disabled by default;
+    - the deployment architecture, persistent upload storage, and the MongoDB replica-set requirement;
+    - production configuration verification;
+    - real-device and cross-browser testing where practical;
+    - a paid Gemini tier and a shared provider quota guard before real customer use (free-tier
+      data terms and quota);
+    - re-running the 9 unexecuted live AI scenarios and L-CON-03 after quota resets, within a new
+      approved budget.
+
+## Phase 10C: AI evaluation summary
+
+- **Missing-essentials flake.**
+  - **Root cause:** the deterministic mock matched keywords as raw substrings. A random base36
+    timestamp in a generated test category slug that contained "sd" made the camera look as
+    though it already supplied a memory card.
+  - **Frequency:** about 0.5 % of runs (0.53 % over 2.57 M simulated identifiers).
+  - **Fix:** whole-token matching in `ai/mockProvider.js`. The mock is test-only; production
+    refuses `AI_PROVIDER=mock`.
+  - **Regression test** `[DET-ESS-01]`: failed before the fix and passes after. The original
+    assertion is unchanged.
+- **Application changes** (backend `ai/` and `vendorAi/`):
+  - **Validation:**
+    - items named in the text are now cited;
+    - entity, unit and meaning binding of amounts;
+    - sentence-level availability binding;
+    - Urdu-script money and digits;
+    - Urdu and Roman Urdu number-word budgets;
+    - negated Urdu availability statements no longer rejected as claims;
+    - per-unit maintenance numbers;
+    - "revenue" and "income" labels rejected;
+    - honest profit limitations allowed.
+  - **Orchestration and tools:**
+    - a canonical cache key;
+    - concurrent read-only calls within a round;
+    - a stop when the provider ignores "answer only";
+    - capability-relevant tool declarations;
+    - leaner model-facing tool results;
+    - corrected overdue-extension policy text for the assistant;
+    - stored rejection reasons.
+- **No new AI capability, dependency, framework or database.** The frontend is unchanged.
+- **Baseline (Phase 10B tree, before any change):** format, lint and build exit 0; backend
+  614 / 614; frontend 218 / 218; Playwright 112 / 112.
+- **Final verification (Phase 10C tree, 30 Nov 2026):**
+  - format, lint and build exit 0;
+  - backend **711 / 711**: 614 existing plus 97 new;
+  - frontend **218 / 218**;
+  - Playwright **112 / 112**;
+  - `node scripts/ai-eval.js` exit 0, with 196 / 196 AI tests and 135 / 135 covered scenarios
+    passing.
+- **Hygiene:**
+  - no credential in any changed file (the key is scrubbed from all results);
+  - synthetic data only;
+  - no messages sent, no billing, no deployment or push;
+  - no dependency change;
+  - the evaluation runner and screenshot spec are development-only;
+  - screenshots are local (`design-review/` is git-ignored).
 
 ## Acceptance status
 
@@ -293,4 +359,5 @@ Local only; no real email or WhatsApp message, no live AI call, nothing pushed o
   - CFG-10A-01 and CFG-10A-02 must be satisfied before any production deployment;
   - two policy items are recorded for product review.
 
-Phase 10B has not been started.
+Phase 10B and Phase 10C have since been completed locally (sections above). Phase 10D has not
+been started; it waits for the project lead's review of the Phase 10C evaluation report.

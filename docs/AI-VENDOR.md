@@ -12,6 +12,10 @@ rental. Deterministic analytics are documented in [ANALYTICS.md](ANALYTICS.md).
 > against `gemini-3.5-flash-lite` (free tier) with SYNTHETIC images only — see "Live
 > verification". A handful of live scenarios is not a quality evaluation.
 
+> **Phase 10C (2026-11-29).** This capability set was evaluated in [AI-EVALUATION.md](AI-EVALUATION.md)
+> (deterministic suite, dataset v3, bounded live run). Efficiency is in [AI-PERFORMANCE.md](AI-PERFORMANCE.md), and
+> safety and limitations are in [AI-SAFETY-AND-LIMITATIONS.md](AI-SAFETY-AND-LIMITATIONS.md). Phase 10C added per-unit maintenance number binding, rejection of "revenue" and "income" labels, and acceptance of honest profit limitations. The vendor live scenarios were not executed in Phase 10C because the provider quota ran out.
+
 ## Architecture
 
 ```

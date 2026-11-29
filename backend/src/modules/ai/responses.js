@@ -150,22 +150,276 @@ export function sanitizeText(value) {
     .trim();
 }
 
+// Phase 10C: Urdu-script currency words (روپے) and ، / ٬ separators are money too.
 const MONEY = [
-  /(?:rs\.?|pkr|₨)\s*([0-9][0-9,]*(?:\.[0-9]+)?)/gi,
-  /([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rs\b|pkr\b|rupees\b|rupay|rupaye)/gi,
+  /(?:rs\.?|pkr|₨|روپے)\s*([0-9][0-9,،٬]*(?:\.[0-9]+)?)/gi,
+  /([0-9][0-9,،٬]*(?:\.[0-9]+)?)\s*(?:rs\b|pkr\b|rupees\b|rupay|rupaye|روپے|روپیہ|روپئے)/gi,
 ];
+
+/**
+ * Eastern Arabic-Indic / Arabic-Indic digits → ASCII, one character for one, so
+ * positions are preserved ("۶۵۰۰ روپے" is checked like "6500 روپے").
+ */
+export function asciiDigits(value) {
+  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (d) =>
+    String((d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)) % 10),
+  );
+}
 
 /** Amounts of money mentioned in text (as integers). */
 export function moneyMentions(value) {
   const found = [];
   for (const pattern of MONEY) {
-    for (const match of String(value).matchAll(pattern)) {
-      const n = Number(match[1].replace(/,/g, ''));
+    for (const match of asciiDigits(value).matchAll(pattern)) {
+      const n = Number(match[1].replace(/[,،٬]/g, ''));
       if (Number.isFinite(n)) found.push(n);
     }
   }
   return found;
 }
+
+/** Amounts of money with their position in the text. */
+function moneyMentionsAt(value) {
+  const found = [];
+  for (const pattern of MONEY) {
+    for (const match of asciiDigits(value).matchAll(pattern)) {
+      const n = Number(match[1].replace(/[,،٬]/g, ''));
+      if (Number.isFinite(n))
+        found.push({ amount: n, index: match.index, end: match.index + match[0].length });
+    }
+  }
+  return found;
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hasTerm = (text, term) =>
+  new RegExp(`(^|[^a-z0-9])${escapeRe(term)}($|[^a-z0-9])`, 'i').test(text);
+
+/** Distinctive names of a catalogue item (full name; model with letters and digits). */
+export function namesOf(view) {
+  const out = [];
+  const name = String(view.name ?? '')
+    .toLowerCase()
+    .trim();
+  if (name.length >= 4) out.push(name);
+  const model = String(view.model ?? '')
+    .toLowerCase()
+    .trim();
+  if (model.length >= 3 && /[a-z]/.test(model) && /\d/.test(model)) out.push(model);
+  return out;
+}
+/** True when every mention of the item is as the thing being replaced ("alternatives to X"). */
+const REPLACED_BEFORE =
+  /(?:alternatives?|replacements?|substitutes?)\s+(?:to|for)\s+(?:the\s+)?$|instead\s+of\s+(?:the\s+)?$|in\s+place\s+of\s+(?:the\s+)?$/i;
+function onlyAsReplaced(text, view) {
+  const hits = namesOf(view).flatMap((n) =>
+    [...text.matchAll(new RegExp(`(^|[^a-z0-9])(${escapeRe(n)})(?=$|[^a-z0-9])`, 'gi'))].map(
+      (m) => m.index + m[1].length,
+    ),
+  );
+  return (
+    hits.length > 0 &&
+    hits.every(
+      (i) =>
+        REPLACED_BEFORE.test(text.slice(Math.max(0, i - 30), i)) ||
+        /(?:ki jagah|کی جگہ|بجائے)/.test(text.slice(i, i + 60)),
+    )
+  );
+}
+const precisely = (text, view) => namesOf(view).some((n) => hasTerm(text, n));
+const loosely = (text, view) =>
+  precisely(text, view) ||
+  (String(view.brand ?? '').length >= 3 && hasTerm(text, view.brand.toLowerCase()));
+
+const HOURLY_AFTER =
+  /^\s*(?:pkr|rs\.?|rupees?)?\s*(?:\/\s*h(?:ou)?r\b|per\s+hour|an\s+hour|a\s+hour|hourly|ghant[ae]|فی گھنٹہ|گھنٹ)/i;
+const DAILY_AFTER =
+  /^\s*(?:pkr|rs\.?|rupees?)?\s*(?:\/\s*day\b|per\s+day|a\s+day|daily|each\s+day|per\s+din|roz(?:ana)?|ek din|فی دن|یومیہ|روزانہ)/i;
+const HOURLY_BEFORE =
+  /(?:hourly|per[- ]hour)(?: rental)?(?: rate| price| charge)?(?: (?:of|is|at))?[^a-z0-9]{0,12}$/i;
+const DAILY_BEFORE =
+  /(?:daily|per[- ]day)(?: rental)?(?: rate| price| charge)?(?: (?:of|is|at))?[^a-z0-9]{0,12}$/i;
+const DEPOSIT_WORDS = /deposit|security|zamanat|ضمانت|امانت|ڈپازٹ/gi;
+const RENT_WORDS = /\brent(?:al)?\b(?! (?:period|dates?))|rental charge|kiraya|کرایہ/gi;
+const CLAUSE = /[.!?;\n۔؟]/;
+
+function lastIndexOfPattern(text, pattern) {
+  let last = -1;
+  for (const m of text.matchAll(pattern)) last = m.index + m[0].length;
+  return last;
+}
+
+/**
+ * Phase 10C entity-, unit- and meaning-bound checks for amounts in the message.
+ * A value that appears in the verified data is still rejected when the text attaches
+ * it to the wrong ITEM (Equipment A's price stated for Equipment B), the wrong UNIT
+ * (a daily rate "per hour") or the wrong MEANING (a deposit called rent, rent called a
+ * deposit). Conservative: an amount is rejected only when it is a verified figure of
+ * the wrong kind/item AND not a figure of the stated kind/item. Arbitrary natural
+ * language cannot be validated perfectly; this closes the documented common cases.
+ */
+export function bindingProblems(
+  message,
+  { citedViews, quotes, rentals, extensionQuote, policy, budget, budgetCheck },
+) {
+  const problems = [];
+  const kinds = { daily: new Set(), hourly: new Set(), deposit: new Set(), rent: new Set() };
+  const neutral = new Set(); // figures whose meaning we do not classify (never trigger rejection)
+  const owners = new Map(); // amount → views it is an attribute of
+  const own = (amount, view) => {
+    if (amount === null || amount === undefined) return;
+    if (!owners.has(amount)) owners.set(amount, new Set());
+    owners.get(amount).add(view.equipment);
+  };
+  const views = new Map();
+  for (const { view, quantity } of citedViews) {
+    views.set(view.equipment, view);
+    const p = view.pricing;
+    for (const q of new Set([1, quantity])) {
+      if (p.dailyRate !== null) {
+        kinds.daily.add(p.dailyRate * q);
+        kinds.rent.add(p.dailyRate * q);
+        own(p.dailyRate * q, view);
+      }
+      if (p.hourlyRate !== null && p.hourlyRate !== undefined) {
+        kinds.hourly.add(p.hourlyRate * q);
+        kinds.rent.add(p.hourlyRate * q);
+        own(p.hourlyRate * q, view);
+      }
+      if (p.securityDeposit !== null) {
+        kinds.deposit.add(p.securityDeposit * q);
+        own(p.securityDeposit * q, view);
+      }
+    }
+  }
+  const quoteValues = new Set();
+  for (const q of quotes) {
+    kinds.rent.add(q.totals.rentalSubtotal);
+    kinds.deposit.add(q.totals.depositTotal);
+    const days = Math.max(1, (q.billableHours ?? 24) / 24);
+    if (Number.isInteger(q.totals.rentalSubtotal / days))
+      kinds.daily.add(q.totals.rentalSubtotal / days);
+    for (const l of q.lines) {
+      kinds.rent.add(l.rentalCharge);
+      kinds.deposit.add(l.deposit);
+    }
+    collectNumbers({ totals: q.totals, lines: q.lines }, quoteValues);
+  }
+  for (const r of rentals) {
+    collectNumbers(r, neutral);
+    if (r.deposit)
+      for (const v of Object.values(r.deposit)) if (typeof v === 'number') kinds.deposit.add(v);
+  }
+  if (extensionQuote) collectNumbers(extensionQuote, neutral);
+  if (policy) {
+    collectNumbers(policy, neutral);
+    if (policy.lateFee?.hourlyFeePerUnit) kinds.hourly.add(policy.lateFee.hourlyFeePerUnit);
+  }
+  if (budget) neutral.add(budget.amount);
+  const c = budgetCheck?.compared;
+  if (c) {
+    if (c.rentalCharge !== undefined) kinds.rent.add(c.rentalCharge);
+    if (c.rentalPerDay !== undefined) {
+      kinds.daily.add(c.rentalPerDay);
+      kinds.rent.add(c.rentalPerDay);
+    }
+    if (c.deposit !== undefined) kinds.deposit.add(c.deposit);
+    if (c.totalUpfront !== undefined) quoteValues.add(c.totalUpfront);
+  }
+  const isKind = (amount, kind) => kinds[kind].has(amount);
+  const anyOther = (amount, except) =>
+    Object.keys(kinds).some((k) => !except.includes(k) && kinds[k].has(amount));
+
+  const text = String(message);
+  const mentions = moneyMentionsAt(text).sort((x, y) => x.index - y.index);
+  for (const [i, m] of mentions.entries()) {
+    const clauseStart = Math.max(
+      0,
+      ...[...text.slice(0, m.index).matchAll(new RegExp(CLAUSE, 'g'))].map((x) => x.index + 1),
+    );
+    const nextStop = text.slice(m.end).search(CLAUSE);
+    const clauseEnd = nextStop === -1 ? text.length : m.end + nextStop;
+    // Live finding (Phase 10C): a label next to one amount can belong to its neighbour
+    // ("3,000 PKR per day, with a deposit of 20,000 PKR"), so each window stops at the
+    // previous / next amount.
+    const prevEnd = i > 0 ? mentions[i - 1].end : 0;
+    const nextStart = i + 1 < mentions.length ? mentions[i + 1].index : text.length;
+    const before = text.slice(Math.max(clauseStart, prevEnd, m.index - 45), m.index);
+    const after = text.slice(m.end, Math.min(clauseEnd, nextStart, m.end + 30));
+    const a = m.amount;
+    if (neutral.has(a)) continue;
+    const label = `Rs ${a.toLocaleString('en-US')}`;
+
+    // Unit binding.
+    if (HOURLY_AFTER.test(after) || HOURLY_BEFORE.test(before)) {
+      if (!isKind(a, 'hourly') && (isKind(a, 'daily') || isKind(a, 'deposit')))
+        problems.push(
+          `message: ${label} is not an hourly rate of the cited items — do not present it per hour`,
+        );
+      continue;
+    }
+    if (DAILY_AFTER.test(after) || DAILY_BEFORE.test(before)) {
+      if (!isKind(a, 'daily') && !quoteValues.has(a) && anyOther(a, ['daily', 'rent']))
+        problems.push(
+          `message: ${label} is not a daily rate of the cited items — do not present it per day`,
+        );
+      continue;
+    }
+    // Meaning binding: the nearest label before the amount, else the first after it.
+    const dep = lastIndexOfPattern(before, DEPOSIT_WORDS);
+    const rent = lastIndexOfPattern(before, RENT_WORDS);
+    let meaning = dep > rent ? 'deposit' : rent > dep ? 'rent' : null;
+    if (!meaning) {
+      const d2 = after.search(DEPOSIT_WORDS);
+      const r2 = after.search(RENT_WORDS);
+      if (d2 !== -1 && (r2 === -1 || d2 < r2)) meaning = 'deposit';
+      else if (r2 !== -1) meaning = 'rent';
+    }
+    if (
+      meaning === 'deposit' &&
+      !isKind(a, 'deposit') &&
+      !quoteValues.has(a) &&
+      anyOther(a, ['deposit'])
+    )
+      problems.push(
+        `message: ${label} is not a security deposit of the cited items — do not call it a deposit`,
+      );
+    if (
+      meaning === 'rent' &&
+      isKind(a, 'deposit') &&
+      !isKind(a, 'rent') &&
+      !isKind(a, 'daily') &&
+      !isKind(a, 'hourly')
+    )
+      problems.push(`message: ${label} is a refundable deposit, not a rental charge`);
+  }
+
+  // Entity binding: in a sentence that precisely names exactly one cited item, an item
+  // attribute (rate or deposit) must be that item's — not another cited item's.
+  for (const sentence of text.split(/(?<=[.!?\n۔؟])/)) {
+    const lower = sentence.toLowerCase();
+    const named = [...views.values()].filter((v) => precisely(lower, v));
+    if (named.length !== 1) continue;
+    const [subject] = named;
+    for (const { amount } of moneyMentionsAt(sentence)) {
+      const who = owners.get(amount);
+      if (!who || who.has(subject.equipment) || quoteValues.has(amount) || neutral.has(amount))
+        continue;
+      const others = [...who].map((slug) => views.get(slug));
+      const otherMentioned = others.some(
+        (o) => precisely(lower, o) || (loosely(lower, o) && o.brand !== subject.brand),
+      );
+      if (!otherMentioned)
+        problems.push(
+          `message: Rs ${amount.toLocaleString('en-US')} belongs to ${others.map((o) => o.name).join(', ')}, not ${subject.name} — keep each figure with its own item`,
+        );
+    }
+  }
+  return [...new Set(problems)];
+}
+
+// Negation within a sentence: English, Roman Urdu and Urdu script (نہیں / نہ).
+const NEGATED = /\b(?:not|isn't|aren't|nahi|nahin)\b|نہیں|(?:^|\s)نہ(?=\s|$)/i;
 
 const AVAILABILITY_CLAIM =
   /\b(?:is|are|it's|they're)\s+(?:currently\s+)?available\b|\bavailable\s+(?:for|on|during)\s+(?:your|these|those|the)\b|\bavailable\s+(?:hai|hain|he|hy)\b|\bdastiyab\b|دستیاب/i;
@@ -548,8 +802,15 @@ export async function groundResponse(
   const subjectViews = [...new Set(subjects.map((x) => String(x).toLowerCase()))]
     .map((slug) => ({ view: known(slug), quantity: 1 }))
     .filter((c) => c.view);
+  // Phase 10C (live finding): models often name a recommended item only in the text.
+  // An item returned by a tool in this request and NAMED in the message is cited too —
+  // so its figures are allowed, and bound to it (see bindingProblems below).
+  const namedViews = [...verified.equipment.values()]
+    .filter((view) => namesOf(view).some((n) => message.toLowerCase().includes(n)))
+    .map((view) => ({ view, quantity: 1 }));
   const citedViews = [
     ...subjectViews,
+    ...namedViews,
     ...recommendations.map((r) => ({
       view: known(r.equipment.slug),
       quantity: r.equipment.quantity ?? 1,
@@ -614,13 +875,45 @@ export async function groundResponse(
       );
     }
   }
+  problems.push(
+    ...bindingProblems(message, {
+      citedViews,
+      quotes: citedQuotes,
+      rentals: [...citedRefs].map((ref) => verified.rentals.get(ref)?.data).filter(Boolean),
+      extensionQuote,
+      policy: verified.policy,
+      budget,
+      budgetCheck,
+    }),
+  );
 
   // Availability claims must be backed by checks of the cited items (or a cited own rental).
-  if (AVAILABILITY_CLAIM.test(message)) {
-    const statuses = citedViews.map((c) => availabilityFor(verified, c.view.equipment).status);
+  // Phase 10C: a sentence that claims availability AND names items binds the claim to
+  // those items — each must have been checked and found available for the period.
+  // Negated sentences ("availability has not been checked", "دستیابی چیک نہیں کی گئی")
+  // are not claims (Phase 10C: the Urdu form used to reject every honest undated answer).
+  const claims = message
+    .split(/(?<=[.!?\n۔؟])/)
+    .filter((sentence) => AVAILABILITY_CLAIM.test(sentence) && !NEGATED.test(sentence));
+  for (const sentence of claims) {
+    const lower = sentence.toLowerCase();
+    for (const view of new Map(citedViews.map((c) => [c.view.equipment, c.view])).values()) {
+      if (!precisely(lower, view) || onlyAsReplaced(lower, view)) continue;
+      const status = availabilityFor(verified, view.equipment).status;
+      if (status !== 'available')
+        problems.push(
+          `message: ${view.name} is claimed available but its availability ${status === 'unchecked' ? 'was not checked for specific dates' : 'check says unavailable'}`,
+        );
+    }
+  }
+  const structuredViews = citedViews.filter((c) => !namedViews.includes(c));
+  if (claims.length) {
+    const statuses = (structuredViews.length ? structuredViews : citedViews).map(
+      (c) => availabilityFor(verified, c.view.equipment).status,
+    );
     const backed =
       (statuses.length > 0 &&
-        statuses.every((s) => s !== 'unchecked') &&
+        (structuredViews.length ? statuses.every((s) => s !== 'unchecked') : true) &&
         statuses.some((s) => s === 'available')) ||
       citedRefs.size > 0;
     if (!backed) {

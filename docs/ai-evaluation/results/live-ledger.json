@@ -1,0 +1,35 @@
+{
+  "budget": {
+    "requests": 100,
+    "inputTokens": 250000
+  },
+  "runs": [
+    {
+      "label": "baseline",
+      "ranAt": "2026-11-29T17:20:16.396Z",
+      "model": "gemini-3.5-flash-lite",
+      "scenarios": 3,
+      "httpRequests": 9,
+      "inputTokens": 29160,
+      "outputTokens": 1032
+    },
+    {
+      "label": "baseline-diag",
+      "ranAt": "2026-11-29T17:21:26.440Z",
+      "model": "gemini-3.5-flash-lite",
+      "scenarios": 1,
+      "httpRequests": 4,
+      "inputTokens": 13111,
+      "outputTokens": 676
+    },
+    {
+      "label": "final",
+      "ranAt": "2026-11-29T17:52:57.494Z",
+      "model": "gemini-3.5-flash-lite",
+      "scenarios": 9,
+      "httpRequests": 39,
+      "inputTokens": 104956,
+      "outputTokens": 4617
+    }
+  ]
+}

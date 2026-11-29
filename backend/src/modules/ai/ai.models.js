@@ -39,6 +39,8 @@ const toolCallSchema = new mongoose.Schema(
     // Fetched by the orchestrator itself (mandatory data), not requested by the model.
     auto: { type: Boolean, default: false },
     cached: { type: Boolean, default: false },
+    // Phase 10C: why a final answer was rejected by validation (bounded diagnostics, no prompts).
+    problems: { type: [String], default: undefined },
   },
   { _id: false },
 );

@@ -32,8 +32,46 @@ const RENTAL_ONLY =
  * { amount, per: 'day' | 'total', basis: 'rental' | 'upfront' | 'unclear' } or null.
  * `per` is 'total' unless the message clearly says per day.
  */
+// Phase 10C (live finding): budgets written as number words — "پانچ ہزار" (Urdu script)
+// or "paanch hazar" (Roman Urdu) — are read as amounts. Units 1–10, 15, 20, 25, 50
+// thousand and the halves "ڈیڑھ" (1.5) / "ڈھائی" (2.5). Anything else is left unparsed.
+const NUMBER_WORDS = [
+  [/(?:ایک|ek)/, 1],
+  [/(?:ڈیڑھ|dairh|derh)/, 1.5],
+  [/(?:دو|do)/, 2],
+  [/(?:ڈھائی|dhai)/, 2.5],
+  [/(?:تین|teen)/, 3],
+  [/(?:چار|char|chaar)/, 4],
+  [/(?:پانچ|panch|paanch)/, 5],
+  [/(?:چھ|chay|chhe|che)/, 6],
+  [/(?:سات|saat|sat)/, 7],
+  [/(?:آٹھ|aath|aat)/, 8],
+  [/(?:نو|nau)/, 9],
+  [/(?:دس|das)/, 10],
+  [/(?:پندرہ|pandrah|pandra)/, 15],
+  [/(?:بیس|bees)/, 20],
+  [/(?:پچیس|pachees|pachis)/, 25],
+  [/(?:پچاس|pachas|pachaas)/, 50],
+];
+function numberWords(value) {
+  let out = value;
+  for (const [word, n] of NUMBER_WORDS) {
+    out = out.replace(
+      new RegExp(
+        String.raw`(^|[^\p{L}\p{M}])(?:${word.source})\s*(?:ہزار|hazar|hazaar)(?=$|[^\p{L}\p{M}])`,
+        'giu',
+      ),
+      (_, lead) => `${lead}${n * 1000}`,
+    );
+  }
+  return out;
+}
+
 export function parseBudget(text) {
-  const value = String(text ?? '');
+  // Phase 10C: Urdu digits (۵۰۰۰) are read like ASCII digits.
+  const value = numberWords(String(text ?? '')).replace(/[۰-۹٠-٩]/g, (d) =>
+    String((d.charCodeAt(0) - (d.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)) % 10),
+  );
   if (!/budget|under|below|upto|up to|within|tak|se kam|max|بجٹ|تک/i.test(value)) return null;
   // The first number that sits near a money/budget word.
   const pattern = new RegExp(NUMBER.source, 'gi');

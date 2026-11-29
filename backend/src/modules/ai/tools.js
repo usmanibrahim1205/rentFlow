@@ -98,11 +98,24 @@ function equipmentView(doc, storage) {
   };
 }
 
-/** Records verified catalogue facts for the response validator. */
+/**
+ * Records verified catalogue facts for the response validator and returns the
+ * MODEL-FACING copy (Phase 10C): the image URL is needed only for cards, which are
+ * built from the verified copy, so it is not re-sent to the provider every round.
+ */
 function remember(ctx, view) {
   ctx.verified.equipment.set(view.equipment, view);
-  return view;
+  const { primaryImage: _image, ...forModel } = view;
+  return forModel;
 }
+
+/**
+ * Model-facing availability/quote copies (Phase 10C): ISO timestamps are kept in the
+ * verified copies (validation, mandatory data) but not re-sent to the model — it has
+ * the dates from the request, shows the PKT `period` text to customers, and the live
+ * run showed it echoing raw timestamps.
+ */
+const withoutIso = ({ startAt: _s, endAt: _e, ...rest }) => rest;
 
 async function activeCategoryIds() {
   const rows = await Category.find({ status: 'active' }, { _id: 1, name: 1, slug: 1 }).lean();
@@ -392,7 +405,14 @@ const TOOLS = [
           period = toolError(error);
         }
       }
-      return { ok: true, data: { notice: UNTRUSTED, items: views, notFound: missing, period } };
+      const forModel =
+        period?.quote && period?.availability
+          ? { availability: withoutIso(period.availability), quote: withoutIso(period.quote) }
+          : period;
+      return {
+        ok: true,
+        data: { notice: UNTRUSTED, items: views, notFound: missing, period: forModel },
+      };
     },
   },
   {
@@ -426,7 +446,7 @@ const TOOLS = [
             remember(ctx, equipmentView(line.equipment, ctx.storage));
           }
         }
-        return { ok: true, data: view };
+        return { ok: true, data: withoutIso(view) };
       } catch (error) {
         return toolError(error);
       }
@@ -489,7 +509,17 @@ const TOOLS = [
             remember(ctx, equipmentView(line.equipment, ctx.storage));
           }
         }
-        return { ok: true, data: { quote: view, availability } };
+        // Availability per line without repeating names already in the quote lines.
+        return {
+          ok: true,
+          data: {
+            quote: withoutIso(view),
+            availability: {
+              allAvailable: availability.allAvailable,
+              items: availability.items.map(({ name: _n, ...item }) => item),
+            },
+          },
+        };
       } catch (error) {
         return toolError(error);
       }
@@ -566,6 +596,10 @@ const TOOLS = [
             'Customers can cancel online before the rental starts; after that, contact the shop.',
           extension:
             'Active rentals can request an extension online while not overdue; the shop quotes the extra charge and availability first.',
+          // Phase 10B policy (LIFECYCLE.md "Overdue extensions"), stated so the assistant never
+          // repeats the old overlapping-charge behaviour.
+          overdueExtension:
+            'An overdue rental cannot be extended online; the customer must contact the shop. If the shop extends it, the time already overdue is charged ONLY as late fees (not again as extension rent), and extension rent starts when the shop approves the extension. The late fee shown while a rental is still out is an estimate until the return or extension is recorded.',
           deposit:
             'The security deposit is separate from the rental charge and is settled after return and inspection.',
           waitlist: {
@@ -961,8 +995,26 @@ function compactSchema(schema) {
   return out;
 }
 
-export function toolDeclarations() {
-  return [...TOOLS, RESPOND_TOOL].map(({ name, description, parameters }) => ({
+/**
+ * Capability-relevant declarations (Phase 10C). Every round re-sends them, so a page
+ * that already says the task is about the catalogue (package, missing essentials,
+ * comparison, alternatives) omits the customer-record tools. Free chat and the rental
+ * pages keep the full set. Authorization never depends on this: the omitted tools are
+ * still customer-scoped and read-only if called.
+ */
+const CATALOGUE_INTENTS = new Set(['package', 'missing_essentials', 'compare', 'alternatives']);
+const RECORD_TOOLS = new Set([
+  'getMyReservations',
+  'getMyRentalDetails',
+  'getExtensionQuote',
+  'getMyWaitlist',
+]);
+
+export function toolDeclarations(intent = null) {
+  const tools = CATALOGUE_INTENTS.has(intent)
+    ? TOOLS.filter((t) => !RECORD_TOOLS.has(t.name))
+    : TOOLS;
+  return [...tools, RESPOND_TOOL].map(({ name, description, parameters }) => ({
     name,
     description: COMPACT[name] ?? description,
     parameters: compactSchema(parameters),

@@ -16,6 +16,10 @@ pricing, availability, reservation and financial logic.
 > run with the operator's key — see "Live verification run". Six scenarios is not a quality
 > evaluation; the full scenario set in `docs/ai-evaluation/` has not been scored yet.
 
+> **Phase 10C (2026-11-29).** This capability set was evaluated in [AI-EVALUATION.md](AI-EVALUATION.md)
+> (deterministic suite, dataset v3, bounded live run). Efficiency is in [AI-PERFORMANCE.md](AI-PERFORMANCE.md), and
+> safety and limitations are in [AI-SAFETY-AND-LIMITATIONS.md](AI-SAFETY-AND-LIMITATIONS.md). Phase 10C added entity, unit and meaning binding of amounts, Urdu-script money grounding, number-word budgets and leaner tool results. The changes are summarised in BACKEND-ACCEPTANCE.md, "Phase 10C".
+
 ## Phase 8 corrections
 
 - **Combined budgets** (`ai/budget.js`): the budget is parsed from the customer's message
