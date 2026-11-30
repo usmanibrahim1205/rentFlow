@@ -169,3 +169,35 @@ Raw and gzip sizes are different measurements and are never compared with each o
   - no field data and no INP;
   - throttled timings drift by several hundred milliseconds between runs.
   - Production servers (compression, HTTP/2, CDN caching) would change transfer timings.
+
+## Phase 10D lab snapshot (30 Nov 2026)
+
+`PERF_LABEL=phase10d PERF_RUNS=3 npm run perf:measure` on the Phase 10D tree (same harness,
+production build, local API; medians of 3 cold runs). Throttled profile (390×844, 4× CPU,
+150 ms RTT, 1.6 Mbps):
+
+| Page                      | LCP (ms) | CLS   | API requests | JS transfer (KB) |
+| ------------------------- | -------- | ----- | ------------ | ---------------- |
+| Customer homepage         | 2232     | 0.004 | 5            | 135.5            |
+| Catalogue                 | 2220     | 0.021 | 4            | 134.5            |
+| Equipment details         | 2764     | 0     | 5            | 142.4            |
+| Rental cart               | 2208     | 0     | 3            | 139.8            |
+| Customer rental detail    | 3240     | 0     | 5            | 147.8            |
+| Ask RentFlow              | 2484     | 0     | 5            | 141.9            |
+| Vendor dashboard          | 2060     | 0     | 4            | 130.0            |
+| Reservations list         | 2384     | 0     | 4            | 133.8            |
+| Vendor reservation detail | 2924     | 0     | 5            | 153.8            |
+| Analytics                 | 2584     | 0     | 7            | 148.6            |
+| Automation                | 2868     | 0     | 5            | 146.8            |
+| Maintenance               | 2576     | 0     | 4            | 150.0            |
+
+- The layout-stability work of Phase 9F holds (CLS ≤ 0.021, below the 0.1 "good" threshold).
+- These LCP values are much lower than the Phase 9F final run, although Phase 10D changed the
+  bundle only trivially (the API base-URL resolver and two labels). The difference is **not**
+  attributed to Phase 10D and **no mobile speed improvement is claimed**: lab throttling on a
+  shared developer machine varies between sessions, and 3 runs were taken instead of 5.
+- The harness serves the build with `vite preview` and the API on another port. In the
+  same-origin deployment the requests are the same; real latency depends on the host, region,
+  TLS and the user's network and was **not** measured (no deployment).
+- Sequential API requests per page (3–7) are unchanged. No caching of availability, custody
+  or financial responses was added.

@@ -115,3 +115,16 @@ frontend work.
 ## Final frontend commit
 
 `315274f` on `main` (local only), made after the final verification above.
+
+## Phase 10D changes (30 Nov 2026)
+
+- **Same-origin builds:** `VITE_API_BASE_URL` may now be relative; a production build defaults
+  to `/api/v1` on the page's own origin (development keeps `http://localhost:5000/api/v1`).
+  Verified in Chromium against the production build served by Express (4 tests,
+  `npm run test:production-build`) and by the demo walkthrough (9 tests).
+- **Terminology:** the settlement panel says "Total charges" (was "Charges (revenue)"); the
+  dashboard link says "Charges, payments and trends are in Analytics".
+- **Tests:** `config.test.js` (3 new); the Testing Library async timeout is 5 s (a baseline
+  flake from a cold lazy-route import under parallel load); no assertion changed.
+- The development design preview is absent from the production build (verified: not in the
+  bundle; `/dev/design` renders the not-found page).

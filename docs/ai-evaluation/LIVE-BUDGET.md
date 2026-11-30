@@ -74,3 +74,22 @@ The run stops on any of:
 - a scenario that could not fit in the remaining budget.
 
 Unexecuted scenarios are reported as **not executed**, never as passed.
+
+## Phase 10D continuation (30 Nov 2026)
+
+Remaining before the run: **48 requests, 102,773 reported input tokens, 9 scenarios**
+(52 / 147,227 / 9 consumed in Phase 10C). Same key, model, free tier, synthetic data and
+stop conditions; the cumulative ledger enforced the limits.
+
+Run `phase10d`: 9 scenarios (L-CON-03, L-ALT-01, L-SUP-01/02/03, L-VMA-01, L-VBI-01,
+L-VAQ-01/02), **25 requests, 57,781 input tokens**, one `429`. The two inspection scenarios
+were not run (DEP-10A-01 `sharp` restriction).
+
+| Cumulative after Phase 10D | Used    | Limit   | Left   |
+| -------------------------- | ------- | ------- | ------ |
+| Provider requests          | 77      | 100     | 23     |
+| Reported input tokens      | 205,008 | 250,000 | 44,992 |
+| User-level scenarios       | 18      | 18      | 0      |
+
+The scenario allowance is now used up; any further live evaluation needs a new, explicitly
+approved budget. No account or key was created, no quota purchased, no billing enabled.

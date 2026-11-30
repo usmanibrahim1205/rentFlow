@@ -164,3 +164,50 @@ is outside the approved scope.
 | Docker unavailable on this machine (WAHA)                           | project owner | 10D or a different machine |
 | WAHA account-policy risk not accepted                               | project owner | —                          |
 | `sharp` upgrade blocked by Windows Application Control (DEP-10A-01) | project owner | 10D                        |
+
+## Phase 10D: one authorised real email test
+
+**Status: prepared, not executed.** No real email has been sent and none may be sent without
+the owner's separate, explicit authorisation naming the recipient. Credentials are never
+requested or shared in chat; the owner enters them directly into the environment file.
+
+1. **Account.** A Resend account owned by the project owner. Without a verified domain the
+   only possible sender is `onboarding@resend.dev`, and Resend accepts it **only for the
+   email address of the Resend account itself**; any other recipient is refused with `403`
+   (Resend knowledge base, read 30 Nov 2026). To send to anyone else, verify a domain you
+   control: add the DNS records Resend shows (SPF/DKIM), wait for "Verified" (often minutes,
+   up to 72 h), then use any sender on that domain.
+2. **API key.** Create a key with **sending access only**, restricted to that domain if a
+   domain is used. Put it in the environment file of an **isolated** test environment as
+   `RESEND_API_KEY`; never in git, chat, a ticket or a screenshot.
+3. **Isolated environment.** A fresh, empty database (e.g. `rentflow_resendtest`) with
+   `EMAIL_PROVIDER=resend`, `EMAIL_FROM` = the allowed sender, `WHATSAPP_PROVIDER=disabled`,
+   `DELIVERY_OWNER=express`, `AI_PROVIDER=disabled`. Provision one vendor whose email is a
+   non-deliverable address (e.g. `vendor@example.invalid`); Resend refuses it and the job
+   ends `failed` — no second real email.
+4. **Test recipient.** Register exactly one customer with the authorised address and make
+   one reservation request. That produces one customer email ("reservation request
+   received") and one vendor email (refused, see 3).
+5. **Expected provider response.** `200` with `{ "id": "<uuid>" }`; RentFlow records the
+   job as `delivered` with mechanism `express`, environment `live`, the provider id and one
+   attempt (_Vendor → Automation → Delivery jobs_).
+6. **Verify actual receipt.** Provider acceptance is **not** receipt: check the Resend
+   dashboard's email log for the id (status delivered/bounced) **and** the recipient's inbox
+   (including spam). Record date, recipient (masked), provider id and both observations.
+7. **Stop conditions.** `401/403` other than the expected vendor refusal, any unexpected
+   recipient, more than one email to the authorised address.
+8. **Disable afterwards.** Set `EMAIL_PROVIDER=capture` (or `disabled`), restart, and revoke
+   the key in Resend unless the owner decides to keep it for production.
+
+## Phase 10D: WAHA deployment policy
+
+- **Disabled by default** (`WHATSAPP_PROVIDER=disabled`) and **not** part of the production
+  Compose file. RentFlow runs fully without it.
+- **Implemented:** `providers.js` WAHA adapter (`POST /api/sendText`, `X-Api-Key`), phone
+  normalisation, opt-in and consent checks, `uncertain` handling when a send may have happened.
+- **Verified:** against the local provider simulator only (Phase 10B). **Live delivery is
+  unverified**; no WhatsApp account was connected and none may be without authorisation.
+- **Requirements:** Docker (not available on the development machine), a linked phone
+  (QR pairing), a persistent sessions volume, and an API key; never exposed publicly.
+- **Risk:** unofficial; WhatsApp does not allow unofficial clients and the number may be
+  blocked. The official route is Meta's WhatsApp Business Platform (not implemented).

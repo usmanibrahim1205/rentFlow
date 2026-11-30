@@ -30,6 +30,15 @@
       "httpRequests": 39,
       "inputTokens": 104956,
       "outputTokens": 4617
+    },
+    {
+      "label": "phase10d",
+      "ranAt": "2026-11-30T15:39:02.198Z",
+      "model": "gemini-3.5-flash-lite",
+      "scenarios": 9,
+      "httpRequests": 25,
+      "inputTokens": 57781,
+      "outputTokens": 3797
     }
   ]
 }
