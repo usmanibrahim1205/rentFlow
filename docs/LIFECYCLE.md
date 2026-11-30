@@ -252,7 +252,7 @@ Amounts are positive whole rupees; the type says which way money moves:
 | refund  | `refund`                                                                                                          |
 
 ```
-charges (revenue) = rental + extensions + late fees + damage + missing + adj. charges − adj. credits
+charges           = rental + extensions + late fees + damage + missing + adj. charges − adj. credits
 paid              = payments + deposit deductions − refunds
 balance           = charges − paid        (> 0 owed, < 0 refund due)
 deposit held      = collected − deducted − refunded      (never revenue)

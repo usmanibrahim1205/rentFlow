@@ -207,8 +207,39 @@ Node's default was present, so this is hardening, not a defect).
 - **Simulated providers only.** Live Resend and WAHA delivery are not verified (no account,
   domain or authorisation). Provider acceptance never proves that a person received a message.
 - WAHA could not be run (no Docker); its contract was verified against the simulator only.
-- n8n ran via the npm CLI on Windows, not the Docker image in `docker-compose.yml`; two
-  concurrent `n8n execute` processes sharing one SQLite user folder: one exited with code 1
-  while every job was still delivered exactly once (the RentFlow-side invariant held).
+- n8n ran via the npm CLI on Windows, not the Docker image in `docker-compose.yml`. The N5
+  observation (one of two concurrent `n8n execute` processes exited with code 1, every job still
+  delivered once) was **explained in Phase 10D** (§ below).
 - Single machine, single-node MongoDB replica set; no network partitions.
 - The `express-rate-limit` stores remain per process (CFG-10A-03).
+
+## Phase 10D: the concurrent n8n process failure explained
+
+`integrations/n8n/local-verify/concurrency-probe.mjs` isolates n8n 2.49.6 from RentFlow (a
+Manual Trigger → No Op workflow, temporary user folders, no network) and captures every exit
+code and the full output. Two independent runs of six rounds each (30 Nov 2026, Windows 11,
+Node 26.13.0):
+
+| Variant                                                   | Run 1 failures | Run 2 failures |
+| --------------------------------------------------------- | -------------- | -------------- |
+| A. sequential executions                                  | 0 / 6          | 0 / 6          |
+| B. two at once, one shared user folder (the N5 situation) | 6 / 12         | 6 / 12         |
+| C. two at once, separate user folders (separate SQLite)   | 6 / 12         | 6 / 12         |
+| D. as B, each process with its own task-broker port       | not run        | **0 / 12**     |
+
+In every failing pair exactly one process failed, always with "n8n Task Broker's port 5679
+is already in use. Do you have another instance of n8n running already?".
+
+**Root cause:** every `n8n execute` CLI process starts its own task broker on the fixed port
+5679 (`N8N_RUNNERS_BROKER_PORT`); a second simultaneous CLI process cannot bind it. It is not
+SQLite contention (variant C fails the same way) and not RentFlow (no RentFlow process is
+involved; in N5 every job was still delivered exactly once).
+
+**Deployment relevance:** none for the prepared topology. In production n8n runs as **one**
+long-lived `n8n start` process whose Schedule triggers execute inside it; the CLI `execute`
+command is used only by the local verification harness. If the harness ever needs parallel
+CLI runs, give each process its own `N8N_RUNNERS_BROKER_PORT` (variant D).
+
+**Phase 10D re-run of the real n8n harness** (`phase10b-n8n.mjs`, n8n 2.49.6, Phase 10D code):
+the four workflows imported (exit 0) and **N1–N11 all pass**. N5's two CLI processes again
+exited `[1, 0]` — the task-broker port conflict above — with every job delivered exactly once.

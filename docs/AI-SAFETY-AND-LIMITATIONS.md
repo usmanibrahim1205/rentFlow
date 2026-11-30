@@ -96,7 +96,9 @@ complete a reservation. Nor can it:
   - Urdu digits and `روپے`.
 
   It cannot understand arbitrary language. Known gaps:
-  - general-knowledge statements ("heavier", "no built-in storage") are not detected;
+  - general-knowledge statements in general are not detected. Since Phase 10D, weight claims
+    and built-in-storage claims need a recorded specification of a cited item; every other
+    property (size, battery life, "quieter", …) is still unchecked;
   - free-text quantities are not parsed;
   - wording rules (causation, forecasts, availability phrases, revenue labels, profit) are
     pattern-based. They may reject harmless phrasing or miss unusual phrasing.
@@ -122,8 +124,10 @@ complete a reservation. Nor can it:
 - Live multimodal behaviour was checked only with **synthetic drawings** (Phase 8). Real-photo
   quality has **not** been evaluated, and nothing here establishes real-world inspection
   reliability.
-- **The sharp dependency finding remains open.** Windows Application Control blocks the patched
-  native build, and the upgrade is deferred to Phase 10D (DEP-10A-01).
+- **The sharp dependency finding remains open** (DEP-10A-01). Phase 10D rechecked it: Windows
+  Application Control still blocks the patched 0.35.6 binary in the project, no Linux
+  environment was available, and a **production process refuses to start** until the upgrade
+  is verified. The live inspection scenarios were not run for this reason.
 
 ## Maintenance limitations
 
@@ -187,10 +191,14 @@ complete a reservation. Nor can it:
    - insights;
    - analytics.
 2. **The live quality scores are self-reviewed.** Project-lead review is pending.
-3. **The Urdu-script live answer failed safely.** The parser fix is not re-verified live.
+3. **The Urdu-script live answer failed safely** — again in Phase 10D (L-CON-03), after the
+   parser fix. Urdu-script concierge answers are not reliable live.
 4. **Gemini rounds.** Several requests still exceed the round targets, because the model makes
    one call per round.
 5. **Free-text validation is pattern-based.** Hallucinations it does not cover are possible.
 6. **Free-tier data terms** are unsuitable for real customer data.
-7. **No global provider quota guard** exists across users or instances (Phase 10D).
-8. **The sharp upgrade is open** (DEP-10A-01, Phase 10D).
+7. **No global provider quota guard** exists across users or instances (not added in 10D;
+   per-user and per-vendor limits apply).
+8. **The sharp upgrade is open** (DEP-10A-01): a release blocker enforced at startup.
+9. **Live evaluation budget used up:** 18 / 18 scenarios attempted; inspection not run live in 10C/10D
+   (only Phase 8 drawings); insights failed on quota (see AI-EVALUATION §14).

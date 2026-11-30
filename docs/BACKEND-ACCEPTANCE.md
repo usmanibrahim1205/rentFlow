@@ -361,3 +361,26 @@ Local only; no real email or WhatsApp message, no live AI call, nothing pushed o
 
 Phase 10B and Phase 10C have since been completed locally (sections above). Phase 10D has not
 been started; it waits for the project lead's review of the Phase 10C evaluation report.
+
+## Phase 10D: deployment and demonstration readiness (30 Nov 2026)
+
+Full report: [RELEASE-READINESS](RELEASE-READINESS.md). Backend-relevant changes:
+
+- **Configuration:** explicit `NODE_ENV` at the server entry; production-required variables;
+  https/origin/secret/provider checks; `TRUST_PROXY`, `HOST`, `FRONTEND_DIST_DIR`,
+  `PRODUCTION_LOCAL_VERIFICATION` (CFG-10A-01 app side, CFG-10A-02 resolved).
+- **Health:** minimal public responses; readiness includes transactions and shutdown
+  (CFG-10A-04 resolved). Production refuses a standalone MongoDB.
+- **Images:** public photos re-encoded without metadata (DID-10A-01 resolved); private evidence
+  unchanged.
+- **DEP-10A-01:** still blocked locally; production start refused until `sharp` ≥ 0.35.6.
+- **Same-origin serving** of the React build with SPA fallback that never shadows `/api`,
+  `/uploads` or `/assets`.
+- **Operator tools:** `provision-vendor.js` (production vendor provisioning, audited),
+  `backup.js` / `restore.js` (snapshot backup, checksum-verified restore into empty targets,
+  held delivery), `verify-production.js` (14 production-mode scenarios).
+- **Terminology:** the ledger summary no longer returns `revenue` (alias of `charges`).
+- **AI:** narrow weight / built-in-storage grounding; references no longer parsed as money
+  (DET-SUP-06, a pre-existing ~0.13 % false rejection); Phase 10D live run (AI-EVALUATION §14).
+- **Demo:** `seed-demo.js` rewritten with demo-database guards, generated password, history,
+  waitlist, support, maintenance and captured automation; integrity audit 0/0/0.

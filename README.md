@@ -4,7 +4,17 @@ RentFlow is a rental business management and automation platform, starting with 
 photography and event equipment. It is a single-business platform (not a marketplace) built
 on the MERN stack.
 
-> **Status: Phase 10B — automation and provider integration verified locally** (real n8n
+> **Status: Phase 10D — deployment and demonstration readiness prepared and verified locally;
+> not deployed.** Explicit production configuration, reverse-proxy trust, minimal health
+> endpoints, metadata-free public photos, same-origin serving of the React build, production
+> vendor provisioning, backup/restore, startup/recovery verification, deployment packaging
+> (unexecuted: no Docker here) and a reproducible synthetic demo. **Release blocker:** the
+> `sharp` security upgrade (DEP-10A-01) could not be loaded on this machine; production refuses
+> to start until it is done on Linux. See [RELEASE-READINESS](docs/RELEASE-READINESS.md),
+> [DEPLOYMENT-ARCHITECTURE](docs/DEPLOYMENT-ARCHITECTURE.md), [DEPLOYMENT-GUIDE](docs/DEPLOYMENT-GUIDE.md),
+> [OPERATIONS-RUNBOOK](docs/OPERATIONS-RUNBOOK.md) and [DEMO-SETUP](docs/DEMO-SETUP.md).
+>
+> **Phase 10B — automation and provider integration verified locally** (real n8n
 > 2.49.6 + provider simulator; no live provider used) and the approved overdue-extension
 > correction. See [AUTOMATION-INTEGRATION](docs/AUTOMATION-INTEGRATION.md),
 > [AUTOMATION-TEST-EVIDENCE](docs/AUTOMATION-TEST-EVIDENCE.md) and
@@ -133,6 +143,12 @@ on the MERN stack.
 ├── docs/AUTOMATION-INTEGRATION.md  Phase 10B: automation architecture, n8n, retries, recovery
 ├── docs/AUTOMATION-TEST-EVIDENCE.md  Phase 10B: per-scenario delivery evidence
 ├── docs/PROVIDER-READINESS.md  Resend / WAHA contracts, live-test procedure, blockers
+├── docs/DEPLOYMENT-ARCHITECTURE.md  Phase 10D: recommended and alternative hosting
+├── docs/DEPLOYMENT-GUIDE.md    Phase 10D: configuration, database, proxy, workers, providers
+├── docs/OPERATIONS-RUNBOOK.md  Phase 10D: operations, backup/restore, rotation, incidents
+├── docs/DEMO-SETUP.md          Phase 10D: synthetic demo dataset, accounts, offline mode
+├── docs/RELEASE-READINESS.md   Phase 10D: release acceptance, blockers, decisions
+├── deploy/                     Dockerfile, Compose, Caddy/nginx, systemd, env templates (unexecuted)
 ├── integrations/n8n/            Pinned local n8n (+ optional WAHA) setup and importable workflows
 ├── eslint.config.js
 ├── playwright.config.js
@@ -205,6 +221,9 @@ on the MERN stack.
    npm run vendor:create -w backend -- --email owner@example.com --name "Shop Owner"
    ```
 
+   For a production deployment use `npm run vendor:provision -w backend` instead (operator
+   only, audited; see [docs/DEPLOYMENT-GUIDE.md](docs/DEPLOYMENT-GUIDE.md#10-vendor-provisioning)).
+
    Staff then sign in at http://localhost:5173/vendor/login and manage inventory,
    packages and reservations in the **Vendor portal**. Customers browse the catalogue at
    http://localhost:5173/equipment and build a rental without signing in; submitting a
@@ -232,49 +251,55 @@ variable is missing or invalid. It also exits if it cannot reach MongoDB within 
 
 ### Backend (`backend/.env`)
 
-| Variable                    | Required | Default                 | Description                                        |
-| --------------------------- | -------- | ----------------------- | -------------------------------------------------- |
-| `MONGODB_URI`               | yes      | —                       | `mongodb://` or `mongodb+srv://` connection string |
-| `JWT_SECRET`                | yes      | —                       | ≥ 32 chars; signs session JWTs                     |
-| `CSRF_SECRET`               | yes      | —                       | ≥ 32 chars, different from `JWT_SECRET`            |
-| `NODE_ENV`                  | no       | `development`           | `development`, `test` or `production`              |
-| `PORT`                      | no       | `5000`                  | API port                                           |
-| `CLIENT_ORIGINS`            | no       | `http://localhost:5173` | Comma-separated origins allowed by CORS            |
-| `SESSION_TTL_DAYS`          | no       | `7`                     | Session lifetime (1–30 days)                       |
-| `LOGIN_RATE_LIMIT_MAX`      | no       | `10`                    | Failed sign-ins allowed per IP per 15 minutes      |
-| `REGISTER_RATE_LIMIT_MAX`   | no       | `5`                     | Registrations allowed per IP per hour              |
-| `SHUTDOWN_TIMEOUT_MS`       | no       | `10000`                 | Grace period for in-flight requests on shutdown    |
-| `API_RATE_LIMIT_MAX`        | no       | `300`                   | API requests allowed per IP per 15 minutes         |
-| `UPLOAD_DIR`                | no       | `uploads`               | Product image directory (relative to `backend/`)   |
-| `RESERVATION_HOLD_MINUTES`  | no       | `30`                    | How long a pending reservation holds its units     |
-| `RESERVATION_SWEEP_SECONDS` | no       | `60`                    | How often elapsed holds are marked expired         |
-| `APP_BASE_URL`              | no       | `http://localhost:5173` | Web app URL used in email/WhatsApp links           |
-| `AUTOMATION_WORKER_ENABLED` | no       | `true`                  | Background events/notifications/reminders worker   |
-| `AUTOMATION_WORKER_SECONDS` | no       | `5`                     | Worker interval                                    |
-| `DELIVERY_OWNER`            | no       | `express`               | `express` or `n8n` delivers email/WhatsApp jobs    |
-| `EMAIL_PROVIDER`            | no       | `capture`               | `capture` (send nothing), `resend` or `disabled`   |
-| `EMAIL_FROM`                | no       | example sender          | Sender for Resend (verified domain required)       |
-| `RESEND_API_KEY`            | resend   | —                       | Resend API key (never commit)                      |
-| `WHATSAPP_PROVIDER`         | no       | `disabled`              | `disabled`, `capture` or `waha` (unofficial)       |
-| `WAHA_BASE_URL`             | waha     | —                       | WAHA URL, e.g. `http://127.0.0.1:3000`             |
-| `WAHA_SESSION`              | no       | `default`               | WAHA session name                                  |
-| `WAHA_API_KEY`              | no       | —                       | WAHA `X-Api-Key`                                   |
-| `N8N_SERVICE_TOKEN`         | n8n      | —                       | ≥ 32 chars; enables the signed n8n integration API |
-| `AI_PROVIDER`               | no       | `disabled`              | `disabled`, `gemini` or `mock` (tests/dev only)    |
-| `GEMINI_API_KEY`            | gemini   | —                       | Gemini API key — backend only, never commit        |
-| `GEMINI_MODEL`              | gemini   | —                       | Stable model id (no default; see AI-CUSTOMER.md)   |
-| `AI_*` limits               | no       | see `.env.example`      | Timeouts, retries, tool calls, message size, rates |
-| `GEMINI_INSPECTION_MODEL`   | no       | = `GEMINI_MODEL`        | Optional model for image (inspection) analysis     |
-| `AI_VENDOR_*` limits        | no       | see `.env.example`      | Per-vendor image / text AI allowances              |
+| Variable                        | Required | Default                        | Description                                                                               |
+| ------------------------------- | -------- | ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `MONGODB_URI`                   | yes      | —                              | `mongodb://` or `mongodb+srv://` connection string                                        |
+| `JWT_SECRET`                    | yes      | —                              | ≥ 32 chars; signs session JWTs                                                            |
+| `CSRF_SECRET`                   | yes      | —                              | ≥ 32 chars, different from `JWT_SECRET`                                                   |
+| `NODE_ENV`                      | **yes**  | — (`npm run dev`: development) | `development`, `test` or `production`; `npm start` refuses to run without it              |
+| `HOST`                          | no       | all interfaces                 | Listen address (`127.0.0.1` behind a same-host proxy)                                     |
+| `TRUST_PROXY`                   | prod     | `false`                        | Reverse-proxy trust: `false`, hop count 1–5, or proxy addresses/`loopback` (never `true`) |
+| `FRONTEND_DIST_DIR`             | no       | —                              | Serve the built SPA at the same origin (e.g. `../frontend/dist`)                          |
+| `PRODUCTION_LOCAL_VERIFICATION` | no       | `false`                        | Local production-mode checks only: loopback listener, localhost origins                   |
+| `PORT`                          | no       | `5000`                         | API port                                                                                  |
+| `CLIENT_ORIGINS`                | no       | `http://localhost:5173`        | Comma-separated origins allowed by CORS                                                   |
+| `SESSION_TTL_DAYS`              | no       | `7`                            | Session lifetime (1–30 days)                                                              |
+| `LOGIN_RATE_LIMIT_MAX`          | no       | `10`                           | Failed sign-ins allowed per IP per 15 minutes                                             |
+| `REGISTER_RATE_LIMIT_MAX`       | no       | `5`                            | Registrations allowed per IP per hour                                                     |
+| `SHUTDOWN_TIMEOUT_MS`           | no       | `10000`                        | Grace period for in-flight requests on shutdown                                           |
+| `API_RATE_LIMIT_MAX`            | no       | `300`                          | API requests allowed per IP per 15 minutes                                                |
+| `UPLOAD_DIR`                    | no       | `uploads`                      | Product image directory (relative to `backend/`)                                          |
+| `RESERVATION_HOLD_MINUTES`      | no       | `30`                           | How long a pending reservation holds its units                                            |
+| `RESERVATION_SWEEP_SECONDS`     | no       | `60`                           | How often elapsed holds are marked expired                                                |
+| `APP_BASE_URL`                  | no       | `http://localhost:5173`        | Web app URL used in email/WhatsApp links                                                  |
+| `AUTOMATION_WORKER_ENABLED`     | no       | `true`                         | Background events/notifications/reminders worker                                          |
+| `AUTOMATION_WORKER_SECONDS`     | no       | `5`                            | Worker interval                                                                           |
+| `DELIVERY_OWNER`                | no       | `express`                      | `express` or `n8n` delivers email/WhatsApp jobs                                           |
+| `EMAIL_PROVIDER`                | no       | `capture`                      | `capture` (send nothing), `resend` or `disabled`                                          |
+| `EMAIL_FROM`                    | no       | example sender                 | Sender for Resend (verified domain required)                                              |
+| `RESEND_API_KEY`                | resend   | —                              | Resend API key (never commit)                                                             |
+| `WHATSAPP_PROVIDER`             | no       | `disabled`                     | `disabled`, `capture` or `waha` (unofficial)                                              |
+| `WAHA_BASE_URL`                 | waha     | —                              | WAHA URL, e.g. `http://127.0.0.1:3000`                                                    |
+| `WAHA_SESSION`                  | no       | `default`                      | WAHA session name                                                                         |
+| `WAHA_API_KEY`                  | no       | —                              | WAHA `X-Api-Key`                                                                          |
+| `N8N_SERVICE_TOKEN`             | n8n      | —                              | ≥ 32 chars; enables the signed n8n integration API                                        |
+| `AI_PROVIDER`                   | no       | `disabled`                     | `disabled`, `gemini` or `mock` (tests/dev only)                                           |
+| `GEMINI_API_KEY`                | gemini   | —                              | Gemini API key — backend only, never commit                                               |
+| `GEMINI_MODEL`                  | gemini   | —                              | Stable model id (no default; see AI-CUSTOMER.md)                                          |
+| `AI_*` limits                   | no       | see `.env.example`             | Timeouts, retries, tool calls, message size, rates                                        |
+| `GEMINI_INSPECTION_MODEL`       | no       | = `GEMINI_MODEL`               | Optional model for image (inspection) analysis                                            |
+| `AI_VENDOR_*` limits            | no       | see `.env.example`             | Per-vendor image / text AI allowances                                                     |
 
-In production the server refuses to start while either secret still contains the example
-placeholder text.
+In production the server refuses to start unless `NODE_ENV`, `CLIENT_ORIGINS`, `APP_BASE_URL`,
+`TRUST_PROXY`, `DELIVERY_OWNER`, `EMAIL_PROVIDER`, `WHATSAPP_PROVIDER` and `AI_PROVIDER` are set
+explicitly, origins are `https://`, the secrets are strong and distinct, MongoDB is a replica set
+and `sharp` is patched (DEP-10A-01). See [docs/DEPLOYMENT-GUIDE.md](docs/DEPLOYMENT-GUIDE.md).
 
 ### Frontend (`frontend/.env`)
 
-| Variable            | Default                        | Description              |
-| ------------------- | ------------------------------ | ------------------------ |
-| `VITE_API_BASE_URL` | `http://localhost:5000/api/v1` | Base URL of the REST API |
+| Variable            | Default                                                                        | Description                                     |
+| ------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `VITE_API_BASE_URL` | dev: `http://localhost:5000/api/v1`; production build: `/api/v1` (same origin) | Base URL of the REST API (absolute or relative) |
 
 `VITE_` variables are embedded in the browser bundle — never put secrets in them.
 
@@ -282,26 +307,34 @@ placeholder text.
 
 Run from the repository root.
 
-| Command                              | Description                                                                              |
-| ------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `npm run dev`                        | Backend (with `--watch`) and frontend dev servers                                        |
-| `npm run dev:backend`                | Backend only                                                                             |
-| `npm run dev:frontend`               | Frontend only                                                                            |
-| `npm run build`                      | Production build of the frontend (`frontend/dist`)                                       |
-| `npm start`                          | Start the backend without file watching                                                  |
-| `npm run db:dev -w backend`          | Persistent local MongoDB replica set                                                     |
-| `npm run vendor:create -w backend`   | Create a vendor account (development only)                                               |
-| `npm run integrity:audit -w backend` | Read-only data integrity audit (local databases only; `-- --json`)                       |
-| `npm run lint`                       | ESLint across the whole repository                                                       |
-| `npm run lint:fix`                   | ESLint with automatic fixes                                                              |
-| `npm run format`                     | Format all files with Prettier                                                           |
-| `npm run format:check`               | Check formatting without writing                                                         |
-| `npm test`                           | Backend and frontend unit/integration tests                                              |
-| `npm run test:backend`               | Backend tests only                                                                       |
-| `npm run test:frontend`              | Frontend tests only                                                                      |
-| `npm run test:e2e`                   | Playwright end-to-end tests (isolated stack)                                             |
-| `npm run design:screens`             | Design-review screenshots to `design-review/` (local, git-ignored; `SCREENS_LABEL=…`)    |
-| `npm run perf:measure`               | Lab performance of the production build to `design-review/performance/` (`PERF_LABEL=…`) |
+| Command                               | Description                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`                         | Backend (with `--watch`) and frontend dev servers                                        |
+| `npm run dev:backend`                 | Backend only                                                                             |
+| `npm run dev:frontend`                | Frontend only                                                                            |
+| `npm run build`                       | Production build of the frontend (`frontend/dist`)                                       |
+| `npm start`                           | Start the backend without file watching                                                  |
+| `npm run db:dev -w backend`           | Persistent local MongoDB replica set                                                     |
+| `npm run vendor:create -w backend`    | Create a vendor account (development only)                                               |
+| `npm run vendor:provision -w backend` | Production vendor provisioning (operator, audited; see DEPLOYMENT-GUIDE)                 |
+| `npm run db:backup -w backend`        | Backup of MongoDB + uploads (`-- --out <folder>`)                                        |
+| `npm run db:restore -w backend`       | Restore into an EMPTY database (`-- --from <folder> --confirm-database <name>`)          |
+| `npm run db:demo -w backend`          | Separate demo replica set (port 27018)                                                   |
+| `npm run demo:seed -w backend`        | Synthetic demo dataset into a `*demo*` database (`backend/.env.demo`; see DEMO-SETUP)    |
+| `npm run demo:start -w backend`       | API + workers on the demo database                                                       |
+| `npm run verify:production`           | Local production-mode startup/failure/recovery checks (isolated, synthetic)              |
+| `npm run test:production-build`       | The production build served same-origin, in Chromium (run `npm run build` first)         |
+| `npm run integrity:audit -w backend`  | Read-only data integrity audit (local databases only; `-- --json`)                       |
+| `npm run lint`                        | ESLint across the whole repository                                                       |
+| `npm run lint:fix`                    | ESLint with automatic fixes                                                              |
+| `npm run format`                      | Format all files with Prettier                                                           |
+| `npm run format:check`                | Check formatting without writing                                                         |
+| `npm test`                            | Backend and frontend unit/integration tests                                              |
+| `npm run test:backend`                | Backend tests only                                                                       |
+| `npm run test:frontend`               | Frontend tests only                                                                      |
+| `npm run test:e2e`                    | Playwright end-to-end tests (isolated stack)                                             |
+| `npm run design:screens`              | Design-review screenshots to `design-review/` (local, git-ignored; `SCREENS_LABEL=…`)    |
+| `npm run perf:measure`                | Lab performance of the production build to `design-review/performance/` (`PERF_LABEL=…`) |
 
 ## Testing
 
@@ -341,35 +374,35 @@ Run from the repository root.
 
 ### Endpoints
 
-| Method | Path                                      | Auth      | Description                                                 |
-| ------ | ----------------------------------------- | --------- | ----------------------------------------------------------- |
-| GET    | `/api/v1/health`                          | —         | Liveness: service info and MongoDB connection state         |
-| GET    | `/api/v1/health/ready`                    | —         | Readiness: `200` when MongoDB is connected, else `503`      |
-| GET    | `/api/v1/auth/csrf`                       | —         | `{ csrfToken }` for the `X-CSRF-Token` header               |
-| POST   | `/api/v1/auth/register`                   | —         | `{ fullName, email, password }` → `201 { user }`, signed in |
-| POST   | `/api/v1/auth/login`                      | —         | `{ email, password, portal? }` → `200 { user }`, signed in  |
-| POST   | `/api/v1/auth/logout`                     | —         | Revokes the current session → `204`                         |
-| GET    | `/api/v1/auth/me`                         | signed in | Session restoration → `{ user, session: { expiresAt } }`    |
-| GET    | `/api/v1/users/me`                        | signed in | Own profile → `{ user }`                                    |
-| PATCH  | `/api/v1/users/me`                        | signed in | `{ fullName }` → `{ user }`                                 |
-| GET    | `/api/v1/customer/access`                 | customer  | Access check for the customer API area                      |
-| GET    | `/api/v1/vendor/access`                   | vendor    | Access check for the vendor API area                        |
-| GET    | `/api/v1/catalog/...`                     | —         | Public catalogue: categories, equipment list and detail     |
-| POST   | `/api/v1/catalog/quotes`                  | —         | Quotation + aggregate availability for a selection          |
-| \*     | `/api/v1/customer/reservations`           | customer  | Own reservations: create, list, view, cancel                |
-| \*     | `/api/v1/vendor/reservations`             | vendor    | Reservations, summary, confirm/reject/cancel; calendar      |
-| \*     | `/api/v1/vendor/packages`                 | vendor    | Rental package management                                   |
-| *      | `/api/v1/vendor/dashboard`, …             | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md) |
-| *      | `/api/v1/customer/…/charges`              | customer  | Own charges and extensions                                  |
-| \*     | `/api/v1/vendor/...`                      | vendor    | Inventory: categories, equipment, images, units, summary    |
-| *      | `/api/v1/customer/ai/...`                 | customer  | AI assistant: status, conversations, messages               |
-| *      | `/api/v1/customer/support/...`            | customer  | Own support requests: create, list, view                    |
-| *      | `/api/v1/vendor/support/...`              | vendor    | Support queue: view, respond, change status                 |
-| GET    | `/api/v1/vendor/ai/...`                   | vendor    | AI configuration and aggregate usage (no conversations)     |
-| GET    | `/api/v1/vendor/analytics/...`            | vendor    | Overview, financial, rentals, utilization, demand           |
-| POST   | `/api/v1/vendor/analytics/...`            | vendor    | AI insights and analytics questions                         |
-| *      | `/api/v1/vendor/maintenance/intelligence` | vendor    | Indicators, review classes, thresholds, AI analysis         |
-| *      | `/api/v1/vendor/.../ai-analyses`          | vendor    | AI inspection analysis and finding review                   |
+| Method | Path                                      | Auth      | Description                                                                                |
+| ------ | ----------------------------------------- | --------- | ------------------------------------------------------------------------------------------ |
+| GET    | `/api/v1/health`                          | —         | Liveness: status and MongoDB connection state (no infrastructure detail)                   |
+| GET    | `/api/v1/health/ready`                    | —         | Readiness: `200` only with MongoDB connected, transactions available and not shutting down |
+| GET    | `/api/v1/auth/csrf`                       | —         | `{ csrfToken }` for the `X-CSRF-Token` header                                              |
+| POST   | `/api/v1/auth/register`                   | —         | `{ fullName, email, password }` → `201 { user }`, signed in                                |
+| POST   | `/api/v1/auth/login`                      | —         | `{ email, password, portal? }` → `200 { user }`, signed in                                 |
+| POST   | `/api/v1/auth/logout`                     | —         | Revokes the current session → `204`                                                        |
+| GET    | `/api/v1/auth/me`                         | signed in | Session restoration → `{ user, session: { expiresAt } }`                                   |
+| GET    | `/api/v1/users/me`                        | signed in | Own profile → `{ user }`                                                                   |
+| PATCH  | `/api/v1/users/me`                        | signed in | `{ fullName }` → `{ user }`                                                                |
+| GET    | `/api/v1/customer/access`                 | customer  | Access check for the customer API area                                                     |
+| GET    | `/api/v1/vendor/access`                   | vendor    | Access check for the vendor API area                                                       |
+| GET    | `/api/v1/catalog/...`                     | —         | Public catalogue: categories, equipment list and detail                                    |
+| POST   | `/api/v1/catalog/quotes`                  | —         | Quotation + aggregate availability for a selection                                         |
+| \*     | `/api/v1/customer/reservations`           | customer  | Own reservations: create, list, view, cancel                                               |
+| \*     | `/api/v1/vendor/reservations`             | vendor    | Reservations, summary, confirm/reject/cancel; calendar                                     |
+| \*     | `/api/v1/vendor/packages`                 | vendor    | Rental package management                                                                  |
+| *      | `/api/v1/vendor/dashboard`, …             | vendor    | Lifecycle, ledger, maintenance, settings (see LIFECYCLE.md)                                |
+| *      | `/api/v1/customer/…/charges`              | customer  | Own charges and extensions                                                                 |
+| \*     | `/api/v1/vendor/...`                      | vendor    | Inventory: categories, equipment, images, units, summary                                   |
+| *      | `/api/v1/customer/ai/...`                 | customer  | AI assistant: status, conversations, messages                                              |
+| *      | `/api/v1/customer/support/...`            | customer  | Own support requests: create, list, view                                                   |
+| *      | `/api/v1/vendor/support/...`              | vendor    | Support queue: view, respond, change status                                                |
+| GET    | `/api/v1/vendor/ai/...`                   | vendor    | AI configuration and aggregate usage (no conversations)                                    |
+| GET    | `/api/v1/vendor/analytics/...`            | vendor    | Overview, financial, rentals, utilization, demand                                          |
+| POST   | `/api/v1/vendor/analytics/...`            | vendor    | AI insights and analytics questions                                                        |
+| *      | `/api/v1/vendor/maintenance/intelligence` | vendor    | Indicators, review classes, thresholds, AI analysis                                        |
+| *      | `/api/v1/vendor/.../ai-analyses`          | vendor    | AI inspection analysis and finding review                                                  |
 
 The inventory and catalogue endpoints are listed in full in
 [docs/INVENTORY.md](docs/INVENTORY.md#api), and the reservation, quotation and package
