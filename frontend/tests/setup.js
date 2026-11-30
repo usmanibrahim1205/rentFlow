@@ -1,5 +1,11 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+
+// Phase 10D: the first render in a file lazily imports its route chunks; with every
+// test file running in parallel that import alone occasionally exceeded the 1 s
+// default and failed `findBy…` (seen once in the 10D baseline). Only the waiting
+// window changes; no assertion does.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom does not implement scrolling; React Router's ScrollRestoration calls it.
 window.scrollTo = () => {};

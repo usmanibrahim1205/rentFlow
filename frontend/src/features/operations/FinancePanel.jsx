@@ -300,7 +300,7 @@ export default function FinancePanel({ reservation, onChange }) {
             <div>
               <h3 className="type-overline text-muted">Charges</h3>
               <dl className="mt-1 divide-y divide-line border-y border-line">
-                <Row label="Charges (revenue)" value={formatPKR(finance.data.summary.charges)} />
+                <Row label="Total charges" value={formatPKR(finance.data.summary.charges)} />
                 <Row
                   label="Late fees — finalised"
                   value={formatPKR(finance.data.lateFees.finalized)}

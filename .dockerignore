@@ -1,0 +1,22 @@
+# Keep secrets, data and local artefacts out of any image build context.
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.demo.example
+backend/.demo-credentials.local
+backend/uploads
+backend/uploads-demo
+backend/.mongodb-data
+backend/logs
+backups
+frontend/dist
+frontend/dist-perf
+frontend/dist-perf-baseline
+.perf-baseline
+design-review
+test-results
+playwright-report
+blob-report
+.git
+.claude

@@ -1,44 +1,69 @@
 /**
- * Development-only DEMO DATA for a local RentFlow database.
+ * SYNTHETIC DEMONSTRATION DATA for a dedicated local demo database (Phase 10D).
  *
- *   npm run seed:demo -w backend
+ *   npm run demo:seed -w backend                       (uses backend/.env.demo)
+ *   npm run demo:seed -w backend -- --reset --confirm-database rentflow_demo
  *
- * Everything goes through the real API in-process (the same validation,
- * pricing, allocation, lifecycle and ledger rules as the app). The only
- * shortcut: to show rentals that are active, overdue or completed today, the
- * booked period of a few reservations is moved into the past directly in the
- * database (the same "time travel" the test suite uses).
+ * A fictional camera, photography and event-equipment rental shop in Lahore.
+ * Every person, email (@rentflow.test), asset code and figure is invented.
  *
- * Demo accounts (LOCAL TEST CREDENTIALS — never use them anywhere real):
- *   vendor    demo.vendor@rentflow.test
- *   customers ayesha@rentflow.test, bilal@rentflow.test, sana@rentflow.test
- *   password  DEMO_PASSWORD below (same for all four)
+ * Consequential records go through the real API in-process (the same validation,
+ * pricing, allocation, lifecycle, ledger and automation rules as the app). Two
+ * documented "time travel" steps make the data look lived-in without waiting:
+ *   1. a few bookings are moved to start now / in the past before checkout (the
+ *      technique the test suite uses), so rentals can be active, overdue or done;
+ *   2. the catalogue and accounts, then each HISTORICAL rental with all of its
+ *      records (ledger, inspections, events), are shifted back in time as a
+ *      whole by one offset, so analytics have weeks of history.
+ * The read-only integrity audit runs at the end; the seed fails on any
+ * inconsistency. Dates are relative to "now", so the demo never goes stale —
+ * reseed (with --reset) to refresh it.
  *
- * Safeguards: refuses NODE_ENV=production, refuses non-local MongoDB hosts,
- * and refuses to run twice (stops if the demo vendor already exists).
- * Notifications go to whatever providers backend/.env configures — by
- * default email is CAPTURED locally and WhatsApp/AI are disabled.
- * Product photos are generated drawings, not real photographs.
+ * Safeguards:
+ *   - refuses NODE_ENV=production and non-local MongoDB hosts;
+ *   - the database name must contain "demo", and it must be EMPTY (or already
+ *     carry this seed's marker document when --reset is used);
+ *   - --reset drops the demo database and the demo upload folders only after
+ *     --confirm-database repeats the exact database name, and only if the
+ *     marker proves it is a demo database; UPLOAD_DIR must contain "demo" too;
+ *   - notifications are CAPTURED only (EMAIL_PROVIDER capture|disabled,
+ *     WHATSAPP_PROVIDER capture|disabled, DELIVERY_OWNER=express); AI is not called;
+ *   - no password is committed: DEMO_PASSWORD (≥ 12 characters) is read from the
+ *     environment, or a random one is generated, printed once and saved to
+ *     backend/.demo-credentials.local (git-ignored).
+ * Product pictures are generated, labelled ILLUSTRATIONS — not photographs of
+ * real inventory.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { readdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import mongoose from 'mongoose';
 import { productImage } from './demo-images.js';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import { loadEnv } from '../src/config/env.js';
+import { runAutomationCycle } from '../src/modules/automation/runner.js';
+import { runIntegrityAudit } from '../src/modules/integrity/integrityAudit.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
-import { User } from '../src/modules/users/User.model.js';
 import { createUser } from '../src/modules/users/users.service.js';
 
-const DEMO_PASSWORD = 'rentflow-demo-2026';
+const SEED_VERSION = 'phase-10d-1';
+const MARKER = 'demo_dataset';
+const CREDENTIALS_FILE = fileURLToPath(new URL('../.demo-credentials.local', import.meta.url));
+let DEMO_PASSWORD;
 const VENDOR = { email: 'demo.vendor@rentflow.test', fullName: 'Hamza Qureshi' };
 const CUSTOMERS = [
   { key: 'ayesha', email: 'ayesha@rentflow.test', fullName: 'Ayesha Khan' },
   { key: 'bilal', email: 'bilal@rentflow.test', fullName: 'Bilal Ahmed' },
   { key: 'sana', email: 'sana@rentflow.test', fullName: 'Sana Malik' },
+  { key: 'omar', email: 'omar@rentflow.test', fullName: 'Omar Farooq' },
+  { key: 'zara', email: 'zara@rentflow.test', fullName: 'Zara Hussain' },
 ];
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 function fail(message) {
@@ -332,17 +357,242 @@ async function returnAll(vendor, id, reservation) {
   ).reservation;
 }
 
-// ---- main -------------------------------------------------------------------------
-async function main() {
-  const env = loadEnv(process.env);
+// Accessories and support gear (Phase 10D): lets the AI "missing essentials" and
+// comparison demos use recorded specifications (incl. weights) instead of guesses.
+CATALOGUE.push(
+  {
+    category: 'Media and power',
+    description: 'Memory cards and batteries for the cameras above.',
+    items: [
+      {
+        name: 'SanDisk Extreme PRO 128 GB SD card',
+        brand: 'SanDisk',
+        model: 'SDXC 128 GB V30',
+        shape: 'card',
+        tone: '#e9e6df',
+        units: 6,
+        description: 'Fast SD card for 4K recording on the FX3 and R5 C.',
+        specs: [
+          ['Capacity', '128 GB'],
+          ['Speed class', 'V30 / U3'],
+        ],
+        accessories: ['Card case'],
+        pricing: { dailyRate: 400, hourlyRate: 100, securityDeposit: 3000 },
+      },
+      {
+        name: 'Sony NP-FZ100 battery',
+        brand: 'Sony',
+        model: 'NP-FZ100',
+        shape: 'battery',
+        tone: '#e4e7ea',
+        units: 6,
+        description: 'Spare battery for Sony full-frame bodies.',
+        specs: [
+          ['Capacity', '2280 mAh'],
+          ['Weight', '83 g'],
+        ],
+        accessories: [],
+        pricing: { dailyRate: 350, hourlyRate: 80, securityDeposit: 4000 },
+      },
+    ],
+  },
+  {
+    category: 'Camera support',
+    description: 'Tripods and stabilisers.',
+    items: [
+      {
+        name: 'Manfrotto 504X video tripod',
+        brand: 'Manfrotto',
+        model: 'MVK504XTWINFA',
+        shape: 'tripod',
+        tone: '#ebe8e2',
+        units: 2,
+        description: 'Fluid-head video tripod for interviews and events.',
+        specs: [
+          ['Max load', '12 kg'],
+          ['Weight', '6.6 kg'],
+        ],
+        accessories: ['Carry bag'],
+        pricing: { dailyRate: 1800, hourlyRate: 300, securityDeposit: 12000 },
+      },
+    ],
+  },
+);
+
+async function shiftDates(value, delta) {
+  if (value instanceof Date) return new Date(value.getTime() - delta);
+  if (Array.isArray(value)) return Promise.all(value.map((v) => shiftDates(v, delta)));
+  if (value && typeof value === 'object' && !(value instanceof mongoose.Types.ObjectId)) {
+    if (value._bsontype) return value;
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = await shiftDates(v, delta);
+    return out;
+  }
+  return value;
+}
+
+/** Moves every date of the matching documents back by `delta` ms (one consistent offset). */
+async function travel(collection, filter, delta) {
+  const coll = mongoose.connection.db.collection(collection);
+  for (const doc of await coll.find(filter).toArray()) {
+    await coll.replaceOne({ _id: doc._id }, await shiftDates(doc, delta));
+  }
+}
+
+/** A complete historical rental, then moved `daysAgo` days into the past as a whole. */
+async function historicalRental(vendor, customer, lines, { hours, daysAgo, damage }) {
+  const rental = await book(customer, lines, hoursFromNow(900), hoursFromNow(900 + hours));
+  await vendor.post(`/vendor/reservations/${rental.id}/confirm`, {});
+  await shift(rental.id, new Date(Date.now() - HOUR), new Date(Date.now() + (hours - 1) * HOUR));
+  const doc = await Reservation.findById(rental.id).lean();
+  const out = await prepareAndCheckout(vendor, rental.id, {
+    payment: doc.pricing.rentalSubtotal,
+    deposit: doc.pricing.depositTotal,
+  });
+  const back = await returnAll(vendor, rental.id, out);
+  for (const a of back.allocations) {
+    const { inspection } = await vendor.post(
+      `/vendor/reservations/${rental.id}/units/${a.unit.id}/inspection`,
+      {
+        result: 'pass',
+        conditionGrade: damage ? 'fair' : 'good',
+        checklist: [{ item: 'Body, mount and controls', passed: true }],
+        ...(damage && { damageDescription: damage }),
+      },
+    );
+    if (damage) {
+      // A small damage charge, settled from the held deposit (the rest is refunded).
+      await vendor.post(`/vendor/reservations/${rental.id}/inspections/${inspection.id}/charges`, {
+        decision: 'charged',
+        damageAmount: 2000,
+        reason: 'Replacement propeller guard',
+      });
+      await vendor.post(
+        `/vendor/reservations/${rental.id}/ledger`,
+        { type: 'deposit_deduction', amount: 2000, reason: 'Damage charge' },
+        idem(),
+      );
+    }
+  }
+  const finance = await vendor.get(`/vendor/reservations/${rental.id}/finance`);
+  const held = finance.summary.depositHeld;
+  if (held > 0) {
+    await vendor.post(
+      `/vendor/reservations/${rental.id}/ledger`,
+      { type: 'deposit_refund', amount: held, method: 'cash' },
+      idem(),
+    );
+  }
+  await vendor.post(`/vendor/reservations/${rental.id}/complete`, {
+    note: 'Returned and settled (synthetic history).',
+    acknowledgeOutstanding: true,
+  });
+  const id = new mongoose.Types.ObjectId(rental.id);
+  const delta = daysAgo * DAY;
+  await travel('reservations', { _id: id }, delta);
+  for (const c of ['ledgerentries', 'inspections', 'businessevents']) {
+    await travel(c, { reservation: id }, delta);
+  }
+  return rental;
+}
+
+// ---- safety ---------------------------------------------------------------------
+async function demoPassword() {
+  const fromEnv = process.env.DEMO_PASSWORD;
+  if (fromEnv) {
+    if (fromEnv.length < 12) fail('DEMO_PASSWORD must be at least 12 characters');
+    return { password: fromEnv, generated: false };
+  }
+  return { password: `demo-${randomBytes(12).toString('base64url')}`, generated: true };
+}
+
+async function guardDatabase(env, args) {
+  const name = mongoose.connection.name;
+  if (!/demo/i.test(name)) {
+    fail(
+      `database "${name}" is not a demo database (its name must contain "demo"); nothing written`,
+    );
+  }
+  if (!/demo/i.test(env.uploadDir)) {
+    fail(`UPLOAD_DIR (${env.uploadDir}) must be a demo folder (its path must contain "demo")`);
+  }
   if (env.NODE_ENV === 'production') fail('refusing to run with NODE_ENV=production');
   if (!isLocal(env.MONGODB_URI)) fail('refusing to seed a non-local MongoDB host');
+  if (!['capture', 'disabled'].includes(env.EMAIL_PROVIDER)) {
+    fail('EMAIL_PROVIDER must be capture or disabled for the demo (no real email)');
+  }
+  if (
+    !['capture', 'disabled'].includes(env.WHATSAPP_PROVIDER) ||
+    env.DELIVERY_OWNER !== 'express'
+  ) {
+    fail('WHATSAPP_PROVIDER must be capture/disabled and DELIVERY_OWNER=express for the demo');
+  }
 
+  const db = mongoose.connection.db;
+  const marker = await db.collection(MARKER).findOne({});
+  const collections = (await db.listCollections().toArray()).map((c) => c.name);
+  let hasData = false;
+  for (const c of collections) {
+    if (c !== MARKER && (await db.collection(c).estimatedDocumentCount()) > 0) hasData = true;
+  }
+
+  if (args.reset) {
+    if (args['confirm-database'] !== name) {
+      fail(`--reset needs --confirm-database ${name} (the exact name of the database to erase)`);
+    }
+    if (hasData && !marker) fail(`"${name}" has data but no demo marker; refusing to erase it`);
+    // Drop collection by collection (a whole-database drop is asynchronous on a replica set).
+    for (const c of await db.listCollections().toArray()) {
+      if (!c.name.startsWith('system.')) await db.collection(c.name).drop();
+    }
+    for (const area of ['equipment', 'evidence']) {
+      const dir = path.join(env.uploadDir, area);
+      for (const file of await readdir(dir).catch(() => [])) await rm(path.join(dir, file));
+    }
+    console.log(`Reset: demo database "${name}" and demo uploads erased.`);
+  } else if (hasData) {
+    fail(
+      marker
+        ? `"${name}" already holds the demo (seeded ${marker.seededAt.toISOString()}); use --reset --confirm-database ${name}`
+        : `"${name}" is not empty and is not a seeded demo database; nothing written`,
+    );
+  }
+}
+
+// ---- main -------------------------------------------------------------------------
+async function main() {
+  const { values: args } = parseArgs({
+    options: { reset: { type: 'boolean', default: false }, 'confirm-database': { type: 'string' } },
+  });
+  let env;
+  try {
+    env = loadEnv({ NODE_ENV: 'development', ...process.env });
+  } catch (error) {
+    fail(error.message);
+  }
+  if (!isLocal(env.MONGODB_URI)) fail('refusing to seed a non-local MongoDB host');
+
+  mongoose.set('autoIndex', false);
   await connectDatabase(env.MONGODB_URI);
   try {
-    if (await User.exists({ email: VENDOR.email })) {
-      fail(`demo data already exists (${VENDOR.email}); reset the local database to reseed`);
+    await guardDatabase(env, args);
+    const { password, generated } = await demoPassword();
+    DEMO_PASSWORD = password;
+
+    // In-process client only (one "IP" for hundreds of calls): the global limiter would stop it.
+    const app = createApp({ ...env, API_RATE_LIMIT_MAX: 1_000_000 }); // registers every model
+    // Indexes are built explicitly, only after the guard/reset above (autoIndex is off,
+    // so no background build can race the reset).
+    for (const model of Object.values(mongoose.models)) {
+      await model.createCollection().catch(() => {});
+      await model.createIndexes();
     }
+    await mongoose.connection.db.collection(MARKER).insertOne({
+      synthetic: true,
+      seedVersion: SEED_VERSION,
+      seededAt: new Date(),
+      note: 'Synthetic demonstration data. Not real customers, inventory or money.',
+    });
 
     await createUser({ ...VENDOR, password: DEMO_PASSWORD }, 'vendor');
     for (const c of CUSTOMERS) {
@@ -352,12 +602,11 @@ async function main() {
       );
     }
 
-    const app = createApp(env);
     const vendor = await signIn(app, VENDOR.email, 'vendor');
     const customers = {};
     for (const c of CUSTOMERS) customers[c.key] = await signIn(app, c.email, 'customer');
 
-    // Catalogue: categories, equipment (with generated photos) and units.
+    // Catalogue: categories, equipment (with labelled illustrations) and units.
     const equipment = {};
     let codeNo = 100;
     for (const group of CATALOGUE) {
@@ -371,7 +620,7 @@ async function main() {
           category: category.id,
           brand: item.brand,
           model: item.model,
-          description: item.description,
+          description: `${item.description} (Demo listing — illustration, not a photo of the actual unit.)`,
           specifications: item.specs.map(([key, value]) => ({ key, value })),
           includedAccessories: item.accessories,
           pricing: item.pricing,
@@ -392,11 +641,15 @@ async function main() {
       }
     }
     const slug = (name) => equipment[name].slug;
+
+    // The shop "opened" ten weeks ago: catalogue and accounts move back as a whole.
+    const opened = 70 * DAY;
+    for (const c of ['users', 'categories', 'equipment', 'equipmentunits'])
+      await travel(c, {}, opened);
     console.log(
       `Catalogue: ${Object.keys(equipment).length} items in ${CATALOGUE.length} categories`,
     );
 
-    // Packages.
     await vendor.post('/vendor/packages', {
       name: 'Interview kit',
       description: 'One camera, a standard zoom, a key light and two wireless lavaliers.',
@@ -416,8 +669,24 @@ async function main() {
       ],
     });
 
-    const { ayesha, bilal, sana } = customers;
+    const { ayesha, bilal, sana, omar, zara } = customers;
     const line = (name, quantity = 1) => ({ equipment: slug(name), quantity });
+
+    // History for analytics: eight completed rentals over the past eight weeks.
+    const history = [
+      [omar, [line('Sony FX3 Cinema Line'), line('SanDisk Extreme PRO 128 GB SD card')], 24, 52],
+      [zara, [line('Aputure LS 600d Pro'), line('Manfrotto 504X video tripod')], 48, 45],
+      [bilal, [line('Canon EOS R5 C')], 24, 38],
+      [omar, [line('Rode Wireless PRO kit', 2)], 8, 31],
+      [ayesha, [line('Sony FE 24-70mm f/2.8 GM II'), line('Sony NP-FZ100 battery', 2)], 24, 24],
+      [zara, [line('Nanlite PavoTube II 30X kit', 4)], 24, 17],
+      [sana, [line('DJI Mavic 3 Pro')], 24, 10, 'Light scuff on one propeller guard'],
+      [bilal, [line('Sennheiser MKE 600 shotgun')], 6, 4],
+    ];
+    for (const [who, lines, hours, daysAgo, damage] of history) {
+      await historicalRental(vendor, who, lines, { hours, daysAgo, damage });
+    }
+    console.log(`History: ${history.length} completed rentals over the past 8 weeks`);
 
     // Awaiting confirmation (two).
     await book(
@@ -440,6 +709,21 @@ async function main() {
     );
     await vendor.post(`/vendor/reservations/${confirmed.id}/confirm`, {});
 
+    // The only drone is booked for a weekend; a second customer joins the waitlist for it.
+    const droneBooked = await book(
+      omar,
+      [line('DJI Mavic 3 Pro')],
+      hoursFromNow(150),
+      hoursFromNow(174),
+    );
+    await vendor.post(`/vendor/reservations/${droneBooked.id}/confirm`, {});
+    await zara.post('/customer/waitlist', {
+      startAt: hoursFromNow(150).toISOString(),
+      endAt: hoursFromNow(174).toISOString(),
+      items: [line('DJI Mavic 3 Pro')],
+      packages: [],
+    });
+
     // Rejected and cancelled.
     const rejected = await book(
       sana,
@@ -460,7 +744,7 @@ async function main() {
       reason: 'Shoot postponed',
     });
 
-    // Active rental (out with the customer now).
+    // Active rental, extended by the customer.
     const active = await book(
       bilal,
       [line('Sony FX3 Cinema Line'), line('Rode Wireless PRO kit')],
@@ -470,6 +754,39 @@ async function main() {
     await vendor.post(`/vendor/reservations/${active.id}/confirm`, {});
     await shift(active.id, new Date(Date.now() - 20 * HOUR), new Date(Date.now() + 28 * HOUR));
     await prepareAndCheckout(vendor, active.id, { payment: 22000, deposit: 95000 });
+    const newEnd = new Date(Math.ceil((Date.now() + 40 * HOUR) / HOUR) * HOUR).toISOString();
+    const { quote: extension } = await bilal.post(
+      `/customer/reservations/${active.reference}/extension-quote`,
+      { endAt: newEnd },
+    );
+    await bilal.post(
+      `/customer/reservations/${active.reference}/extend`,
+      { endAt: newEnd, quoteVersion: extension.quoteVersion },
+      idem(),
+    );
+
+    // Partial return: one of two items is back.
+    const partial = await book(
+      zara,
+      [line('Sony FE 24-70mm f/2.8 GM II'), line('Sony NP-FZ100 battery')],
+      hoursFromNow(380),
+      hoursFromNow(404),
+    );
+    await vendor.post(`/vendor/reservations/${partial.id}/confirm`, {});
+    await shift(partial.id, new Date(Date.now() - 22 * HOUR), new Date(Date.now() + 26 * HOUR));
+    const outPartial = await prepareAndCheckout(vendor, partial.id, {
+      payment: 4350,
+      deposit: 39000,
+    });
+    const lens =
+      outPartial.allocations.find((a) =>
+        /24-70/.test(a.equipment?.name ?? a.equipmentName ?? ''),
+      ) ?? outPartial.allocations[0];
+    await vendor.post(
+      `/vendor/reservations/${partial.id}/returns`,
+      { units: [{ unit: lens.unit.id, returnedAccessories: [] }] },
+      idem(),
+    );
 
     // Overdue rental (partial payment, balance owed).
     const overdue = await book(
@@ -483,7 +800,7 @@ async function main() {
     await prepareAndCheckout(vendor, overdue.id, { payment: 3000, deposit: 40000 });
     await shift(overdue.id, new Date(Date.now() - 30 * HOUR), new Date(Date.now() - 6 * HOUR));
 
-    // Returned, awaiting inspection.
+    // Returned, awaiting inspection — the customer asked support about the deposit.
     const toInspect = await book(
       ayesha,
       [line('Canon RF 50mm f/1.2L')],
@@ -497,8 +814,43 @@ async function main() {
       deposit: 30000,
     });
     await returnAll(vendor, toInspect.id, outForInspect);
+    const { issue } = await ayesha.post('/customer/support/issues', {
+      category: 'return',
+      description: 'I returned the 50mm lens this morning. When will my deposit be refunded?',
+      reservation: toInspect.reference,
+    });
+    await vendor.post(`/vendor/support/issues/${issue.reference}/respond`, {
+      message:
+        'Thanks Ayesha — the lens is in the inspection queue; we refund the deposit once it passes.',
+      status: 'in_progress',
+    });
 
-    // Completed and settled.
+    // Failed inspection → maintenance opened automatically from the inspection.
+    const damaged = await book(
+      omar,
+      [line('Manfrotto 504X video tripod')],
+      hoursFromNow(420),
+      hoursFromNow(444),
+    );
+    await vendor.post(`/vendor/reservations/${damaged.id}/confirm`, {});
+    await shift(damaged.id, new Date(Date.now() - 28 * HOUR), new Date(Date.now() + 1 * HOUR));
+    const outDamaged = await prepareAndCheckout(vendor, damaged.id, {
+      payment: 1800,
+      deposit: 12000,
+    });
+    const backDamaged = await returnAll(vendor, damaged.id, outDamaged);
+    await vendor.post(
+      `/vendor/reservations/${damaged.id}/units/${backDamaged.allocations[0].unit.id}/inspection`,
+      {
+        result: 'fail',
+        conditionGrade: 'poor',
+        damageDescription: 'Pan handle clamp cracked; fluid head drags when tilting',
+        faultDescription: 'Tilt drag on the fluid head',
+        recommendedAction: 'repair',
+      },
+    );
+
+    // Completed and settled today.
     const done = await book(
       bilal,
       [line('Nanlite PavoTube II 30X kit', 2)],
@@ -507,10 +859,7 @@ async function main() {
     );
     await vendor.post(`/vendor/reservations/${done.id}/confirm`, {});
     await shift(done.id, new Date(Date.now() - 50 * HOUR), new Date(Date.now() + 1 * HOUR));
-    const outDone = await prepareAndCheckout(vendor, done.id, {
-      payment: 5000,
-      deposit: 30000,
-    });
+    const outDone = await prepareAndCheckout(vendor, done.id, { payment: 5000, deposit: 30000 });
     const back = await returnAll(vendor, done.id, outDone);
     for (const a of back.allocations) {
       await vendor.post(`/vendor/reservations/${done.id}/units/${a.unit.id}/inspection`, {
@@ -526,27 +875,82 @@ async function main() {
     );
     await vendor.post(`/vendor/reservations/${done.id}/complete`, { note: 'Returned clean.' });
 
-    // A unit in maintenance (one with no upcoming bookings: the API refuses
-    // otherwise unless a fault hold is confirmed).
+    // Maintenance history: a microphone repaired and returned to service.
     const units = await vendor.get(
       `/vendor/equipment/${equipment['Sennheiser MKE 600 shotgun'].id}/units`,
     );
-    const unitList = units.items ?? units.units ?? [];
-    const spare = unitList.find((u) => u.status === 'available');
+    const spare = (units.items ?? units.units ?? []).find((u) => u.status === 'available');
     if (spare) {
-      await vendor.post('/vendor/maintenance', {
+      const { maintenance } = await vendor.post('/vendor/maintenance', {
         unit: spare.id,
         fault: 'Crackle on the XLR output; capsule and connector need checking.',
         estimatedCost: 3000,
       });
+      await vendor.post(`/vendor/maintenance/${maintenance.id}/start`, {});
+      await vendor.post(`/vendor/maintenance/${maintenance.id}/notes`, {
+        text: 'Re-soldered the XLR connector; capsule fine.',
+      });
+      await vendor.post(`/vendor/maintenance/${maintenance.id}/complete`, {
+        conditionVerified: true,
+        conditionGrade: 'good',
+        outcome: 'restore',
+        actualCost: 2500,
+        notes: 'Tested on a recorder: clean signal.',
+      });
     }
 
-    console.log('Reservations: 2 awaiting confirmation, 1 confirmed, 1 rejected, 1 cancelled,');
-    console.log('              1 active, 1 overdue, 1 awaiting inspection, 1 completed');
+    // A resolved support request.
+    const { issue: resolved } = await bilal.post('/customer/support/issues', {
+      category: 'pickup',
+      description: 'Can someone else collect my booking with my reference number?',
+    });
+    await vendor.post(`/vendor/support/issues/${resolved.reference}/respond`, {
+      message: 'Yes — please send their name in advance; they show the reference and their CNIC.',
+      status: 'resolved',
+    });
+
+    // Automation: events → in-app notifications and CAPTURED messages (nothing sent).
+    for (let i = 0; i < 3; i += 1) {
+      await runAutomationCycle({ env, providers: app.locals.providers, worker: 'demo-seed' });
+    }
+
+    const audit = await runIntegrityAudit();
+    if (audit.summary.inconsistency > 0) {
+      console.error(
+        JSON.stringify(audit.findings.filter((f) => f.classification === 'inconsistency')),
+      );
+      fail(`integrity audit found ${audit.summary.inconsistency} inconsistencies`);
+    }
+    const db = mongoose.connection.db;
+    const count = (c, f = {}) => db.collection(c).countDocuments(f);
     console.log(
-      `Done. Vendor ${VENDOR.email}; customers ${CUSTOMERS.map((c) => c.email).join(', ')}`,
+      JSON.stringify({
+        database: mongoose.connection.name,
+        reservations: await count('reservations'),
+        ledgerEntries: await count('ledgerentries'),
+        inspections: await count('inspections'),
+        maintenance: await count('maintenancerecords'),
+        waitlist: await count('waitlistentries'),
+        support: await count('supportissues'),
+        notifications: await count('notifications'),
+        capturedMessages: await count('capturedmessages'),
+        jobs: await count('notificationjobs'),
+        integrity: audit.summary,
+      }),
     );
-    console.log('Password: see DEMO_PASSWORD in backend/scripts/seed-demo.js');
+    console.log(`Vendor ${VENDOR.email}; customers ${CUSTOMERS.map((c) => c.email).join(', ')}`);
+    if (generated) {
+      await writeFile(
+        CREDENTIALS_FILE,
+        `# Local demo accounts (synthetic, git-ignored). Seeded ${new Date().toISOString()}\n` +
+          `DEMO_PASSWORD=${DEMO_PASSWORD}\n`,
+        { mode: 0o600 },
+      );
+      console.log(`Generated demo password (shown once): ${DEMO_PASSWORD}`);
+      console.log(`Also saved to ${CREDENTIALS_FILE} (git-ignored).`);
+    } else {
+      console.log('Password: the DEMO_PASSWORD you set.');
+    }
   } finally {
     await disconnectDatabase();
   }

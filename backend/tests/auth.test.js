@@ -264,6 +264,9 @@ describe('session cookie', () => {
         NODE_ENV: 'production',
         JWT_SECRET: 'prod-like-jwt-secret-0123456789abcdef012345678',
         CSRF_SECRET: 'prod-like-csrf-secret-0123456789abcdef01234567',
+        // Phase 10D: production refuses http/localhost origins (CFG-10A-02).
+        CLIENT_ORIGINS: 'https://rentals.rentflow-shop.app',
+        APP_BASE_URL: 'https://rentals.rentflow-shop.app',
       }),
     );
     const email = uniqueEmail();

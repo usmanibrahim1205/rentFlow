@@ -160,7 +160,6 @@ export function financeView(overrides = {}) {
     summary: {
       currency: 'PKR',
       charges: 0,
-      revenue: 0,
       paid: 0,
       balance: 0,
       expectedBalance: 0,

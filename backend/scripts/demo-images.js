@@ -26,11 +26,32 @@ export const SHAPES = {
     <path d="M520 420 L330 300 M680 420 L870 300 M520 490 L330 610 M680 490 L870 610" stroke="#2b2b2b" stroke-width="22"/>
     <ellipse cx="330" cy="300" rx="110" ry="18" fill="#3a3a3a"/><ellipse cx="870" cy="300" rx="110" ry="18" fill="#3a3a3a"/>
     <ellipse cx="330" cy="610" rx="110" ry="18" fill="#3a3a3a"/><ellipse cx="870" cy="610" rx="110" ry="18" fill="#3a3a3a"/>`,
+  // Phase 10D accessories.
+  card: `<rect x="450" y="230" width="300" height="400" rx="18" fill="#1d1d1d"/>
+    <path d="M450 300 L520 230 L450 230 Z" fill="${'#e9e6df'}"/>
+    <rect x="480" y="300" width="240" height="120" rx="8" fill="#c8f34b"/>
+    <rect x="490" y="560" width="22" height="50" fill="#d9b44a"/><rect x="525" y="560" width="22" height="50" fill="#d9b44a"/>
+    <rect x="560" y="560" width="22" height="50" fill="#d9b44a"/><rect x="595" y="560" width="22" height="50" fill="#d9b44a"/>`,
+  battery: `<rect x="400" y="300" width="400" height="260" rx="22" fill="#1d1d1d"/>
+    <rect x="430" y="330" width="200" height="60" rx="8" fill="#3a3a3a"/>
+    <rect x="700" y="520" width="60" height="30" fill="#5b6470"/><circle cx="470" cy="500" r="18" fill="#c8f34b"/>`,
+  tripod: `<rect x="520" y="200" width="160" height="90" rx="14" fill="#1d1d1d"/>
+    <rect x="680" y="230" width="190" height="22" rx="11" fill="#2b2b2b"/>
+    <path d="M600 290 L420 780 M600 290 L600 790 M600 290 L780 780" stroke="#2b2b2b" stroke-width="26" stroke-linecap="round"/>`,
 };
 
-export async function productImage(shape, tone) {
+/**
+ * A 1200 × 900 JPEG drawing. `label` (default on) prints "ILLUSTRATION" on the
+ * picture so demo pictures are never mistaken for photographs of real units.
+ */
+export async function productImage(shape, tone, { label = true } = {}) {
+  const caption = label
+    ? `<rect x="24" y="24" width="270" height="56" rx="10" fill="#000" opacity="0.55"/>
+       <text x="159" y="61" text-anchor="middle" font-family="Arial, Helvetica, sans-serif"
+         font-size="26" font-weight="700" letter-spacing="3" fill="#fff">ILLUSTRATION</text>`
+    : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900">
     <rect width="1200" height="900" fill="${tone}"/>
-    <rect y="760" width="1200" height="140" fill="#000" opacity="0.06"/>${SHAPES[shape]}</svg>`;
+    <rect y="760" width="1200" height="140" fill="#000" opacity="0.06"/>${SHAPES[shape]}${caption}</svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
 }

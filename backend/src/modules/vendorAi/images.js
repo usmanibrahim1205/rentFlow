@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
+import { imageProcessingStatus } from '../../config/dependencySafety.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { detectImageType, MAX_IMAGE_BYTES } from '../../middleware/imageUpload.js';
 
@@ -19,7 +20,21 @@ import { detectImageType, MAX_IMAGE_BYTES } from '../../middleware/imageUpload.j
 const MAX_EDGE = 1280;
 const MAX_INPUT_PIXELS = 40_000_000;
 
-export async function prepareImage(storage, record, { maxBytes }) {
+export async function prepareImage(
+  storage,
+  record,
+  { maxBytes, isProduction = false, status = imageProcessingStatus() },
+) {
+  // DEP-10A-01 defence in depth: production refuses to start with an unpatched
+  // sharp (config/dependencySafety.js); should that ever be bypassed, the
+  // decoder is still not reached.
+  if (isProduction && !status.patched) {
+    throw new ApiError(
+      503,
+      'IMAGE_ANALYSIS_UNAVAILABLE',
+      'Image analysis is unavailable until the image library is updated. The normal inspection workflow is unaffected.',
+    );
+  }
   let original;
   try {
     original = await readFile(storage.pathFor(record.key));

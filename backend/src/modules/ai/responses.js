@@ -166,11 +166,21 @@ export function asciiDigits(value) {
   );
 }
 
+/**
+ * Phase 10D: reservation references (RF-XXXXXX) are identifiers, not money. Without this,
+ * a reference such as RF-DRS8FV or RF-PKR5AB was read as "Rs 8" / "PKR 5" and a correct
+ * answer was rejected (about 0.13 % of random references; found by an intermittent
+ * DET-SUP-01 failure). Replaced by spaces of the same length so positions are preserved.
+ */
+const REFERENCE_TOKEN = /\bRF-[23456789A-HJKMNP-Z]{6}\b/gi;
+const withoutReferences = (value) =>
+  asciiDigits(value).replace(REFERENCE_TOKEN, (ref) => ' '.repeat(ref.length));
+
 /** Amounts of money mentioned in text (as integers). */
 export function moneyMentions(value) {
   const found = [];
   for (const pattern of MONEY) {
-    for (const match of asciiDigits(value).matchAll(pattern)) {
+    for (const match of withoutReferences(value).matchAll(pattern)) {
       const n = Number(match[1].replace(/[,،٬]/g, ''));
       if (Number.isFinite(n)) found.push(n);
     }
@@ -182,7 +192,7 @@ export function moneyMentions(value) {
 function moneyMentionsAt(value) {
   const found = [];
   for (const pattern of MONEY) {
-    for (const match of asciiDigits(value).matchAll(pattern)) {
+    for (const match of withoutReferences(value).matchAll(pattern)) {
       const n = Number(match[1].replace(/[,،٬]/g, ''));
       if (Number.isFinite(n))
         found.push({ amount: n, index: match.index, end: match.index + match[0].length });
@@ -423,6 +433,49 @@ const NEGATED = /\b(?:not|isn't|aren't|nahi|nahin)\b|نہیں|(?:^|\s)نہ(?=\s|
 
 const AVAILABILITY_CLAIM =
   /\b(?:is|are|it's|they're)\s+(?:currently\s+)?available\b|\bavailable\s+(?:for|on|during)\s+(?:your|these|those|the)\b|\bavailable\s+(?:hai|hain|he|hy)\b|\bdastiyab\b|دستیاب/i;
+
+/**
+ * Phase 10D — narrow factual grounding for two physical properties the Phase 10C
+ * live run stated from general knowledge (L-CMP-01 "heavier", L-ESS-01 "no
+ * built-in storage"). A claim about weight, or about built-in/internal storage,
+ * is accepted only when a cited item's recorded specifications support it.
+ * Sentences that say the fact is not recorded / cannot be confirmed are honest
+ * and pass. This does not (and cannot) validate arbitrary statements.
+ */
+const PHYSICAL_CLAIMS = [
+  {
+    label: 'weight',
+    claim: /\b(?:heavier|lighter|heaviest|lightest|weighs|weighing|weight of)\b/i,
+    // Only a recorded weight counts (not e.g. a tripod's "Max load 8 kg").
+    supported: (view) => view.specifications.some((s) => /weight|mass/i.test(s.key)),
+  },
+  {
+    label: 'built-in storage',
+    claim: /\b(?:built[- ]in|in[- ]built|internal|onboard)\s+(?:storage|memory)\b/i,
+    supported: (view) =>
+      [view.description ?? '', ...view.specifications.map((s) => `${s.key} ${s.value}`)].some(
+        (text) =>
+          /\b(?:built[- ]in|in[- ]built|internal|onboard)\s+(?:storage|memory)\b/i.test(text),
+      ),
+  },
+];
+const UNCERTAIN =
+  /\b(?:not (?:recorded|listed|stated|specified|in the catalogue)|(?:can(?:no|')t|unable to) (?:confirm|verify|say)|unknown|no (?:weight|storage) (?:is |was )?(?:recorded|listed))\b/i;
+
+export function unsupportedPhysicalClaims(message, views) {
+  const problems = [];
+  for (const sentence of String(message).split(/(?<=[.!?\n۔؟])/)) {
+    if (UNCERTAIN.test(sentence)) continue;
+    for (const rule of PHYSICAL_CLAIMS) {
+      if (rule.claim.test(sentence) && !views.some(rule.supported)) {
+        problems.push(
+          `message: the catalogue records no ${rule.label} for the cited items — do not state it (say it is not recorded instead)`,
+        );
+      }
+    }
+  }
+  return [...new Set(problems)];
+}
 
 /** Every number appearing anywhere in tool results (verified amounts). */
 export function collectNumbers(value, into = new Set()) {
@@ -885,6 +938,13 @@ export async function groundResponse(
       budget,
       budgetCheck,
     }),
+  );
+
+  problems.push(
+    ...unsupportedPhysicalClaims(
+      message,
+      citedViews.map((c) => c.view),
+    ),
   );
 
   // Availability claims must be backed by checks of the cited items (or a cited own rental).

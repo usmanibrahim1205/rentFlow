@@ -96,7 +96,7 @@ function Queue({ name, count, items }) {
  * `/vendor` — the operational work queue (Phase 9D): a handful of key
  * figures, what needs attention (only non-zero signals), today's schedule,
  * then the remaining queues. All figures are the dashboard API's own counts;
- * no revenue (that is Analytics).
+ * no money totals (charges and cash collected are in Analytics).
  */
 export default function VendorDashboardPage() {
   const dashboard = useResource((signal) => operationsApi.dashboard({ signal }), 'dashboard');
@@ -242,7 +242,7 @@ export default function VendorDashboardPage() {
                 to="/vendor/analytics"
                 className="text-xs text-muted underline underline-offset-2"
               >
-                Revenue and trends are in Analytics
+                Charges, payments and trends are in Analytics
               </Link>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">

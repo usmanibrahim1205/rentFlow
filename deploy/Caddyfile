@@ -1,0 +1,26 @@
+# RentFlow — HTTPS reverse proxy (Phase 10D). PREPARED, NOT YET EXECUTED.
+# Caddy obtains and renews the certificate for RENTFLOW_DOMAIN automatically
+# (ports 80 and 443 must reach the VM; DNS must point at it).
+{$RENTFLOW_DOMAIN} {
+	encode zstd gzip
+
+	# Request bodies: JSON is limited to 100 kB and images to 5 MB by the app itself;
+	# this outer bound only stops oversized uploads early.
+	request_body {
+		max_size 6MB
+	}
+
+	# Caddy REPLACES X-Forwarded-For with the real peer address by default (it does not
+	# trust client-supplied values), and sets X-Forwarded-Proto=https. RentFlow trusts
+	# these only from this proxy's fixed address (TRUST_PROXY in compose.production.yml).
+	reverse_proxy rentflow:5000 {
+		health_uri /api/v1/health/ready
+		health_interval 30s
+	}
+
+	# HSTS and the other security headers are set by the app (Helmet).
+	log {
+		output stdout
+		format json
+	}
+}

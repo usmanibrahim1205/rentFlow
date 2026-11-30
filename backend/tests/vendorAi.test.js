@@ -212,6 +212,9 @@ describe('AI inspection assistance', () => {
     expect(withExif.includes(Buffer.from('SECRET-OWNER-GPS'))).toBe(true);
     const key = await upload(rental.id, unitId, 'return', withExif, 'image/jpeg');
     const file = path.join(ctx.env.uploadDir, 'evidence', key);
+    // Phase 10D: private evidence is stored exactly as recorded (only public catalogue
+    // photos are re-encoded); its metadata stays available to staff.
+    expect(Buffer.compare(await readFile(file), withExif)).toBe(0);
     const hashBefore = createHash('sha256')
       .update(await readFile(file))
       .digest('hex');

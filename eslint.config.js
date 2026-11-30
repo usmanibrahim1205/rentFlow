@@ -61,6 +61,8 @@ export default defineConfig([
       'e2e/**/*.js',
       'e2e-screens/**/*.js',
       'e2e-perf/**/*.js',
+      'e2e-production/**/*.js',
+      'e2e-demo/**/*.js',
       'integrations/**/*.{js,mjs}',
     ],
     languageOptions: { globals: globals.node },
@@ -71,6 +73,8 @@ export default defineConfig([
       'e2e/**/*.spec.js',
       'e2e-screens/**/*.spec.js',
       'e2e-perf/**/*.spec.js',
+      'e2e-production/**/*.spec.js',
+      'e2e-demo/**/*.spec.js',
       // Phase 10B screenshot harness (Node script driving a browser).
       'e2e-screens/**/*.mjs',
     ],

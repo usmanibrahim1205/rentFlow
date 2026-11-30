@@ -1,0 +1,105 @@
+# RentFlow — single Linux VM, Docker Compose (Phase 10D recommended topology).
+# PREPARED, NOT YET EXECUTED: Docker was not available on the development machine.
+# Read docs/DEPLOYMENT-GUIDE.md first. Nothing here is deployed or authorised yet.
+#
+#   docker compose -f deploy/compose.production.yml --env-file deploy/env/compose.env up -d
+#
+# Network boundaries:
+#   - only Caddy publishes ports (80/443) to the internet;
+#   - RentFlow, MongoDB and n8n are on internal networks with no published ports;
+#   - the n8n editor is reachable only through an SSH tunnel to 127.0.0.1:5678.
+name: rentflow
+
+services:
+  caddy:
+    image: caddy:2.10.2
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - RENTFLOW_DOMAIN=${RENTFLOW_DOMAIN:?set RENTFLOW_DOMAIN}
+    networks:
+      edge:
+        # Fixed address: RentFlow trusts X-Forwarded-For from THIS proxy only (TRUST_PROXY).
+        ipv4_address: 172.28.0.10
+    depends_on:
+      - rentflow
+
+  rentflow:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: rentflow:${RENTFLOW_IMAGE_TAG:?set RENTFLOW_IMAGE_TAG (e.g. the git sha)}
+    restart: unless-stopped
+    env_file: ./env/rentflow.production.env
+    environment:
+      - TRUST_PROXY=172.28.0.10
+      - UPLOAD_DIR=/data/uploads
+    volumes:
+      - uploads:/data/uploads
+    networks: [edge, internal]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    stop_grace_period: 20s
+
+  mongo:
+    # Single-node replica set: provides TRANSACTIONS, not high availability.
+    image: mongo:8.0
+    restart: unless-stopped
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--keyFile', '/etc/mongo/keyfile', '--auth']
+    env_file: ./env/mongo.env
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo/keyfile:/etc/mongo/keyfile:ro
+      - ./mongo/init-replica-set.js:/docker-entrypoint-initdb.d/01-init.js:ro
+    networks: [internal]
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ ping: 1 }).ok']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    # Pinned (the version verified in Phase 10B). Optional: only with DELIVERY_OWNER=n8n.
+    image: docker.n8n.io/n8nio/n8n:2.49.6
+    restart: unless-stopped
+    profiles: ['n8n']
+    env_file: ./env/n8n.env
+    environment:
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - GENERIC_TIMEZONE=Asia/Karachi
+      - TZ=Asia/Karachi
+      - RENTFLOW_API_URL=http://rentflow:5000/api/v1
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=336
+    ports:
+      # Loopback only: open it with `ssh -L 5678:127.0.0.1:5678 <vm>`.
+      - '127.0.0.1:5678:5678'
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ../integrations/n8n/workflows:/workflows:ro
+    networks: [internal]
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+  internal:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  uploads:
+  mongo_data:
+  n8n_data:
