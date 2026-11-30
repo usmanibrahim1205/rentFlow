@@ -5,14 +5,21 @@
   "type": "module",
   "main": "src/server.js",
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env src/server.js",
+    "dev": "node --watch --env-file-if-exists=.env src/server.js --default-env=development",
     "start": "node --env-file-if-exists=.env src/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "vendor:create": "node --env-file-if-exists=.env scripts/create-vendor.js",
     "db:dev": "node scripts/dev-mongo.js",
-    "seed:demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
-    "integrity:audit": "node --env-file-if-exists=.env scripts/integrity-audit.js"
+    "seed:demo": "node --env-file-if-exists=.env.demo scripts/seed-demo.js",
+    "integrity:audit": "node --env-file-if-exists=.env scripts/integrity-audit.js",
+    "vendor:provision": "node --env-file-if-exists=.env scripts/provision-vendor.js",
+    "db:backup": "node --env-file-if-exists=.env scripts/backup.js",
+    "db:restore": "node --env-file-if-exists=.env scripts/restore.js",
+    "verify:production": "node scripts/verify-production.js",
+    "demo:seed": "node --env-file=.env.demo scripts/seed-demo.js",
+    "demo:start": "node --env-file=.env.demo src/server.js",
+    "db:demo": "node scripts/dev-mongo.js --port 27018 --data .mongodb-demo"
   },
   "dependencies": {
     "argon2": "^0.45.2",

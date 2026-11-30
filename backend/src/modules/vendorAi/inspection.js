@@ -375,7 +375,10 @@ export function createInspectionAssistant({ env, provider, storage }) {
     const prepared = [];
     let payload = 0;
     for (const item of [...before, ...after]) {
-      const image = await prepareImage(storage, item.record, { maxBytes: env.AI_MAX_IMAGE_BYTES });
+      const image = await prepareImage(storage, item.record, {
+        maxBytes: env.AI_MAX_IMAGE_BYTES,
+        isProduction: env.isProduction,
+      });
       payload += image.bytes;
       if (payload > env.AI_MAX_IMAGE_PAYLOAD_BYTES) {
         throw new ApiError(

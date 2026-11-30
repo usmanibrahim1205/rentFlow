@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -14,6 +15,56 @@ import { createProviders } from './modules/automation/providers.js';
 import { createAiProvider } from './modules/ai/ai.routes.js';
 import { createVendorAiProviders } from './modules/vendorAi/vendorAi.routes.js';
 import { ApiError } from './utils/ApiError.js';
+
+// Paths the SPA fallback must never answer: API, uploads (incl. private evidence) and
+// the hashed build assets (a missing chunk must fail loudly, not load index.html).
+const NON_SPA_PREFIX = /^\/(?:api|uploads|assets)(?:\/|$)/;
+
+/**
+ * Serves the production React build at the same origin as the API:
+ *   - /assets/* (content-hashed by Vite): cached for a year, immutable;
+ *   - other files (favicon, fonts…): short cache;
+ *   - index.html and every client-side route: `no-cache`, so a new release is
+ *     picked up on the next navigation;
+ *   - GET/HEAD navigations to unknown paths get index.html (client routing),
+ *     but never paths under /api or /uploads, which keep their JSON 404, and
+ *     never requests for a missing file with an extension (e.g. /assets/x.js).
+ * No directory listings, no dotfiles.
+ */
+function mountFrontend(app, distDir) {
+  const indexFile = path.join(distDir, 'index.html');
+  if (!existsSync(indexFile)) {
+    throw new Error(`FRONTEND_DIST_DIR has no index.html (${distDir}); run npm run build first`);
+  }
+  app.use(
+    express.static(distDir, {
+      index: false,
+      dotfiles: 'ignore',
+      redirect: false,
+      setHeaders(res, file) {
+        const relative = path.relative(distDir, file).split(path.sep).join('/');
+        res.set(
+          'Cache-Control',
+          relative.startsWith('assets/')
+            ? 'public, max-age=31536000, immutable'
+            : relative === 'index.html'
+              ? 'no-cache'
+              : 'public, max-age=3600',
+        );
+      },
+    }),
+  );
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    // Not for API/uploads, files (x.js) or dot-paths (/.env, /.git/…): those stay 404.
+    if (NON_SPA_PREFIX.test(req.path) || path.extname(req.path) || /\/\./.test(req.path)) {
+      return next();
+    }
+    if (!req.accepts('html')) return next();
+    res.set('Cache-Control', 'no-cache');
+    return res.sendFile(indexFile);
+  });
+}
 
 /**
  * Builds the Express application. It neither opens a port nor connects to
@@ -45,6 +96,11 @@ export function createApp(
   const app = express();
 
   app.set('env', env.NODE_ENV);
+  // CFG-10A-01: false (direct exposure) unless TRUST_PROXY names the proxy hops/addresses.
+  // req.ip (rate limits) and req.protocol come from X-Forwarded-* only through a trusted proxy.
+  app.set('trust proxy', env.trustProxy ?? false);
+  // Readiness state; server.js records the transaction check and shutdown here.
+  app.locals.runtime = { transactions: null, shuttingDown: false };
   app.locals.providers = providers;
   app.locals.aiProvider = aiProvider;
   app.locals.vendorAiProviders = vendorAiProviders;
@@ -118,6 +174,9 @@ export function createApp(
       express.static(imageStorage.directory, { index: false, dotfiles: 'deny', redirect: false }),
     );
   }
+
+  // Same-origin deployment (Phase 10D): the built SPA from FRONTEND_DIST_DIR.
+  if (env.frontendDistDir) mountFrontend(app, env.frontendDistDir);
 
   app.use(notFound);
   app.use(createErrorHandler({ isProduction: env.isProduction }));

@@ -127,7 +127,7 @@ export function computeLateFee(expectedReturnAt, returnedAt, lateFeePolicy) {
  * Financial position computed from the append-only ledger.
  *
  *   charges  = rental + extensions + late fees + damage + missing accessories
- *              + adjustment charges − adjustment credits      (revenue)
+ *              + adjustment charges − adjustment credits      (charges; not recognised revenue)
  *   paid     = rental payments + deposit deductions − refunds
  *   balance  = charges − paid        (> 0 customer owes, < 0 refund due)
  *   deposit held = collected − deducted − refunded   (never counted as revenue)
@@ -159,7 +159,6 @@ export function summarizeLedger(entries, reservation) {
     currency: 'PKR',
     totals,
     charges,
-    revenue: charges,
     paid,
     balance: charges - paid,
     expectedBalance: charges + agreedRentalNotPosted - paid,

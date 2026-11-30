@@ -12,6 +12,7 @@ import mongoose from 'mongoose';
 import { AiMessage, AiRequestLog } from '../src/modules/ai/ai.models.js';
 import { createMockAiProvider } from '../src/modules/ai/mockProvider.js';
 import { AiProviderError, createScriptedAiProvider } from '../src/modules/ai/providers.js';
+import { moneyMentions, unsupportedPhysicalClaims } from '../src/modules/ai/responses.js';
 import { toolDeclarations } from '../src/modules/ai/tools.js';
 import { EquipmentUnit } from '../src/modules/inventory/unit.model.js';
 import { Equipment } from '../src/modules/inventory/equipment.model.js';
@@ -405,6 +406,41 @@ describe('missing essentials', () => {
     expect(answer.structured.missingEssentials).toEqual([]);
   });
 
+  it('[DET-ESS-07] Phase 10D (L-ESS-01): "no built-in storage" from general knowledge is rejected', async () => {
+    scripted(
+      callTool('getEquipmentDetails', { equipment: slug('camera') }),
+      respondWith({
+        message: `The ${name('camera')} does not ship with built-in storage, so plan for a memory card.`,
+        missingEssentials: [],
+      }),
+      respondWith({
+        message: `The ${name('camera')} record lists no memory card among its included accessories.`,
+        missingEssentials: [],
+      }),
+    );
+    const res = await ask(alice.api, 'What am I missing?', {
+      intent: 'missing_essentials',
+      selection: { items: [{ equipment: slug('camera'), quantity: 1 }] },
+    });
+    expect(answerOf(res).status).toBe('ok');
+    expect((await rejections(res)).join(' ')).toMatch(/records no built-in storage/);
+  });
+
+  it('[DET-ESS-08] Phase 10D: a recorded specification supports the physical claim', () => {
+    const view = {
+      description: 'Recorder with 32 GB internal storage.',
+      specifications: [{ key: 'Weight', value: '650 g' }],
+    };
+    expect(
+      unsupportedPhysicalClaims('It weighs 650 g and has 32 GB of internal storage.', [view]),
+    ).toEqual([]);
+    expect(
+      unsupportedPhysicalClaims('It is lighter than the other one.', [
+        { description: '', specifications: [{ key: 'Max load', value: '8 kg' }] },
+      ]),
+    ).toHaveLength(1);
+  });
+
   it('[DET-ESS-03] an item already in the cart is never suggested again', async () => {
     scripted(
       search('memory card tripod'),
@@ -590,6 +626,26 @@ describe('contextual comparison', () => {
     expect(await rejections(res)).toEqual([]);
   });
 
+  it('[DET-CMP-08] Phase 10D (L-CMP-01): "heavier" without a recorded weight is rejected; the honest answer passes', async () => {
+    const comparison = { equipment: [slug('camera'), slug('budgetCamera')] };
+    scripted(
+      callTool('compareEquipment', comparison),
+      respondWith({
+        message: `The ${name('camera')} is heavier, so the ${name('budgetCamera')} suits a beginner.`,
+        comparison,
+      }),
+      respondWith({
+        message: `The ${name('budgetCamera')} is described as lightweight; I cannot confirm which one is lighter because no weight is recorded.`,
+        comparison,
+      }),
+    );
+    const res = await ask(alice.api, 'Which is lighter?', compareContext());
+    expect(answerOf(res).status).toBe('ok');
+    expect((await rejections(res)).join(' ')).toMatch(/records no weight for the cited items/);
+    expect(answerOf(res).text).not.toMatch(/is heavier/);
+    expect(answerOf(res).text).toMatch(/no weight is recorded/);
+  });
+
   it('[DET-CMP-05] correct bound figures for both items in one sentence pass', async () => {
     const comparison = { equipment: [slug('camera'), slug('budgetCamera')] };
     scripted(
@@ -752,6 +808,22 @@ describe('alternatives and replacements', () => {
 // ---- rental support ------------------------------------------------------------------------------
 
 describe('rental support', () => {
+  it('[DET-SUP-06] Phase 10D: a reservation reference is never read as an amount (RF-DRS8FV ≠ "Rs 8")', () => {
+    // Found by an intermittent DET-SUP-01 failure: ~0.13 % of random references contain
+    // "RS"/"PKR" next to a digit and were parsed as money, rejecting a correct answer.
+    expect(moneyMentions('RF-DRS8FV is confirmed. The deposit is Rs 10,000.')).toEqual([10000]);
+    expect(moneyMentions('RF-PKR5AB and RF-ZW68RS: PKR 300 due.')).toEqual([300]);
+    expect(moneyMentions('Rs 8 for the strap')).toEqual([8]); // real amounts still count
+    const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+    for (let i = 0; i < 5000; i += 1) {
+      let ref = 'RF-';
+      for (let j = 0; j < 6; j += 1) ref += alphabet[(i * 7 + j * 13 + i * j) % alphabet.length];
+      expect(moneyMentions(`${ref} is awaiting confirmation. Deposit Rs 10,000.`), ref).toEqual([
+        10000,
+      ]);
+    }
+  });
+
   let confirmed;
   let overdue;
   beforeAll(async () => {

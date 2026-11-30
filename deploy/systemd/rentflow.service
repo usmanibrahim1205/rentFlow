@@ -1,0 +1,30 @@
+# RentFlow API + workers as a systemd service (VM without Docker) — Phase 10D.
+# PREPARED, NOT YET EXECUTED. Install as /etc/systemd/system/rentflow.service.
+# Assumes the code in /opt/rentflow (git checkout at a release tag), `npm ci --omit=dev`
+# and `npm run build` done, and the environment in /etc/rentflow/rentflow.env (chmod 600).
+[Unit]
+Description=RentFlow API and background workers
+After=network-online.target mongod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rentflow
+Group=rentflow
+WorkingDirectory=/opt/rentflow
+EnvironmentFile=/etc/rentflow/rentflow.env
+ExecStart=/usr/bin/node backend/src/server.js
+# server.js handles SIGTERM: readiness 503, stop workers, finish requests, close MongoDB.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rentflow/uploads /opt/rentflow/backend/logs
+
+[Install]
+WantedBy=multi-user.target

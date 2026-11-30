@@ -16,12 +16,19 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { MongoBinary } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 
-const PORT = Number(process.env.DEV_MONGO_PORT ?? 27017);
+// Phase 10D: `--port` / `--data` start a SEPARATE instance (e.g. the demo database:
+// `npm run db:demo -w backend` = port 27018, data in backend/.mongodb-demo).
+const { values: args } = parseArgs({
+  options: { port: { type: 'string' }, data: { type: 'string' } },
+});
+const PORT = Number(args.port ?? process.env.DEV_MONGO_PORT ?? 27017);
 const REPLICA_SET = 'rs0';
-const dbPath = fileURLToPath(new URL('../.mongodb-data', import.meta.url));
+const BACKEND = fileURLToPath(new URL('..', import.meta.url));
+const dbPath = path.resolve(BACKEND, args.data ?? '.mongodb-data');
 
 const binary = await MongoBinary.getPath();
 await mkdir(dbPath, { recursive: true });

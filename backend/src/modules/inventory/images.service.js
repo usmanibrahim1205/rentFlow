@@ -1,3 +1,4 @@
+import { sanitizePublicImage } from '../../storage/publicImage.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { Equipment, MAX_IMAGES } from './equipment.model.js';
@@ -21,11 +22,13 @@ export function createImagesService(storage, logger = console) {
   }
 
   return {
-    async add(equipmentId, { buffer, size, extension, contentType }) {
+    async add(equipmentId, upload) {
       if (!(await Equipment.exists({ _id: equipmentId }))) {
         throw ApiError.notFound('Equipment not found');
       }
 
+      // Public catalogue photo: re-encoded without metadata before it is stored.
+      const { buffer, size, extension, contentType } = await sanitizePublicImage(upload);
       const key = await storage.save(buffer, extension);
       try {
         // Atomic: only pushes while fewer than MAX_IMAGES images exist.

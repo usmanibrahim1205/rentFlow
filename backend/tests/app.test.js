@@ -15,11 +15,18 @@ describe('GET /api/v1/health', () => {
       status: 'ok',
       service: 'rentflow-api',
       apiVersion: 'v1',
-      environment: 'test',
       database: { state: 'disconnected', connected: false },
     });
-    expect(typeof res.body.uptimeSeconds).toBe('number');
     expect(new Date(res.body.timestamp).toString()).not.toBe('Invalid Date');
+    // Phase 10D (CFG-10A-04): no environment, uptime or other infrastructure detail.
+    expect(Object.keys(res.body).sort()).toEqual([
+      'apiVersion',
+      'database',
+      'service',
+      'status',
+      'timestamp',
+    ]);
+    expect(Object.keys(res.body.database).sort()).toEqual(['connected', 'state']);
   });
 
   it('reports not-ready (503) while MongoDB is disconnected', async () => {

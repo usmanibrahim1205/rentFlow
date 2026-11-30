@@ -45,3 +45,12 @@ design-review/
 frontend/dist-perf/
 .perf-baseline/
 frontend/dist-perf-baseline/
+
+# Phase 10D: demo environment, generated demo credentials, demo uploads, operator logs
+!backend/.env.demo.example
+backend/.demo-credentials.local
+backend/uploads-demo/
+backups/
+deploy/env/*.env
+deploy/mongo/keyfile
+backend/.mongodb-demo/

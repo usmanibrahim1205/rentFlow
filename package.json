@@ -26,7 +26,9 @@
     "test:frontend": "npm run test -w frontend",
     "test:e2e": "playwright test",
     "design:screens": "playwright test -c playwright.screens.config.js",
-    "perf:measure": "playwright test -c playwright.perf.config.js"
+    "perf:measure": "playwright test -c playwright.perf.config.js",
+    "test:production-build": "playwright test -c playwright.production.config.js",
+    "verify:production": "npm run verify:production -w backend --"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

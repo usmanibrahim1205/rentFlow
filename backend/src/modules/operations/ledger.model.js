@@ -9,7 +9,8 @@ import mongoose from 'mongoose';
  * All amounts are positive whole PKR; the entry TYPE says which way money moves.
  */
 export const LEDGER_TYPES = Object.freeze({
-  // Charges (what the customer owes). Revenue — refundable deposits are not.
+  // Charges (what the customer owes). RentFlow records charges and cash, not recognised
+  // revenue; refundable deposits are never charges.
   rental_charge: 'charge',
   extension_charge: 'charge',
   late_fee: 'charge',

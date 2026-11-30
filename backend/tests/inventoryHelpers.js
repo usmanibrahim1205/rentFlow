@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import sharp from 'sharp';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -120,15 +121,18 @@ export async function makeUnit(vendor, equipmentId, overrides = {}) {
   return res.body.unit;
 }
 
-// Minimal files that pass the magic-byte check.
-export const PNG = Buffer.concat([
+// Small REAL images. Since Phase 10D public equipment photos are decoded and
+// re-encoded (metadata stripped), so a file must be a genuine image, not just
+// carry the right magic bytes. Private evidence is still stored as uploaded.
+const tiny = (format) =>
+  sharp({ create: { width: 8, height: 6, channels: 3, background: '#7a8c9e' } })
+    [format]()
+    .toBuffer();
+export const PNG = await tiny('png');
+export const JPEG = await tiny('jpeg');
+export const WEBP = await tiny('webp');
+// Passes the magic-byte check but is not a decodable image.
+export const FAKE_PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.alloc(64, 1),
-]);
-export const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
-export const WEBP = Buffer.concat([
-  Buffer.from('RIFF'),
-  Buffer.alloc(4),
-  Buffer.from('WEBP'),
-  Buffer.alloc(64, 3),
 ]);

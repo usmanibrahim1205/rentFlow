@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
@@ -58,7 +59,11 @@ describe('uploading images', () => {
     expect(served.headers['content-type']).toBe('image/png');
     expect(served.headers['x-content-type-options']).toBe('nosniff');
     expect(served.headers['cross-origin-resource-policy']).toBe('same-site');
-    expect(Buffer.compare(served.body, PNG)).toBe(0);
+    // Phase 10D (DID-10A-01): the stored file is a re-encoded copy, not the uploaded
+    // bytes — the same format and dimensions, a real decodable image, no metadata.
+    const meta = await sharp(served.body).metadata();
+    expect(meta).toMatchObject({ format: 'png', width: 8, height: 6 });
+    expect(meta.exif).toBeUndefined();
   });
 
   it('decides the type from the file contents, not the declared type', async () => {

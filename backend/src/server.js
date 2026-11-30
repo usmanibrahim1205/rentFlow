@@ -1,21 +1,34 @@
+import { parseArgs } from 'node:util';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
-import { loadEnv } from './config/env.js';
+import { checkExplicitConfiguration, loadEnv } from './config/env.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { assertProductionDependencySafety } from './config/dependencySafety.js';
 import { supportsTransactions } from './config/transactions.js';
 import { startAutomationWorker } from './modules/automation/runner.js';
 import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
 
+// `npm run dev` passes --default-env=development; `npm start` passes nothing, so a
+// deployment without NODE_ENV fails instead of silently running in development.
+const { values: args } = parseArgs({
+  options: { 'default-env': { type: 'string' } },
+  strict: false,
+});
+
 let env;
 try {
-  env = loadEnv();
+  const explicit = checkExplicitConfiguration(process.env, { defaultEnv: args['default-env'] });
+  if (!explicit.ok) throw new Error(explicit.message);
+  env = loadEnv(explicit.source);
+  assertProductionDependencySafety(env);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
 
 let server;
+let app;
 let stopExpirySweeper = () => {};
 let stopOperationsSweeper = () => {};
 let stopAutomationWorker = () => {};
@@ -24,6 +37,8 @@ let shuttingDown = false;
 async function shutdown(reason, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
+  // Readiness turns 503 at once, so a load balancer stops sending new traffic.
+  if (app) app.locals.runtime.shuttingDown = true;
   console.log(`${reason} received - shutting down gracefully...`);
 
   const forceExit = setTimeout(() => {
@@ -54,6 +69,21 @@ async function shutdown(reason, exitCode = 0) {
   process.exit(exitCode);
 }
 
+/** One line describing the effective configuration; never prints secrets or the URI. */
+function describeConfiguration() {
+  return [
+    `mode=${env.NODE_ENV}`,
+    `trustProxy=${env.trustProxy === false ? 'off' : env.trustProxy}`,
+    `frontend=${env.frontendDistDir ? 'served' : 'not served'}`,
+    `workers=${env.AUTOMATION_WORKER_ENABLED ? 'on' : 'OFF'}`,
+    `delivery=${env.DELIVERY_OWNER}`,
+    `email=${env.EMAIL_PROVIDER}`,
+    `whatsapp=${env.WHATSAPP_PROVIDER}`,
+    `ai=${env.AI_PROVIDER}`,
+    ...(env.PRODUCTION_LOCAL_VERIFICATION ? ['LOCAL-VERIFICATION (loopback only)'] : []),
+  ].join(' ');
+}
+
 async function start() {
   try {
     const connection = await connectDatabase(env.MONGODB_URI);
@@ -62,15 +92,30 @@ async function start() {
     console.error(`Could not connect to MongoDB: ${error.message}`);
     process.exit(1);
   }
+  // The driver reconnects by itself; readiness reports 503 while it is away.
+  mongoose.connection.on('disconnected', () => {
+    if (!shuttingDown) console.error('MongoDB connection lost; readiness is now unavailable.');
+  });
+  mongoose.connection.on('reconnected', () => console.log('MongoDB connection restored.'));
 
-  const app = createApp(env); // also registers every Mongoose model
+  app = createApp(env); // also registers every Mongoose model
 
   // Create collections and indexes up front: transactions should not have to
   // create collections implicitly.
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 
-  if (await supportsTransactions()) {
+  const transactions = await supportsTransactions();
+  app.locals.runtime.transactions = transactions;
+  if (transactions) {
     console.log('MongoDB transactions available (replica set).');
+  } else if (env.isProduction) {
+    // Booking, custody and ledger writes need transactions; never serve without them.
+    console.error(
+      'MongoDB is not a replica set: transactions are unavailable. Production refuses to start ' +
+        '(see "MongoDB" in docs/DEPLOYMENT-GUIDE.md).',
+    );
+    await disconnectDatabase();
+    process.exit(1);
   } else {
     console.warn(
       'WARNING: MongoDB is not running as a replica set. Reservations and archive/status ' +
@@ -86,18 +131,29 @@ async function start() {
     intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
   });
 
-  server = app.listen(env.PORT, (error) => {
+  const onListening = (error) => {
     if (error) {
       console.error(`Could not start HTTP server: ${error.message}`);
       shutdown('Startup failure', 1);
       return;
     }
-    console.log(`RentFlow API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
-  });
+    const where = env.listenHost ?? 'all interfaces';
+    console.log(
+      `RentFlow API listening on port ${env.PORT} (${where}); ${describeConfiguration()}`,
+    );
+  };
+  server = env.listenHost
+    ? app.listen(env.PORT, env.listenHost, onListening)
+    : app.listen(env.PORT, onListening);
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+// Process managers on Windows (e.g. PM2) and the local verification harness ask for a
+// graceful stop over IPC, because POSIX signals cannot be delivered there.
+process.on('message', (message) => {
+  if (message === 'shutdown') shutdown('shutdown message');
+});
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason);
   shutdown('unhandledRejection', 1);

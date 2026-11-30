@@ -103,7 +103,7 @@ describe('full rental lifecycle', () => {
       balance: 0,
       depositRequired: 40000,
       depositHeld: 40000,
-      revenue: 10000, // deposits are never revenue
+      depositCollected: 40000, // deposits are held separately, never charges
     });
 
     // Customer sees lifecycle progress but no unit ids or asset codes.
@@ -569,7 +569,8 @@ describe('inspection, damage charges and settlement', () => {
       201,
     );
     finance = await financeOf(vendor, rental.id);
-    expect(finance.summary).toMatchObject({ balance: 0, depositHeld: 0, revenue: 5000 + 9500 });
+    expect(finance.summary).toMatchObject({ balance: 0, depositHeld: 0, charges: 5000 + 9500 });
+    expect(finance.summary).not.toHaveProperty('revenue'); // Phase 10D: charges are not revenue
     await expectStatus(vendor.post(`/vendor/reservations/${rental.id}/complete`, {}), 200);
 
     // The customer sees the damage charge, but not the internal notes.

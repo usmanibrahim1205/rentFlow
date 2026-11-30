@@ -62,6 +62,15 @@ async function main() {
     },
   });
 
+  // Checked before any other validation: production is refused whatever else is configured
+  // (production provisioning is scripts/provision-vendor.js).
+  if (process.env.NODE_ENV?.trim() === 'production') {
+    fail(
+      'refusing to run with NODE_ENV=production. Vendor bootstrap is for development only ' +
+        '(use npm run vendor:provision for a deployment).',
+    );
+  }
+
   let env;
   try {
     env = loadEnv();
