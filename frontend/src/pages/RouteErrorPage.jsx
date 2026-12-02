@@ -1,23 +1,18 @@
-import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
+import Link from '../components/ui/Link.jsx';
 import { buttonClass } from '../components/ui/styles.js';
 import ErrorState from '../components/feedback/ErrorState.jsx';
-import NotFoundPage from './NotFoundPage.jsx';
 
-/** Error boundary for route rendering and lazy-loading failures. */
-export default function RouteErrorPage() {
-  const error = useRouteError();
-
-  if (isRouteErrorResponse(error) && error.status === 404) {
-    return <NotFoundPage />;
-  }
-
+/**
+ * Error boundary for route rendering and page-loading failures (TanStack Router
+ * `errorComponent`, which receives the error as a prop). Unknown paths never get
+ * here: they render the not-found page.
+ */
+export default function RouteErrorPage({ error }) {
   if (import.meta.env.DEV) {
     console.error(error);
   }
 
-  const message = isRouteErrorResponse(error)
-    ? `${error.status} ${error.statusText}`
-    : 'This page failed to load. Try again, or return to the start page.';
+  const message = 'This page failed to load. Try again, or return to the start page.';
 
   return (
     <ErrorState
@@ -42,10 +37,10 @@ export default function RouteErrorPage() {
 }
 
 /** Used when the app shell itself fails, so there is no surrounding layout. */
-export function RootErrorPage() {
+export function RootErrorPage({ error }) {
   return (
     <div className="mx-auto max-w-6xl px-6">
-      <RouteErrorPage />
+      <RouteErrorPage error={error} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import CheckboxField from '../../components/form/CheckboxField.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -306,7 +307,7 @@ function OpenMaintenanceForm({ initialUnit, onDone }) {
 }
 
 function Records({ refreshKey }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const status = params.get('status') ?? 'active';
   const page = params.get('page') ?? '1';
   const list = useResource(
@@ -442,7 +443,7 @@ function Records({ refreshKey }) {
 
 /** `/vendor/maintenance` — maintenance records, fault reports and equipment health. */
 export default function MaintenancePage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const tab = params.get('tab') === 'health' ? 'health' : 'records';
   const unitParam = params.get('unit') ?? '';
   const [reporting, setReporting] = useState(Boolean(unitParam));

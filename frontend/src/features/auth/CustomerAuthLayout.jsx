@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 
 /**
  * Customer sign-in / registration frame (Phase 9C): a focused form column and,
@@ -19,7 +20,7 @@ export default function CustomerAuthLayout({ title, description, children, switc
           <p className="mt-8 border-t border-line pt-6 text-sm text-ink-soft">
             {switchTo.prompt}{' '}
             <Link
-              to={switchTo.to}
+              {...linkTo(switchTo.to)}
               state={switchTo.state}
               className="font-medium text-ink underline underline-offset-4"
             >

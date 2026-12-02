@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
@@ -96,7 +97,7 @@ function Figure({ label, value, note }) {
 
 /** `/vendor/inventory/:equipmentId` — one catalogue item and its physical units. */
 export default function EquipmentDetailPage() {
-  const { equipmentId } = useParams();
+  const { equipmentId } = useParams({ strict: false });
   const [actionError, setActionError] = useState(null);
   const resource = useResource(
     (signal) => inventoryApi.equipment(equipmentId, { signal }).then((r) => r.equipment),

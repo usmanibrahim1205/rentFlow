@@ -1,12 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCsrfToken } from '../src/lib/api/client.js';
 import InspectionAiPanel from '../src/features/vendor-ai/InspectionAiPanel.jsx';
 import { inspectionDraft } from '../src/features/vendor-ai/vendorAi.api.js';
 import { signedInVendor } from './inventoryFixtures.js';
 import { callsTo, mockApi } from './mockApi.js';
-import { renderApp } from './renderApp.jsx';
+import { renderApp, renderWithRouter } from './renderApp.jsx';
 
 beforeAll(() => {
   // Recharts' ResponsiveContainer needs ResizeObserver, which jsdom lacks.
@@ -79,22 +78,9 @@ const analysis = (over = {}) => ({
 });
 
 function renderPanel(onUseDraft = vi.fn()) {
-  const router = createMemoryRouter(
-    [
-      {
-        path: '/',
-        element: (
-          <InspectionAiPanel
-            reservation={{ id: RES }}
-            allocation={allocation}
-            onUseDraft={onUseDraft}
-          />
-        ),
-      },
-    ],
-    { initialEntries: ['/'] },
+  renderWithRouter(
+    <InspectionAiPanel reservation={{ id: RES }} allocation={allocation} onUseDraft={onUseDraft} />,
   );
-  render(<RouterProvider router={router} />);
   return onUseDraft;
 }
 
@@ -521,7 +507,7 @@ describe('analytics area', () => {
         to: '2026-10-31',
       });
     });
-    expect(router.state.location.search).toContain('from=2026-10-01');
+    expect(router.state.location.searchStr).toContain('from=2026-10-01');
   });
 
   it('shows empty states instead of decorative charts', async () => {

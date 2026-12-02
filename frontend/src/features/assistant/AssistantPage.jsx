@@ -11,7 +11,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -236,7 +237,7 @@ export default function AssistantPage() {
 
   // Consume the router state once so a reload does not re-prefill.
   useEffect(() => {
-    if (incoming) navigate(location.pathname, { replace: true, state: null });
+    if (incoming) navigate({ to: location.pathname, replace: true, state: {} });
   }, [incoming, navigate, location.pathname]);
 
   // Remember whether the reader is at the bottom, so new answers never yank

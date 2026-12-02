@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { Link } from 'react-router';
+import Link from '../../../components/ui/Link.jsx';
+import { linkTo } from '../../../lib/routing.js';
 import LoadingState from '../../../components/feedback/LoadingState.jsx';
 import DataTable from '../../../components/ui/DataTable.jsx';
 import EmptyState from '../../../components/ui/EmptyState.jsx';
@@ -567,7 +568,7 @@ export function MaintenanceIndicators({ u }) {
         description="Current deterministic classifications from recorded inspections and maintenance — not limited to the selected period, and not failure predictions."
         actions={
           <Link
-            to="/vendor/maintenance?tab=health"
+            {...linkTo('/vendor/maintenance?tab=health')}
             className="text-sm underline underline-offset-4"
           >
             Open equipment health

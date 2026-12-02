@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import { useAuth } from '../auth/AuthContext.js';
 import { buttonClass } from '../../components/ui/styles.js';
 import { assistantState } from './assistant.api.js';

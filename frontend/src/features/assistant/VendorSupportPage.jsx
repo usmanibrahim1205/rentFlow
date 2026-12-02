@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import CheckboxField from '../../components/form/CheckboxField.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -33,7 +34,7 @@ function Status({ status }) {
 const awaitingReply = (i) => i.status !== 'resolved' && (i.responses?.length ?? 0) === 0;
 
 export default function VendorSupportPage() {
-  const { reference } = useParams();
+  const { reference } = useParams({ strict: false });
   return reference ? <IssueDetail reference={reference} /> : <IssueQueue />;
 }
 

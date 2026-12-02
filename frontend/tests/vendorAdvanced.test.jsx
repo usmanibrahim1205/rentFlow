@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCsrfToken } from '../src/lib/api/client.js';
 import InspectionAiPanel from '../src/features/vendor-ai/InspectionAiPanel.jsx';
 import { signedInVendor } from './inventoryFixtures.js';
 import { callsTo, mockApi } from './mockApi.js';
-import { renderApp } from './renderApp.jsx';
+import { renderApp, renderWithRouter } from './renderApp.jsx';
 
 /** Phase 9E: advanced vendor interfaces — AI authority, honesty of states, analytics, automation. */
 
@@ -102,22 +101,9 @@ const analysis = (over = {}) => ({
 });
 
 function renderPanel(onUseDraft = vi.fn()) {
-  const router = createMemoryRouter(
-    [
-      {
-        path: '/',
-        element: (
-          <InspectionAiPanel
-            reservation={reservation}
-            allocation={allocation}
-            onUseDraft={onUseDraft}
-          />
-        ),
-      },
-    ],
-    { initialEntries: ['/'] },
+  renderWithRouter(
+    <InspectionAiPanel reservation={reservation} allocation={allocation} onUseDraft={onUseDraft} />,
   );
-  render(<RouterProvider router={router} />);
   return onUseDraft;
 }
 

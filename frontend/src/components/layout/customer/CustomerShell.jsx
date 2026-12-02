@@ -1,14 +1,8 @@
 import { ChevronDown, Menu, ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
-import {
-  Link,
-  NavLink,
-  Outlet,
-  ScrollRestoration,
-  useMatches,
-  useNavigate,
-  useNavigation,
-} from 'react-router';
+import { Outlet, useMatches, useNavigate, useRouterState } from '@tanstack/react-router';
+import Link from '../../ui/Link.jsx';
+import { linkTo, navLinkProps } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
 import { useRentalCart } from '../../../features/rental/RentalCartContext.js';
@@ -52,16 +46,17 @@ function CartLink({ onNavigate }) {
   const { count } = useRentalCart();
   const label = count > 0 ? `Rental cart, ${count} item${count === 1 ? '' : 's'}` : 'Rental cart';
   return (
-    <NavLink
+    <Link
       to="/rental"
       aria-label={label}
       title={label}
       onClick={onNavigate}
-      className={({ isActive }) =>
-        `relative inline-flex min-h-10 items-center gap-2 rounded-md px-2.5 text-sm transition-colors hover:bg-inverse-raised ${
-          isActive ? 'text-on-inverse' : 'text-on-inverse-muted hover:text-on-inverse'
-        }`
-      }
+      {...navLinkProps(
+        ({ isActive }) =>
+          `relative inline-flex min-h-10 items-center gap-2 rounded-md px-2.5 text-sm transition-colors hover:bg-inverse-raised ${
+            isActive ? 'text-on-inverse' : 'text-on-inverse-muted hover:text-on-inverse'
+          }`,
+      )}
     >
       <ShoppingBag aria-hidden="true" className="size-5" strokeWidth={1.75} />
       <span className="hidden lg:inline">Rental</span>
@@ -73,7 +68,7 @@ function CartLink({ onNavigate }) {
           {count > 99 ? '99+' : count}
         </span>
       )}
-    </NavLink>
+    </Link>
   );
 }
 
@@ -84,7 +79,7 @@ function useSignOut() {
     try {
       await logout();
     } finally {
-      navigate('/', { replace: true });
+      navigate({ to: '/', replace: true });
     }
   };
 }
@@ -97,12 +92,12 @@ function AccountControl() {
   if (status !== 'authenticated') {
     return (
       <div className="flex items-center gap-1">
-        <NavLink
+        <Link
           to="/login"
           className="inline-flex min-h-10 items-center rounded-md px-3 text-sm text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse"
         >
           Sign in
-        </NavLink>
+        </Link>
         <Link
           to="/register"
           className="inline-flex min-h-9 items-center rounded-md bg-lime px-3 text-sm font-medium text-carbon hover:bg-lime-hover"
@@ -162,15 +157,15 @@ function MobileMenu() {
             <ul>
               {primaryNav(user).map((item) => (
                 <li key={item.to}>
-                  <NavLink to={item.to} className={linkClass} onClick={close}>
+                  <Link {...linkTo(item.to)} {...navLinkProps(linkClass)} onClick={close}>
                     {item.label}
-                  </NavLink>
+                  </Link>
                 </li>
               ))}
               <li>
-                <NavLink to="/rental" className={linkClass} onClick={close}>
+                <Link to="/rental" {...navLinkProps(linkClass)} onClick={close}>
                   Rental cart
-                </NavLink>
+                </Link>
               </li>
             </ul>
             {status === 'authenticated' ? (
@@ -182,9 +177,13 @@ function MobileMenu() {
                     : ACCOUNT_LINKS
                   ).map((item) => (
                     <li key={item.to}>
-                      <NavLink to={item.to} end className={linkClass} onClick={close}>
+                      <Link
+                        {...linkTo(item.to)}
+                        {...navLinkProps(linkClass, { end: true })}
+                        onClick={close}
+                      >
                         {item.label}
-                      </NavLink>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -228,14 +227,15 @@ function MobileMenu() {
  * Customer portal frame (Phase 9B): carbon header with primary navigation,
  * cart, notifications and account; a phone drawer below `md`; the shared
  * footer. Pages render inside the storefront content width unless their
- * route sets `handle: { fullBleed: true }` (the homepage).
+ * route sets `staticData: { fullBleed: true }` (the homepage).
  */
 export default function CustomerShell() {
   useDocumentTitle();
-  const navigation = useNavigation();
+  const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const { user } = useAuth();
-  const fullBleed = useMatches().some((m) => m.handle?.fullBleed);
-  const busy = navigation.state !== 'idle';
+  const fullBleed = useMatches({
+    select: (matches) => matches.some((m) => m.staticData?.fullBleed),
+  });
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
@@ -253,9 +253,9 @@ export default function CustomerShell() {
             </Link>
             <nav aria-label="Primary" className="hidden gap-7 md:flex">
               {primaryNav(user).map((item) => (
-                <NavLink key={item.to} to={item.to} className={navLinkClass}>
+                <Link key={item.to} {...linkTo(item.to)} {...navLinkProps(navLinkClass)}>
                   {item.label}
-                </NavLink>
+                </Link>
               ))}
             </nav>
           </div>
@@ -292,7 +292,6 @@ export default function CustomerShell() {
       </main>
 
       <CustomerFooter />
-      <ScrollRestoration />
     </div>
   );
 }

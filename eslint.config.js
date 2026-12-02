@@ -10,6 +10,9 @@ export default defineConfig([
     'design-review/',
     '**/node_modules/',
     '**/dist/',
+    // TanStack Start: build-time server bundle and the generated route tree
+    '**/.output/',
+    'frontend/src/routeTree.gen.ts',
     // Phase 9F lab-performance builds (generated, git-ignored)
     '**/dist-perf/',
     '**/dist-perf-baseline/',
@@ -47,8 +50,13 @@ export default defineConfig([
     extends: [reactHooks.configs.flat.recommended, reactRefresh.configs.vite],
   },
   {
-    // Route modules intentionally export both components and route config.
-    files: ['frontend/src/app/**/*.jsx', 'frontend/src/pages/RouteErrorPage.jsx'],
+    // TanStack Router file routes intentionally export the `Route` config beside
+    // their components (fast refresh is handled by TanStack's code splitting).
+    files: [
+      'frontend/src/routes/**/*.jsx',
+      'frontend/src/router.jsx',
+      'frontend/src/pages/RouteErrorPage.jsx',
+    ],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
 
@@ -57,6 +65,7 @@ export default defineConfig([
     files: [
       '*.config.js',
       'frontend/*.config.js',
+      'frontend/vite-plugins/**/*.js',
       'backend/*.config.js',
       'e2e/**/*.js',
       'e2e-screens/**/*.js',
