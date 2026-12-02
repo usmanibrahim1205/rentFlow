@@ -1,6 +1,7 @@
 import { ArrowLeft, CircleAlert, CircleCheck, LifeBuoy, Receipt, TimerReset } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -103,7 +104,7 @@ function EquipmentStatus({ r }) {
 
 /** `/account/reservations/:reference` — also the confirmation screen after submitting. */
 export default function ReservationDetailPage() {
-  const { reference } = useParams();
+  const { reference } = useParams({ strict: false });
   const location = useLocation();
   const [actionError, setActionError] = useState('');
   const [confirmCancel, setConfirmCancel] = useState(false);

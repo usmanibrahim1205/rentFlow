@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextField from '../../components/form/TextField.jsx';
@@ -152,7 +153,10 @@ export default function OperationsSettingsPage() {
         <ul className="divide-y divide-line border-y border-line text-sm">
           <li className="flex flex-wrap items-center justify-between gap-2 py-3">
             <span>Reminder timing and waitlist cooldown</span>
-            <Link to="/vendor/automation?tab=reminders" className="underline underline-offset-4">
+            <Link
+              {...linkTo('/vendor/automation?tab=reminders')}
+              className="underline underline-offset-4"
+            >
               Automation → Reminders
             </Link>
           </li>

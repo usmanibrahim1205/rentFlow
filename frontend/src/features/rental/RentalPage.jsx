@@ -1,6 +1,8 @@
 import { ArrowRight, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
@@ -45,7 +47,10 @@ function SelectionRow({ entry, kind, onQuantity, onRemove, unavailable }) {
           <p className="type-caption text-muted">
             {kind === 'packages' ? 'Rental package' : 'Equipment'}
           </p>
-          <Link to={href} className="font-medium break-words underline-offset-4 hover:underline">
+          <Link
+            {...linkTo(href)}
+            className="font-medium break-words underline-offset-4 hover:underline"
+          >
             {entry.name}
           </Link>
           {unavailable && (
@@ -99,7 +104,7 @@ export default function RentalPage() {
   const quoteResource = useResource(
     (signal) =>
       ready ? rentalApi.quote(selection, { signal }).then((r) => r.quote) : Promise.resolve(null),
-    JSON.stringify(selection),
+    ['rental-quote', JSON.stringify(selection)],
   );
   const quote = quoteResource.data && ready ? quoteResource.data : null;
   const quoteIsCurrent = quoteResource.status === 'success' && quote;
@@ -125,7 +130,8 @@ export default function RentalPage() {
         submission.current.key,
       );
       cart.clear();
-      navigate(`/account/reservations/${reservation.reference}`, {
+      navigate({
+        to: `/account/reservations/${reservation.reference}`,
         state: { justCreated: true },
       });
     } catch (error) {
@@ -144,7 +150,7 @@ export default function RentalPage() {
           waitlist: error.code === 'INSUFFICIENT_AVAILABILITY',
         });
       } else if (error.code === 'UNAUTHENTICATED') {
-        navigate('/login', { state: { from: { pathname: '/rental' } } });
+        navigate({ to: '/login', state: { from: { pathname: '/rental' } } });
       } else if (RETRYABLE.has(error.code)) {
         setProblem({
           message:

@@ -15,7 +15,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate, useNavigation } from 'react-router';
+import { Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
+import Link from '../../ui/Link.jsx';
+import { linkTo } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
 import Wordmark from '../../brand/Wordmark.jsx';
@@ -107,7 +109,7 @@ function NavList({ pathname, inverse, onNavigate }) {
                   {/* Link, not NavLink: NavLink would replace aria-current with its own
                       path match, losing nested sections such as unit pages under Equipment. */}
                   <Link
-                    to={item.to}
+                    {...linkTo(item.to)}
                     onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
                     className={`relative flex min-h-9 items-center gap-2.5 rounded-sm px-3 text-sm transition-colors ${
@@ -170,7 +172,7 @@ function AccountMenu() {
             try {
               await logout();
             } finally {
-              navigate('/', { replace: true });
+              navigate({ to: '/', replace: true });
             }
           },
         },
@@ -186,7 +188,7 @@ function AccountMenu() {
  */
 export default function VendorShell() {
   const { pathname } = useLocation();
-  const navigation = useNavigation();
+  const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const [drawer, setDrawer] = useState(false);
   const context = contextFor(pathname);
 
@@ -254,7 +256,7 @@ export default function VendorShell() {
           </div>
           <div
             aria-hidden="true"
-            className={`h-0.5 bg-ink transition-opacity ${navigation.state !== 'idle' ? 'opacity-100' : 'opacity-0'}`}
+            className={`h-0.5 bg-ink transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}
           />
         </header>
 

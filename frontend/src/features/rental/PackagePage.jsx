@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronRight, CircleCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -187,7 +188,7 @@ function PackageRentPanel({ pkg }) {
 
 /** Public package detail: `/packages/:slug`. */
 export default function PackagePage() {
-  const { slug } = useParams();
+  const { slug } = useParams({ strict: false });
   const resource = useResource(
     (signal) => rentalApi.package(slug, { signal }).then((r) => r.package),
     `package:${slug}`,

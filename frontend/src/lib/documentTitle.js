@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
 
 /**
  * Page titles per route (WCAG 2.4.2 Page Titled, Phase 9F): every route used

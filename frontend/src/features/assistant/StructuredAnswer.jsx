@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { Plus } from 'lucide-react';
@@ -406,7 +408,7 @@ function SupportEscalation({ suggestion }) {
         aiSummary: suggestion.summary,
         ...(form.reservation && { reservation: form.reservation }),
       });
-      navigate(`/account/support/${issue.reference}`, { state: { justCreated: true } });
+      navigate({ to: `/account/support/${issue.reference}`, state: { justCreated: true } });
     } catch (error) {
       setState({ busy: false, error });
     }
@@ -488,7 +490,7 @@ function Actions({ actions }) {
             .map((l) => (
               <li key={`${l.type}-${l.href}`}>
                 <Link
-                  to={l.href}
+                  {...linkTo(l.href)}
                   className={`${buttonClass('secondary', 'sm')} h-auto py-1.5 text-left whitespace-normal!`}
                 >
                   {l.label}

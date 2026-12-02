@@ -70,7 +70,7 @@ on the MERN stack.
 
 | Layer    | Technology                                                                               |
 | -------- | ---------------------------------------------------------------------------------------- |
-| Frontend | React 19, Vite 8, React Router 8, Tailwind CSS 4                                         |
+| Frontend | React 19, TanStack Start (SPA mode) on Vite 8, TanStack Router, TanStack Query, Tailwind CSS 4 |
 | Backend  | Node.js, Express 5, Mongoose 9, Zod 4 (env + request validation)                         |
 | Database | MongoDB (system of record)                                                               |
 | Auth     | Argon2id (`argon2`), signed JWT (`jsonwebtoken`) in an HTTP-only cookie, server sessions |
@@ -103,9 +103,11 @@ on the MERN stack.
 │   │   └── server.js            Entry point: env, DB connect, listen, graceful shutdown
 │   ├── tests/                   Vitest + Supertest tests (in-memory MongoDB)
 │   └── .env.example
-├── frontend/                    React + Vite SPA (npm workspace)
+├── frontend/                    React SPA on TanStack Start (npm workspace)
 │   ├── src/
-│   │   ├── app/                 Route table and router
+│   │   ├── routes/              TanStack Router file routes (__root = HTML shell + providers)
+│   │   ├── router.jsx           Router factory (getRouter for Start, createAppRouter for tests)
+│   │   ├── routeTree.gen.ts     Generated route tree (do not edit)
 │   │   ├── components/          Layout, form controls, UI primitives, feedback, status
 │   │   ├── features/auth/       Auth context/provider, route guard, sign-in/registration
 │   │   ├── features/account/    Profile page
@@ -113,7 +115,8 @@ on the MERN stack.
 │   │   ├── features/catalog/    Public catalogue: listing and equipment detail
 │   │   ├── features/rental/     Cart, quotation, packages, customer reservations
 │   │   ├── features/vendor-reservations/ Vendor reservations, calendar, package management
-│   │   ├── lib/                 API client (CSRF, uploads), formatting, forms, useResource
+│   │   ├── lib/                 API client (CSRF, uploads), formatting, forms, routing helpers,
+│   │   │                        TanStack Query client and useResource (built on useQuery)
 │   │   ├── pages/               Not-found, access-denied and route error pages
 │   │   ├── portals/customer/    Customer home page
 │   │   ├── portals/vendor/      Vendor portal layout and stock summary
@@ -121,6 +124,7 @@ on the MERN stack.
 │   ├── tests/                   Vitest + Testing Library tests
 │   └── .env.example
 ├── e2e/                         Playwright tests and the isolated e2e backend
+├── docs/FRONTEND-TANSTACK.md     Frontend on TanStack Start, Router and Query (how it fits together)
 ├── docs/AUTH.md                 Authentication and security design
 ├── docs/INVENTORY.md            Inventory model, rules, images and catalogue API
 ├── docs/RESERVATIONS.md         Availability, pricing, concurrency strategy, reservation API

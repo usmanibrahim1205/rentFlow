@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams, linkTo } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -28,7 +30,7 @@ function ago(value) {
  * notifyNotificationsChanged().
  */
 export default function NotificationsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const { pathname } = useLocation();
   const inAccount = !pathname.startsWith('/vendor');
   const page = params.get('page') ?? '1';
@@ -98,7 +100,7 @@ export default function NotificationsPage() {
         ].map(([label, to, active]) => (
           <Link
             key={label}
-            to={to}
+            {...linkTo(to)}
             aria-current={active ? 'page' : undefined}
             className={`-mb-px inline-flex min-h-10 items-center border-b-2 text-sm ${
               active
@@ -147,7 +149,7 @@ export default function NotificationsPage() {
                 >
                   {n.link ? (
                     <Link
-                      to={n.link}
+                      {...linkTo(n.link)}
                       className="underline-offset-4 hover:underline"
                       onClick={() => !n.read && markRead(n.id)}
                     >

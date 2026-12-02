@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from './Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 
 /**
  * Page title row with optional back link, eyebrow, meta line and actions.
@@ -12,7 +13,7 @@ export default function PageHeader({ title, back, meta, actions, eyebrow, size =
       <div className="min-w-0">
         {back && (
           <Link
-            to={back.to}
+            {...linkTo(back.to)}
             className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />

@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import Link from './Link.jsx';
 import { formatDateTime } from '../../lib/time.js';
 
 /**

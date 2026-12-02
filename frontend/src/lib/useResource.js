@@ -1,47 +1,50 @@
-import { useCallback, useEffect, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 
 /**
- * Loads data with `load(signal)` whenever `key` changes, cancelling stale
- * requests. Returns:
+ * Loads API data with TanStack Query: `load(signal)` is the query function and `key`
+ * (a string or an array) identifies the data in the query cache, so it must capture
+ * every input `load` depends on (e.g. id + query string) and differ between
+ * different kinds of data. Returns:
  *   status  'loading' | 'success' | 'error'
- *   data    the last loaded value (kept while a new request is in flight)
+ *   data    the last loaded value (kept while a new key is in flight)
  *   error   the ApiError when status is 'error'
- *   reload  re-run the request
- *   setData replace the data locally (e.g. with an API response after a change)
+ *   reload  fetch again (shows the loading state until it settles)
+ *   setData replace the cached data (e.g. with an API response after a change)
  *
- * `key` must capture every input `load` depends on (e.g. id + query string).
+ * Requests are cancelled through `signal` when the data is no longer needed. Data
+ * already in the cache (e.g. when returning to a page) is shown immediately while
+ * a fresh copy is fetched in the background.
  */
 export function useResource(load, key) {
-  const [version, setVersion] = useState(0);
-  const requestKey = `${key}#${version}`;
-  const [result, setResult] = useState({ key: null, data: null, error: null });
+  const queryClient = useQueryClient();
+  const queryKey = ['resource', ...(Array.isArray(key) ? key : [key])];
+  const [reloading, setReloading] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal).then(
-      (data) => setResult({ key: requestKey, data, error: null }),
-      (error) => {
-        if (!controller.signal.aborted) {
-          setResult((previous) => ({ key: requestKey, data: previous.data, error }));
-        }
-      },
-    );
-    return () => controller.abort();
-    // `load` is recreated on every render; `requestKey` captures its inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey]);
+  const query = useQuery({
+    queryKey,
+    // TanStack Query does not allow `undefined` as data; an empty answer is `null`.
+    queryFn: async ({ signal }) => (await load(signal)) ?? null,
+    placeholderData: keepPreviousData,
+  });
+  const { refetch } = query;
 
-  const settled = result.key === requestKey;
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const reload = useCallback(() => {
+    setReloading(true);
+    refetch().finally(() => setReloading(false));
+  }, [refetch]);
+
+  const keyHash = JSON.stringify(queryKey);
   const setData = useCallback(
-    (data) => setResult({ key: requestKey, data, error: null }),
-    [requestKey],
+    (data) => queryClient.setQueryData(JSON.parse(keyHash), data),
+    [queryClient, keyHash],
   );
 
+  const loading = query.isPending || query.isPlaceholderData || reloading;
   return {
-    status: !settled ? 'loading' : result.error ? 'error' : 'success',
-    data: result.data,
-    error: settled ? result.error : null,
+    status: loading ? 'loading' : query.isError ? 'error' : 'success',
+    data: query.data ?? null,
+    error: loading ? null : query.error,
     reload,
     setData,
   };

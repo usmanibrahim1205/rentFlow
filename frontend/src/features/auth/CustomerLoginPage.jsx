@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
 import CustomerAuthLayout from './CustomerAuthLayout.jsx';
 import LoginForm from './LoginForm.jsx';
 

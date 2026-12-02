@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
@@ -72,7 +74,7 @@ function History({ unitId }) {
 
 /** `/vendor/units/:unitId` — one physical unit. */
 export default function UnitDetailPage() {
-  const { unitId } = useParams();
+  const { unitId } = useParams({ strict: false });
   const [actionError, setActionError] = useState(null);
   const resource = useResource(async (signal) => {
     const { unit } = await inventoryApi.unit(unitId, { signal });
@@ -186,7 +188,10 @@ export default function UnitDetailPage() {
               ),
             )}
             {!retired && (
-              <Link to={`/vendor/maintenance?unit=${unit.id}`} className={buttonClass('ghost')}>
+              <Link
+                {...linkTo(`/vendor/maintenance?unit=${unit.id}`)}
+                className={buttonClass('ghost')}
+              >
                 Report a fault
               </Link>
             )}
@@ -222,7 +227,7 @@ export default function UnitDetailPage() {
           title="Inspection and maintenance history"
           actions={
             <Link
-              to="/vendor/maintenance?tab=health"
+              {...linkTo('/vendor/maintenance?tab=health')}
               className="text-sm underline underline-offset-4"
             >
               Equipment health

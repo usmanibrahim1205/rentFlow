@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -39,7 +39,7 @@ const PRESETS = [
 
 /** Vendor analytics: deterministic figures first, AI interpretation on request below them. */
 export default function AnalyticsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'overview';
   const preset = params.get('preset') ?? '30d';
   const from = params.get('from') ?? '';

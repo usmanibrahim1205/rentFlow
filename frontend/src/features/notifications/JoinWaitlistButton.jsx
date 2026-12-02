@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
 import { useAuth } from '../auth/AuthContext.js';
