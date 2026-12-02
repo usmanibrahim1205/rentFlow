@@ -11,5 +11,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/**/*.test.{js,jsx}'],
     setupFiles: ['tests/setup.js'],
+    // Several tests wait up to 5 s for the first load of a heavy page (charts); the
+    // default 5 s test limit would end them first on a slower machine.
+    testTimeout: 20_000,
   },
 });
