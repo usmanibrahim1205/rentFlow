@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import Button from '../../components/ui/Button.jsx';

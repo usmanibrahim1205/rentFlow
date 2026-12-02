@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
@@ -36,7 +37,7 @@ function Thumbnail({ image }) {
 }
 
 export default function InventoryListPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const query = readQuery(params);
   const [searchText, setSearchText] = useState(query.search);
 
@@ -46,7 +47,7 @@ export default function InventoryListPage() {
   );
   const list = useResource(
     (signal) => inventoryApi.equipmentList(query, { signal }),
-    params.toString(),
+    ['inventory-list', params.toString()],
   );
 
   /** Updates URL parameters; any filter change returns to page 1. */

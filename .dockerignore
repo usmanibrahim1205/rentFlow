@@ -11,6 +11,7 @@ backend/.mongodb-data
 backend/logs
 backups
 frontend/dist
+frontend/.output
 frontend/dist-perf
 frontend/dist-perf-baseline
 .perf-baseline

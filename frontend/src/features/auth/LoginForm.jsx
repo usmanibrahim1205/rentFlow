@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Redirect } from '../../lib/routing.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
 import PasswordField from '../../components/form/PasswordField.jsx';
@@ -25,7 +26,7 @@ export default function LoginForm({ portal, revealPassword = false }) {
   const [pending, setPending] = useState(false);
 
   if (status === 'loading') return <LoadingState label="Checking your session" />;
-  if (status === 'authenticated' && !pending) return <Navigate to={homePathFor(user)} replace />;
+  if (status === 'authenticated' && !pending) return <Redirect to={homePathFor(user)} replace />;
 
   const update = (field) => (event) => setValues((v) => ({ ...v, [field]: event.target.value }));
 
@@ -42,7 +43,10 @@ export default function LoginForm({ portal, revealPassword = false }) {
     setPending(true);
     try {
       const signedIn = await login({ ...values, portal });
-      navigate(safeRedirectPath(location.state?.from) ?? homePathFor(signedIn), { replace: true });
+      navigate({
+        href: safeRedirectPath(location.state?.from) ?? homePathFor(signedIn),
+        replace: true,
+      });
     } catch (error) {
       const result = formErrorsFrom(error);
       setFieldErrors(result.fieldErrors);

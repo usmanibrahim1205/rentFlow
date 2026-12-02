@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import InspectionAiPanel from '../vendor-ai/InspectionAiPanel.jsx';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';

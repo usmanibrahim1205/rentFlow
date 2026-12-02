@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
@@ -268,7 +269,7 @@ function UnitDetail({ unitId }) {
 
 /** Evidence-based review classifications (not predictions); AI interprets on request. */
 export default function MaintenanceHealth() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const classification = params.get('classification') ?? '';
   const [open, setOpen] = useState(null);
   const data = useResource(

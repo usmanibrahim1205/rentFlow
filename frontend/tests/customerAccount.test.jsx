@@ -96,7 +96,7 @@ describe('customer authentication screens', () => {
   it('tells customers coming from the cart that their selection is kept', async () => {
     mockApi();
     const { router } = renderApp('/rental');
-    await router.navigate('/login', { state: { from: { pathname: '/rental' } } });
+    await router.navigate({ to: '/login', state: { from: { pathname: '/rental' } } });
     expect(await screen.findByText(/Your rental selection is kept/)).toBeTruthy();
   });
 

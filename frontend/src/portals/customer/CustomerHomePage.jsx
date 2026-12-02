@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
@@ -33,7 +34,7 @@ function SectionTitle({ id, overline, title, action }) {
 function ArrowLink({ to, children }) {
   return (
     <Link
-      to={to}
+      {...linkTo(to)}
       className="group inline-flex min-h-10 items-center gap-2 text-sm font-medium text-ink underline decoration-line-strong underline-offset-4 hover:decoration-ink"
     >
       {children}
@@ -166,7 +167,7 @@ function Categories({ categories, equipment }) {
             return (
               <li key={category.slug} className="border-r border-b border-line">
                 <Link
-                  to={`/equipment?category=${category.slug}`}
+                  {...linkTo(`/equipment?category=${category.slug}`)}
                   className="group flex h-full items-center gap-4 p-4 hover:bg-surface sm:p-5"
                 >
                   <ProductImage

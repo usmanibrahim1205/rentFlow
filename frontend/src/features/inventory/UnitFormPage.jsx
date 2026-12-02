@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -169,7 +169,7 @@ function UnitForm({ unit, equipmentName, onSubmit, onCancel, submitLabel }) {
 
 /** `/vendor/inventory/:equipmentId/units/new` and `/vendor/units/:unitId/edit`. */
 export default function UnitFormPage() {
-  const { equipmentId, unitId } = useParams();
+  const { equipmentId, unitId } = useParams({ strict: false });
   const navigate = useNavigate();
   const isEdit = Boolean(unitId);
 
@@ -204,10 +204,10 @@ export default function UnitFormPage() {
   async function save(payload) {
     if (isEdit) {
       await inventoryApi.updateUnit(unit.id, payload);
-      navigate(back.to, { replace: true });
+      navigate({ href: back.to, replace: true });
     } else {
       await inventoryApi.createUnit(equipment.id, payload);
-      navigate(back.to);
+      navigate({ href: back.to });
     }
   }
 
@@ -222,7 +222,7 @@ export default function UnitFormPage() {
         equipmentName={equipment.name}
         submitLabel={isEdit ? 'Save unit' : 'Add unit'}
         onSubmit={save}
-        onCancel={() => navigate(back.to)}
+        onCancel={() => navigate({ href: back.to })}
       />
     </div>
   );

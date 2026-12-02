@@ -1,4 +1,5 @@
-import { Link, useLocation } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
+import Link from '../components/ui/Link.jsx';
 import { buttonClass } from '../components/ui/styles.js';
 
 export default function NotFoundPage() {

@@ -1,6 +1,7 @@
 import { CalendarDays } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import SearchField from '../../components/form/SearchField.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -128,14 +129,14 @@ const COLUMNS = [
 
 /** `/vendor/reservations`: server-side filtered, paginated list (filters live in the URL). */
 export default function VendorReservationsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const query = Object.fromEntries(
     Object.entries(DEFAULTS).map(([key, fallback]) => [key, params.get(key) ?? fallback]),
   );
   const [searchText, setSearchText] = useState(query.search);
   const list = useResource(
     (signal) => vendorReservationsApi.list(query, { signal }),
-    params.toString(),
+    ['vendor-reservations', params.toString()],
   );
 
   function update(changes) {

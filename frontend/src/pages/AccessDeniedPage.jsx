@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import Link from '../components/ui/Link.jsx';
+import { linkTo } from '../lib/routing.js';
 import { buttonClass } from '../components/ui/styles.js';
 import { homePathFor, useAuth } from '../features/auth/AuthContext.js';
 
@@ -12,7 +13,7 @@ export default function AccessDeniedPage() {
       <p className="mt-3 text-ink-soft">
         Your account ({user?.email}) does not have access to this area.
       </p>
-      <Link to={homePathFor(user)} className={`mt-6 ${buttonClass('primary')}`}>
+      <Link {...linkTo(homePathFor(user))} className={`mt-6 ${buttonClass('primary')}`}>
         Go to your account
       </Link>
     </section>
