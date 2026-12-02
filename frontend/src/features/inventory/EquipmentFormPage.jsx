@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from '@tanstack/react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
@@ -10,7 +10,7 @@ import { inventoryApi } from './inventory.api.js';
 
 /** `/vendor/inventory/new` and `/vendor/inventory/:equipmentId/edit`. */
 export default function EquipmentFormPage() {
-  const { equipmentId } = useParams();
+  const { equipmentId } = useParams({ strict: false });
   const navigate = useNavigate();
   const isEdit = Boolean(equipmentId);
 
@@ -45,7 +45,7 @@ export default function EquipmentFormPage() {
     const { equipment: saved } = isEdit
       ? await inventoryApi.updateEquipment(equipmentId, payload)
       : await inventoryApi.createEquipment(payload);
-    navigate(`/vendor/inventory/${saved.id}`, { replace: isEdit });
+    navigate({ to: `/vendor/inventory/${saved.id}`, replace: isEdit });
   }
 
   return (
@@ -71,7 +71,7 @@ export default function EquipmentFormPage() {
           categories={categories}
           submitLabel={isEdit ? 'Save changes' : 'Create equipment'}
           onSubmit={save}
-          onCancel={() => navigate(back.to)}
+          onCancel={() => navigate({ href: back.to })}
           imagesSlot={
             isEdit ? (
               <ImageManager

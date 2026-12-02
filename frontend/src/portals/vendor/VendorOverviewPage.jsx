@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import Metric from '../../components/ui/Metric.jsx';

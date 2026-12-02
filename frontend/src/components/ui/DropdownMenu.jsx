@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import Link from './Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import { buttonClass } from './styles.js';
 
 /**
@@ -127,7 +128,7 @@ export default function DropdownMenu({
               className: itemClass(item),
             };
             return item.to ? (
-              <Link key={item.label} to={item.to} {...common} onClick={() => close(false)}>
+              <Link key={item.label} {...linkTo(item.to)} {...common} onClick={() => close(false)}>
                 {content}
               </Link>
             ) : (

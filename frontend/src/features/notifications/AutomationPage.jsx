@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState, { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import CheckboxField from '../../components/form/CheckboxField.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -310,7 +311,7 @@ const STATUS_FILTERS = [
 ];
 
 function DeliveryTab() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const status = params.get('status') ?? 'all';
   const channel = params.get('channel') ?? '';
   const page = params.get('page') ?? '1';
@@ -879,7 +880,7 @@ function MissedTab() {
 
 /** `/vendor/automation` — delivery monitoring, captures, reminders, waitlist, missed pickups. */
 export default function AutomationPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'delivery';
   return (
     <div className="space-y-6 pb-12">

@@ -1,5 +1,7 @@
 import { Bell, CalendarRange, Hourglass, LifeBuoy, UserRound } from 'lucide-react';
-import { NavLink, Outlet } from 'react-router';
+import { Outlet } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo, navLinkProps } from '../../lib/routing.js';
 import { useAuth } from '../auth/AuthContext.js';
 
 // Existing destinations only. "My rentals" is the reservation history.
@@ -41,10 +43,10 @@ export default function AccountLayout() {
           <ul className="-mx-4 flex gap-4 overflow-x-auto border-b border-line px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-b-0 lg:px-0">
             {LINKS.map(({ to, label, icon: Icon, end }) => (
               <li key={to}>
-                <NavLink to={to} end={end} className={linkClass}>
+                <Link {...linkTo(to)} {...navLinkProps(linkClass, { end })}>
                   <Icon aria-hidden="true" className="hidden size-4 text-muted lg:block" />
                   {label}
-                </NavLink>
+                </Link>
               </li>
             ))}
           </ul>

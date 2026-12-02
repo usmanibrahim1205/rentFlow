@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import Link from '../../ui/Link.jsx';
+import { linkTo } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import Wordmark from '../../brand/Wordmark.jsx';
 import ApiStatus from '../../status/ApiStatus.jsx';
@@ -52,7 +53,7 @@ export default function CustomerFooter() {
                 {group.links.map((link) => (
                   <li key={link.to}>
                     <Link
-                      to={link.to}
+                      {...linkTo(link.to)}
                       className="inline-flex min-h-8 items-center text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline"
                     >
                       {link.label}

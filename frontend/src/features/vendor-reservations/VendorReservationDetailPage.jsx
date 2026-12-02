@@ -1,6 +1,7 @@
 import { ArrowLeft, CircleAlert, Clock } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
@@ -97,7 +98,7 @@ function ReasonAction({ label, confirmLabel, title, effect, onSubmit }) {
  * money, then pricing and history. Business rules stay on the server.
  */
 export default function VendorReservationDetailPage() {
-  const { reservationId } = useParams();
+  const { reservationId } = useParams({ strict: false });
   const [actionError, setActionError] = useState(null);
   const [notes, setNotes] = useState(null);
   const [notesSaved, setNotesSaved] = useState(false);

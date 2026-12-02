@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { Settings } from 'lucide-react';
 import CheckboxField from '../src/components/form/CheckboxField.jsx';
@@ -19,7 +18,7 @@ import { Tabs } from '../src/components/ui/Tabs.jsx';
 import { useToast } from '../src/components/ui/toast.js';
 import ToastProvider from '../src/components/ui/ToastProvider.jsx';
 import Tooltip from '../src/components/ui/Tooltip.jsx';
-import { routes } from '../src/app/routes.jsx';
+import { renderApp, renderWithRouter } from './renderApp.jsx';
 
 describe('design system primitives (Phase 9A)', () => {
   it('Button: loading disables, sets aria-busy and can swap the label', () => {
@@ -261,18 +260,16 @@ describe('design system primitives (Phase 9A)', () => {
     expect(screen.getByText('No reservations.')).toBeTruthy();
   });
 
-  it('DropdownMenu supports keyboard use and returns focus on Escape', () => {
+  it('DropdownMenu supports keyboard use and returns focus on Escape', async () => {
     const onArchive = vi.fn();
-    render(
-      <MemoryRouter>
-        <DropdownMenu
-          label="Row actions"
-          items={[
-            { label: 'Open', to: '/x' },
-            { label: 'Archive', onSelect: onArchive },
-          ]}
-        />
-      </MemoryRouter>,
+    await renderWithRouter(
+      <DropdownMenu
+        label="Row actions"
+        items={[
+          { label: 'Open', to: '/x' },
+          { label: 'Archive', onSelect: onArchive },
+        ]}
+      />,
     );
     const button = screen.getByRole('button', { name: 'Row actions' });
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -359,13 +356,11 @@ describe('design system primitives (Phase 9A)', () => {
     expect(() => fireEvent.click(screen.getByRole('button', { name: 'go' }))).not.toThrow();
   });
 
-  it('Metric renders a term/definition pair and an optional link', () => {
-    render(
-      <MemoryRouter>
-        <dl>
-          <Metric label="Overdue" value="2" to="/vendor/reservations" tone="danger" />
-        </dl>
-      </MemoryRouter>,
+  it('Metric renders a term/definition pair and an optional link', async () => {
+    await renderWithRouter(
+      <dl>
+        <Metric label="Overdue" value="2" to="/vendor/reservations" tone="danger" />
+      </dl>,
     );
     expect(screen.getByText('Overdue').tagName).toBe('DT');
     expect(screen.getByRole('link', { name: 'Overdue: 2' }).getAttribute('href')).toBe(
@@ -374,8 +369,7 @@ describe('design system primitives (Phase 9A)', () => {
   });
 
   it('the design preview route exists in development and renders real components', async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ['/dev/design'] });
-    render(<RouterProvider router={router} />);
+    renderApp('/dev/design');
     expect(
       // The preview lazy-loads Recharts; allow for a slow first import under load.
       await screen.findByRole(

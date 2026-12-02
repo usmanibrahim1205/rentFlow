@@ -1,5 +1,7 @@
 node_modules/
 dist/
+.output/
+frontend/src/routeTree.gen.ts
 coverage/
 playwright-report/
 test-results/

@@ -1,5 +1,6 @@
 import { ArrowRight, CircleAlert, CircleCheck } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import Metric from '../../components/ui/Metric.jsx';
@@ -42,7 +43,10 @@ function Queue({ name, count, items }) {
           <span className="font-normal text-muted tabular-nums">({count})</span>
         </h3>
         {count > items.length && (
-          <Link to={queueHref(name)} className="text-xs font-medium underline underline-offset-2">
+          <Link
+            {...linkTo(queueHref(name))}
+            className="text-xs font-medium underline underline-offset-2"
+          >
             View all
           </Link>
         )}
@@ -193,7 +197,7 @@ export default function VendorDashboardPage() {
                 {attention.map(([count, text, to]) => (
                   <li key={text}>
                     <Link
-                      to={to}
+                      {...linkTo(to)}
                       className="group flex min-h-11 items-center gap-3 py-2 text-sm hover:bg-hover"
                     >
                       <CircleAlert aria-hidden="true" className="size-4 shrink-0 text-danger" />

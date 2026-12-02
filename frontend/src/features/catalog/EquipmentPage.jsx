@@ -1,6 +1,8 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { assetUrl } from '../../lib/config.js';
@@ -66,7 +68,7 @@ function Gallery({ images, name }) {
 
 /** Public equipment detail: `/equipment/:slug`. */
 export default function EquipmentPage() {
-  const { slug } = useParams();
+  const { slug } = useParams({ strict: false });
   const resource = useResource(
     (signal) => catalogApi.equipment(slug, { signal }).then((r) => r.equipment),
     `catalog-equipment:${slug}`,
@@ -99,7 +101,7 @@ export default function EquipmentPage() {
           </li>
           <li>
             <Link
-              to={`/equipment?category=${item.category.slug}`}
+              {...linkTo(`/equipment?category=${item.category.slug}`)}
               className="underline-offset-4 hover:text-ink hover:underline"
             >
               {item.category.name}
