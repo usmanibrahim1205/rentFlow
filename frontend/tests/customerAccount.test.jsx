@@ -371,7 +371,18 @@ describe('notifications, waitlist and support', () => {
       },
       'POST /notifications/n1/read': () => {
         unread = 0;
-        return { body: { notification: { id: 'n1', read: true } } };
+        return {
+          body: {
+            notification: {
+              id: 'n1',
+              title: 'Reservation RF-ABC234 confirmed',
+              message: 'See you at pickup.',
+              link: '/account/reservations/RF-ABC234',
+              read: true,
+              createdAt: new Date().toISOString(),
+            },
+          },
+        };
       },
     });
     renderApp('/account/notifications');
