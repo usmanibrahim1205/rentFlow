@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useNavigate } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
@@ -40,7 +42,7 @@ const STATUS_NOTES = {
 
 /** `/account/waitlist` — the customer's own waitlist entries. */
 export default function WaitlistPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const status = params.get('status') ?? 'active';
   const page = params.get('page') ?? '1';
   const list = useResource(
@@ -81,7 +83,7 @@ export default function WaitlistPage() {
         quantity: p.quantity,
       })),
     });
-    navigate('/rental');
+    navigate({ to: '/rental' });
   }
 
   return (

@@ -304,11 +304,11 @@ describe('vendor reservations list', () => {
     expect(await screen.findByRole('table', { name: 'Reservations' })).toBeTruthy();
     expect(screen.getByText('1 reservation')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Work queue'), { target: { value: 'overdue' } });
-    await waitFor(() => expect(router.state.location.search).toBe('?status=all&queue=overdue'));
+    await waitFor(() => expect(router.state.location.searchStr).toBe('?status=all&queue=overdue'));
     expect(String(callsTo(fetchMock, 'GET /vendor/reservations').at(-1)[0])).toMatch(
       /queue=overdue/,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
-    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await waitFor(() => expect(router.state.location.searchStr).toBe(''));
   });
 });

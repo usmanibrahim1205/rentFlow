@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
@@ -58,7 +59,7 @@ const kindOf = (status) =>
 
 /** `/vendor/calendar`: unit-by-unit schedule of pending and confirmed bookings. */
 export default function VendorCalendarPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const from = params.get('from') ?? today();
   const equipmentParam = params.get('equipment') ?? '';
   const [selected, setSelected] = useState(equipmentParam);
@@ -76,7 +77,7 @@ export default function VendorCalendarPage() {
       equipmentId
         ? vendorReservationsApi.calendar({ equipment: equipmentId, from, days: DAYS }, { signal })
         : Promise.resolve(null),
-    `calendar:${equipmentId}:${from}`,
+    `vendor-calendar:${equipmentId}:${from}`,
   );
 
   const setFrom = (value) =>

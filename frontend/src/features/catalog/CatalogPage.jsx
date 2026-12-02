@@ -1,6 +1,7 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams, linkTo } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import CheckboxField from '../../components/form/CheckboxField.jsx';
 import SearchField from '../../components/form/SearchField.jsx';
@@ -37,7 +38,7 @@ function FilterPanel({ categories, query, hrefFor, update, onNavigate }) {
         <ul className="mt-3">
           <li>
             <Link
-              to={hrefFor({ category: '' })}
+              {...linkTo(hrefFor({ category: '' }))}
               aria-current={!query.category ? 'page' : undefined}
               className={linkClass(!query.category)}
               onClick={onNavigate}
@@ -48,7 +49,7 @@ function FilterPanel({ categories, query, hrefFor, update, onNavigate }) {
           {(categories ?? []).map((category) => (
             <li key={category.slug}>
               <Link
-                to={hrefFor({ category: category.slug })}
+                {...linkTo(hrefFor({ category: category.slug }))}
                 aria-current={query.category === category.slug ? 'page' : undefined}
                 className={linkClass(query.category === category.slug)}
                 onClick={onNavigate}
@@ -76,7 +77,7 @@ function FilterPanel({ categories, query, hrefFor, update, onNavigate }) {
 
 /** Public equipment catalogue: `/equipment`. Filters live in the URL. */
 export default function CatalogPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const query = Object.fromEntries(
     Object.entries(DEFAULTS).map(([key, fallback]) => [key, params.get(key) ?? fallback]),
   );
@@ -89,7 +90,7 @@ export default function CatalogPage() {
   );
   const list = useResource(
     (signal) => catalogApi.equipmentList(query, { signal }),
-    params.toString(),
+    ['catalog-equipment', params.toString()],
   );
 
   const toParams = (changes) =>

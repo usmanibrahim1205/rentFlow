@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import Link from '../../../components/ui/Link.jsx';
+import { linkTo } from '../../../lib/routing.js';
 import TextField from '../../../components/form/TextField.jsx';
 import Button from '../../../components/ui/Button.jsx';
 import LoadError from '../../../components/ui/LoadError.jsx';
@@ -78,7 +79,10 @@ function Insight({ i }) {
       </p>
       {i.limitations && <p className="type-caption text-muted">Limitation: {i.limitations}</p>}
       {i.action && (
-        <Link to={i.action.path} className="inline-block text-sm underline underline-offset-4">
+        <Link
+          {...linkTo(i.action.path)}
+          className="inline-block text-sm underline underline-offset-4"
+        >
           {i.action.label}
         </Link>
       )}
@@ -300,7 +304,11 @@ function Questions({ query, period, textProvider }) {
           {result.actions?.length > 0 && (
             <p className="flex flex-wrap gap-3">
               {result.actions.map((a) => (
-                <Link key={a.type} to={a.path} className="text-sm underline underline-offset-4">
+                <Link
+                  key={a.type}
+                  {...linkTo(a.path)}
+                  className="text-sm underline underline-offset-4"
+                >
                   {a.label}
                 </Link>
               ))}

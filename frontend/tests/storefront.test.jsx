@@ -221,7 +221,7 @@ describe('catalogue', () => {
     fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
     const drawer = screen.getByRole('dialog', { name: 'Filters' });
     fireEvent.click(await within(drawer).findByRole('link', { name: /^Lighting/ }));
-    await waitFor(() => expect(router.state.location.search).toBe('?category=lighting'));
+    await waitFor(() => expect(router.state.location.searchStr).toBe('?category=lighting'));
     const last = callsTo(fetchMock, 'GET /catalog/equipment').at(-1)[0];
     expect(String(last)).toMatch(/category=lighting/);
   });
