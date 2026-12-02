@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight, CircleCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
@@ -197,11 +198,11 @@ export function CustomerSupportListPage() {
 
 /** Customer: one request with the shop's responses (`/account/support/:reference`). */
 export function CustomerSupportDetailPage() {
-  const { reference } = useParams();
+  const { reference } = useParams({ strict: false });
   const location = useLocation();
   const issue = useResource(
     (signal) => supportApi.get(reference, { signal }).then((r) => r.issue),
-    reference,
+    `support-issue:${reference}`,
   );
   if (issue.status === 'error') {
     return <LoadError error={issue.error} onRetry={issue.reload} what="this support request" />;

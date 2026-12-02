@@ -1,6 +1,8 @@
 import { Bell } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from '@tanstack/react-router';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { NOTIFICATIONS_CHANGED, notificationsApi } from './notifications.api.js';
 
@@ -41,7 +43,7 @@ export default function NotificationBell({ tone = 'default' }) {
   const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
   return (
     <Link
-      to={to}
+      {...linkTo(to)}
       aria-label={label}
       title={label}
       className={`relative inline-flex size-10 items-center justify-center rounded-md ${

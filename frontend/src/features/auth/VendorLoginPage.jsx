@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import Wordmark from '../../components/brand/Wordmark.jsx';
 import LoginForm from './LoginForm.jsx';
 

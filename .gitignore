@@ -3,6 +3,8 @@ node_modules/
 
 # Build output
 dist/
+# TanStack Start build-time server bundle (renders the SPA shell)
+.output/
 build/
 
 # Environment files (keep the committed .env.example templates)

@@ -1,5 +1,6 @@
 import { useId, useRef } from 'react';
-import { NavLink } from 'react-router';
+import Link from './Link.jsx';
+import { linkTo, navLinkProps } from '../../lib/routing.js';
 
 const tabClass = (active) =>
   [
@@ -107,15 +108,14 @@ export function TabLinks({ items, label, className = '' }) {
       className={`flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line ${className}`}
     >
       {items.map((item) => (
-        <NavLink
+        <Link
           key={item.to}
-          to={item.to}
-          end={item.end}
-          className={({ isActive }) => tabClass(isActive)}
+          {...linkTo(item.to)}
+          {...navLinkProps(({ isActive }) => tabClass(isActive), { end: item.end })}
         >
           {item.label}
           <Count value={item.count} />
-        </NavLink>
+        </Link>
       ))}
     </nav>
   );

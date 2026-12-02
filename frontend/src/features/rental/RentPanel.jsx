@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import Button from '../../components/ui/Button.jsx';

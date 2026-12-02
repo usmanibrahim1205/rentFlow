@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import Link from './Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 
 const TONES = {
   default: 'text-ink',
@@ -23,7 +24,7 @@ export default function Metric({ label, value, hint, to, tone = 'default', testI
       <dd className={`mt-1 type-metric break-words ${toneClass}`} data-testid={testId}>
         {to ? (
           <Link
-            to={to}
+            {...linkTo(to)}
             className="decoration-2 underline-offset-4 hover:underline"
             aria-label={`${label}: ${value}`}
           >

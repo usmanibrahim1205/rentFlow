@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
 import { formatPKR } from '../../lib/format.js';
 import ProductImage from './ProductImage.jsx';
 import StockIndicator from './StockIndicator.jsx';

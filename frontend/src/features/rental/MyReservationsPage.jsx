@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import Link from '../../components/ui/Link.jsx';
+import { useUrlSearchParams } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
@@ -27,7 +28,7 @@ const ATTENTION = new Set(['overdue', 'ready_for_pickup', 'partially_returned'])
  * Reservation data carries no equipment photos, so rows are text-first.
  */
 export default function MyReservationsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useUrlSearchParams();
   const status = params.get('status') ?? 'all';
   const page = params.get('page') ?? '1';
   const list = useResource(

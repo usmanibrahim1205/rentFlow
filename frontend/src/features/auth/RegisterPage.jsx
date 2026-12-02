@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Redirect } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
@@ -20,7 +21,7 @@ export default function RegisterPage() {
   const [pending, setPending] = useState(false);
 
   if (status === 'loading') return <LoadingState label="Checking your session" />;
-  if (status === 'authenticated' && !pending) return <Navigate to={homePathFor(user)} replace />;
+  if (status === 'authenticated' && !pending) return <Redirect to={homePathFor(user)} replace />;
 
   const update = (field) => (event) => setValues((v) => ({ ...v, [field]: event.target.value }));
 
@@ -38,7 +39,10 @@ export default function RegisterPage() {
     setPending(true);
     try {
       const created = await register(values);
-      navigate(safeRedirectPath(location.state?.from) ?? homePathFor(created), { replace: true });
+      navigate({
+        href: safeRedirectPath(location.state?.from) ?? homePathFor(created),
+        replace: true,
+      });
     } catch (error) {
       const result = formErrorsFrom(error);
       setFieldErrors(result.fieldErrors);
