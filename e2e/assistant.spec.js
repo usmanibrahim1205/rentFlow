@@ -109,8 +109,12 @@ test.describe('AI assistant (mock provider)', () => {
     await vendor.close();
 
     await register(page, 'Asha Assistant', `ai1${t}`);
-    await page.getByRole('link', { name: 'Ask RentFlow' }).click();
-    await expect(page.getByRole('heading', { name: 'Ask RentFlow' })).toBeVisible();
+    // The header link opens the floating RentFlow AI chat on the current page.
+    await page
+      .getByRole('navigation', { name: 'Primary' })
+      .getByRole('link', { name: 'Ask RentFlow' })
+      .click();
+    await expect(page.getByRole('dialog', { name: 'Ask RentFlow' })).toBeVisible();
     await expect(page.getByText(/deterministic mock assistant, not a real AI model/)).toBeVisible();
 
     await send(page, `I need a zq${t} camera for a wedding`);

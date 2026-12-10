@@ -28,6 +28,8 @@ import { createUser } from '../../backend/src/modules/users/users.service.js';
 import {
   E2E_API_PORT,
   E2E_CONTROL_PORT,
+  E2E_FAKE_GEMINI_KEY_PREFIX,
+  E2E_FAKE_GEMINI_PORT,
   E2E_VENDOR,
   E2E_VENDOR_ADVANCED,
   E2E_WEB_URL,
@@ -61,7 +63,39 @@ const env = loadEnv({
   // Phase 7: the deterministic MOCK assistant (never a real AI provider in tests).
   AI_PROVIDER: 'mock',
   AI_USER_REQUESTS_PER_MINUTE: '60',
+  // Settings → AI configuration tests talk to the local fake Gemini below, never Google.
+  GEMINI_API_BASE_URL: `http://127.0.0.1:${E2E_FAKE_GEMINI_PORT}`,
 });
+
+// TEST-ONLY fake Gemini API: models.get answers like Google for keys with the
+// accepted prefix and rejects every other key ("API key not valid").
+const fakeGemini = http.createServer((req, res) => {
+  const key = String(req.headers['x-goog-api-key'] ?? '');
+  const model = decodeURIComponent(req.url.split('/models/')[1] ?? '').split(':')[0];
+  const reply = (status, body) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+  };
+  if (!key.startsWith(E2E_FAKE_GEMINI_KEY_PREFIX)) {
+    return reply(400, {
+      error: {
+        code: 400,
+        message: 'API key not valid. Please pass a valid API key.',
+        status: 'INVALID_ARGUMENT',
+        details: [{ reason: 'API_KEY_INVALID' }],
+      },
+    });
+  }
+  if (!model.startsWith('gemini-')) {
+    return reply(404, { error: { code: 404, message: 'Model not found', status: 'NOT_FOUND' } });
+  }
+  return reply(200, {
+    name: `models/${model}`,
+    displayName: 'Fake Gemini (e2e)',
+    supportedGenerationMethods: ['generateContent'],
+  });
+});
+fakeGemini.listen(E2E_FAKE_GEMINI_PORT, '127.0.0.1');
 
 await connectDatabase(env.MONGODB_URI);
 // Test-only outage simulation: a message containing "e2e-provider-outage-<id>"
@@ -149,6 +183,7 @@ async function stop() {
   stopAutomation();
   server.close();
   control.close();
+  fakeGemini.close();
   await disconnectDatabase();
   await replSet.stop();
   await rm(uploadDir, { recursive: true, force: true });

@@ -37,6 +37,7 @@ test.describe.serial('private inspection evidence', () => {
   });
 
   test('vendor uploads inspection evidence and sees it rendered', async () => {
+    test.setTimeout(60_000); // setup, booking, checkout and return through the UI
     await vendorLogin(vendor);
     const slug = await createEquipment(vendor, {
       category: `Evidence Cat ${run}`,
@@ -51,6 +52,8 @@ test.describe.serial('private inspection evidence', () => {
     await shiftPeriod(vendor, reference, 30, 300);
     await vendor.reload();
     await vendor.getByRole('button', { name: 'Start preparation' }).click();
+    // Units, checkout and returns are under the reservation's "Rental operations" tab.
+    await vendor.getByRole('tab', { name: 'Rental operations' }).click();
     await vendor.getByTestId(`unit-${CODE}`).getByRole('button', { name: 'Mark prepared' }).click();
     await vendor.getByRole('button', { name: 'Mark ready for pickup' }).click();
     const checkout = vendor.getByRole('form', { name: 'Checkout' });
@@ -91,7 +94,7 @@ test.describe.serial('private inspection evidence', () => {
     const res = await customer.request.get(evidenceUrl);
     expect(res.status()).toBe(403);
     await customer.goto(`/account/reservations/${reference}`);
-    await expect(customer.getByText('Your rental')).toBeVisible();
+    await expect(customer.getByRole('main').getByText('Your rental')).toBeVisible();
     await expect(customer.locator('img[src*="/evidence/"]')).toHaveCount(0);
   });
 

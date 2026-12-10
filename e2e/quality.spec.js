@@ -238,8 +238,18 @@ const findings = [];
 async function audit(page, label) {
   // Audit the settled UI: drawers and dialogs fade in (`panel-in`), and axe measures
   // colour contrast on semi-transparent text if it runs mid-animation (Phase 10B fix).
+  // Only timed, finite animations ever settle: the storefront header's scroll-driven
+  // hairline (`animation-timeline: scroll()`) and endless ambient loops always report
+  // `running`, so they are not waited for.
   await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== 'running'),
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== 'running' ||
+          !(animation.timeline instanceof DocumentTimeline) ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
   );
   // `[data-decorative]`: aria-hidden display words on the homepage — pure decoration,
   // exempt from WCAG 1.4.3 contrast. Nothing else is excluded.
