@@ -97,6 +97,38 @@ The server validates the combination at startup (missing key or model → readab
 With `AI_PROVIDER=disabled` (the default) every other feature works exactly as before; the
 assistant page shows an "unavailable" state and its API answers `503 AI_DISABLED`.
 
+### Configuring the key from the vendor portal
+
+A shop administrator (vendor role) can manage the Gemini key at **Vendor → Settings → AI
+providers and usage → AI configuration** without editing `.env` or restarting the server.
+
+| Endpoint                         | Purpose                                                              |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `GET /vendor/settings/ai`        | Status only: source in use, model, masked hint `••••1234`, last test |
+| `PUT /vendor/settings/ai`        | `{ apiKey?, model }` — tests with Google first, then saves           |
+| `POST /vendor/settings/ai/check` | Server-side connection test of the saved/active or a candidate key   |
+| `DELETE /vendor/settings/ai`     | Removes the saved key (falls back to the environment)                |
+
+- **Effective configuration** (first match wins): `AI_PROVIDER=mock` (non-production only) →
+  a saved, readable portal key → `AI_PROVIDER=gemini` with `GEMINI_API_KEY` and
+  `GEMINI_MODEL` → disabled. Existing `.env` setups keep working unchanged.
+- **Storage**: one `aiproviderconfigs` document; the key is AES-256-GCM encrypted (random
+  IV, auth tag) with a key derived by HKDF-SHA256 from `AI_CONFIG_ENCRYPTION_KEY` (or
+  `JWT_SECRET`). The ciphertext field is `select: false`; only the last four characters are
+  kept in clear for the hint. If the server secret changes, the saved key reads as
+  unreadable, the portal says so, and the environment configuration is used.
+- **Never exposed**: responses, logs and errors never include the key (validation errors do
+  not echo it; provider error text is replaced with fixed messages). Responses are
+  `Cache-Control: no-store`; the browser never stores it and the field clears after saving.
+- **Safe replacement**: a new key is tested (`GET /v1beta/models/{model}`, which uses no
+  tokens) before anything is written. A rejected key returns `422 AI_KEY_REJECTED` and the
+  working configuration stays in use.
+- **Access**: vendor session + CSRF; customers get 403. Limited to 20 requests per 15
+  minutes per administrator.
+- **Restarts and multiple processes**: the saved configuration is loaded at startup and
+  re-read at most every 30 seconds, so every API process picks up a change. All AI features
+  (customer assistant, inspection, maintenance, analytics) use the effective key.
+
 ### Provider states shown to people
 
 | `source` / state | Meaning                                                          | UI label                                           |
@@ -303,6 +335,27 @@ standard error envelope. Public catalogue browsing stays anonymous.
 Not stored: prompts/system instructions, raw provider payloads, hidden reasoning, full tool
 results, credentials.
 
+## Event planner (Batch D)
+
+Flo can plan the equipment for an event: start from **Plan an event** (both chats) or just
+describe the event ("plan my mehndi on 20 Dec, 150 guests, outdoors, budget 30k rental only").
+
+- Flo asks only for what is missing (date and time, duration, needs) and never guesses dates,
+  quantities or budgets. Later messages correct earlier ones.
+- Tools: `findEventEquipment` (one bounded multi-need catalogue search) and `planEvent`
+  (a server-priced **estimate**). They are declared to the provider only when the conversation
+  is about an event.
+- The plan card shows items (essential / optional), rental, refundable deposits and total
+  upfront, the budget comparison (rental vs upfront), availability with alternatives, package
+  comparisons, limitations and open questions. Every figure comes from `reservations.quote()`.
+- Changes (quantities, removals, roles, replacement, dates, budget, refresh) go through
+  `POST /customer/ai/event-plans/:id/revise` and produce a new plan; old versions are refused.
+- **Prepare rental request** (`POST /customer/ai/event-plans/:id/propose`) re-quotes and creates
+  the ordinary rental proposal; the customer still confirms it on the request card. Nothing is
+  reserved by planning; a submitted request is pending shop confirmation.
+- Bounded live check: `node --env-file=.env scripts/ai-event-live-check.js` (throwaway database,
+  3 requests). Details: [BATCH-D-REPORT.md](BATCH-D-REPORT.md).
+
 ## Privacy and data minimisation
 
 Sent to the provider: the system instruction, the customer's message and recent messages,
@@ -370,6 +423,8 @@ exercises the real pipeline but says nothing about real-model recommendation qua
    ```
 3. Restart the API. **Vendor portal → Support** shows "Configured (live status not
    verified)".
+   _Alternative:_ leave `GEMINI_API_KEY` empty and paste the key in **Vendor → Settings →
+   AI configuration**; it is tested, encrypted and used immediately, with no restart.
 4. Run a small, bounded set of requests from `docs/ai-evaluation/scenarios.json` and check
    **Vendor → Support → Customer AI assistant** for errors and token counts. Confirm in
    particular: function calls are made, `respond` is called, answers pass grounding (not
