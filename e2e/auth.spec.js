@@ -55,7 +55,9 @@ test.describe('customer', () => {
     await page.getByRole('button', { name: 'E2E Customer' }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }),
+    ).toBeVisible();
     expect(await sessionCookie(context)).toBeUndefined();
 
     await page.goto('/account');

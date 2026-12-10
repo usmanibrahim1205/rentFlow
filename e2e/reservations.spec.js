@@ -101,7 +101,8 @@ test.describe.serial('reservations end to end', () => {
           .textContent()
       ).replace('/equipment/', '');
       for (let i = 1; i <= units; i += 1) {
-        await vendor.getByRole('link', { name: 'Add unit' }).click();
+        await vendor.getByRole('tab', { name: /^Physical units/ }).click();
+        await vendor.getByRole('link', { name: 'Add unit' }).first().click();
         await vendor.getByLabel('Asset code').fill(`${code}-${run}-${i}`.toUpperCase());
         await vendor.getByRole('button', { name: 'Add unit' }).click();
         await expect(vendor.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -117,7 +118,8 @@ test.describe.serial('reservations end to end', () => {
       code: 'CAM',
     });
     lightSlug = await createEquipment(LIGHT, { daily: 1500, deposit: 5000, units: 2, code: 'LGT' });
-    await expect(vendor.getByRole('table').getByRole('link')).toHaveCount(2);
+    await vendor.getByRole('tab', { name: /^Physical units/ }).click();
+    await expect(vendor.getByRole('tabpanel').getByRole('link', { name: /^LGT-/ })).toHaveCount(2);
 
     await vendor.goto('/vendor/packages');
     await vendor.getByRole('button', { name: 'New package' }).click();
