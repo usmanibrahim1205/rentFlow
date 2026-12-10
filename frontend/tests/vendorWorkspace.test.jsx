@@ -108,6 +108,8 @@ describe('vendor shell', () => {
       'Categories',
       'Packages',
       'Stock summary',
+      'Messages',
+      'Reviews',
       'Maintenance',
       'Support',
       'Analytics',
@@ -180,12 +182,19 @@ describe('vendor dashboard', () => {
       'GET /vendor/dashboard': dashboardBody({ overdue: 2, missedPickups: 1 }),
     });
     renderApp('/vendor');
-    const section = (await screen.findByRole('heading', { name: 'Requires attention' })).closest(
-      'section',
-    );
+    await screen.findByTestId('attention-overdue');
+    const section = screen.getByRole('heading', { name: 'Requires attention' }).closest('section');
     const rows = within(section).getAllByRole('link');
-    expect(rows.map((r) => r.textContent)).toEqual(['2 overdue rental(s)', '1 missed pickup(s)']);
+    // Phase R1: each alert says what happened (count + type) and what to do next.
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining('2 overdue rental(s)'),
+      expect.stringContaining('1 missed pickup(s)'),
+    ]);
+    expect(rows[0].textContent).toMatch(/Urgent/);
+    expect(rows[1].textContent).toMatch(/Act soon/);
     expect(rows[0].getAttribute('href')).toBe('/vendor/reservations?queue=overdue&status=all');
+    // The heading count totals every open alert.
+    expect(section.querySelector('h2').parentElement.textContent).toMatch(/3 items/);
   });
 
   it('says so when nothing needs attention', async () => {
@@ -275,6 +284,7 @@ describe('vendor reservation detail', () => {
       },
     });
     renderApp(URL_);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Charges & settlement' }));
     const checklist = await screen.findByRole('list', { name: 'Before completing' });
     expect(checklist.textContent).toMatch(/Deposit still held: Rs\s?40,000/);
     expect(checklist.textContent).toMatch(/Rs\s?3,200 unpaid/);

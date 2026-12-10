@@ -1,8 +1,10 @@
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import Link from '../../../components/ui/Link.jsx';
 import { linkTo } from '../../../lib/routing.js';
 import TextField from '../../../components/form/TextField.jsx';
 import Button from '../../../components/ui/Button.jsx';
+import IconTile from '../../../components/ui/IconTile.jsx';
 import LoadError from '../../../components/ui/LoadError.jsx';
 import SectionHeader from '../../../components/ui/SectionHeader.jsx';
 import StatusBadge from '../../../components/ui/StatusBadge.jsx';
@@ -162,9 +164,13 @@ function Insights({ query, period, textProvider }) {
   }
 
   return (
-    <section aria-labelledby="ai-insights-heading" className="space-y-4">
+    <section
+      aria-labelledby="ai-insights-heading"
+      className="min-w-0 space-y-4 rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5"
+    >
       <SectionHeader
         id="ai-insights-heading"
+        rule={false}
         title="AI insights"
         description={`On request, the verified aggregate figures for ${period ? periodLabel(period) : 'this period'} are sent to the AI provider for interpretation. No customer names or contact details are sent.`}
         actions={
@@ -236,10 +242,14 @@ function Questions({ query, period, textProvider }) {
 
   const result = answer?.result;
   return (
-    <section aria-labelledby="ai-questions-heading" className="space-y-4">
+    <section
+      aria-labelledby="ai-questions-heading"
+      className="min-w-0 space-y-4 rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5"
+    >
       <SectionHeader
         id="ai-questions-heading"
-        title="Questions"
+        rule={false}
+        title="Ask a question"
         description="Answers use only RentFlow’s aggregate analytics for the selected period — no individual customer records, conversations or raw database queries."
       />
       <form onSubmit={ask} aria-label="Ask about your analytics" className="space-y-3">
@@ -325,16 +335,21 @@ export default function AnalyticsAi({ query, period }) {
   const status = useVendorAiStatus();
   const textProvider = status.data?.text ?? null;
   return (
-    <div className="space-y-10 border-t-2 border-ink pt-6">
-      <div>
-        <p className="type-overline text-muted">Intelligence</p>
-        <p className="mt-1 max-w-reading text-sm text-ink-soft">
-          The AI interprets the verified figures above; it never changes prices, inventory or
-          records. Interpretations are not financial calculations.
-        </p>
+    <div className="space-y-4 border-t border-line pt-6">
+      <div className="flex items-start gap-3">
+        <IconTile icon={Sparkles} tone="info" size="sm" />
+        <div>
+          <h2 className="text-base leading-6 font-semibold text-ink">Intelligence</h2>
+          <p className="mt-0.5 max-w-reading text-[0.8125rem] leading-5 text-muted">
+            The AI interprets the verified figures above; it never changes prices, inventory or
+            records. Interpretations are not financial calculations.
+          </p>
+        </div>
       </div>
-      <Insights query={query} period={period} textProvider={textProvider} />
-      <Questions query={query} period={period} textProvider={textProvider} />
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <Insights query={query} period={period} textProvider={textProvider} />
+        <Questions query={query} period={period} textProvider={textProvider} />
+      </div>
     </div>
   );
 }

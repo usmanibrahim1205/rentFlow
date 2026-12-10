@@ -6,18 +6,26 @@ import { linkTo } from '../../lib/routing.js';
  * from `lg`, a carbon editorial panel with facts about how renting works — no
  * invented trust badges or security claims. Vendor sign-in has its own page.
  */
-export default function CustomerAuthLayout({ title, description, children, switchTo }) {
+export default function CustomerAuthLayout({
+  title,
+  description,
+  children,
+  switchTo,
+  overline = 'Customer account',
+}) {
   return (
-    <div className="grid gap-12 py-10 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:py-16">
+    <div className="grid gap-12 pt-6 pb-10 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:py-16">
       <section className="mx-auto w-full max-w-md lg:mx-0" aria-labelledby="auth-title">
-        <p className="type-overline text-muted">Customer account</p>
+        <p className="type-overline text-muted">{overline}</p>
         <h1 id="auth-title" className="mt-2 type-headline">
           {title}
         </h1>
-        {description && <p className="mt-3 text-ink-soft">{description}</p>}
-        <div className="mt-8">{children}</div>
+        {description && (
+          <p className="mt-2 text-[0.9375rem] text-ink-soft sm:mt-3 sm:text-base">{description}</p>
+        )}
+        <div className="mt-6 sm:mt-8">{children}</div>
         {switchTo && (
-          <p className="mt-8 border-t border-line pt-6 text-sm text-ink-soft">
+          <p className="mt-6 border-t border-line pt-5 text-sm text-ink-soft sm:mt-8 sm:pt-6">
             {switchTo.prompt}{' '}
             <Link
               {...linkTo(switchTo.to)}

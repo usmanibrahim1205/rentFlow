@@ -19,6 +19,8 @@ const RID = 'r00000000000000000000001';
 const URL_ = `/vendor/reservations/${RID}`;
 const bodyOf = (call) => JSON.parse(call[1].body);
 const headerOf = (call, name) => call[1].headers[name];
+// Phase R3: the reservation workspace keeps workflows under tabs; open one as staff do.
+const openTab = async (name) => fireEvent.click(await screen.findByRole('tab', { name }));
 const signedInCustomer = { 'GET /auth/me': { body: { user: customerUser } } };
 
 function rental(overrides = {}, phase5 = {}) {
@@ -119,10 +121,12 @@ describe('vendor dashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: 'RF-LATE01' })).toBeTruthy();
     expect(screen.getByText('Unit CAM-001 is on maintenance hold')).toBeTruthy();
-    // Phase 9D Metric: valid <dl> markup — the value (in the <dd>) is the link.
-    const overdue = screen.getByRole('link', { name: 'Overdue: 1' });
+    // Phase R1: each operational count is a row linking to its queue, named "label: count".
+    const overdue = screen.getByRole('link', { name: 'Overdue rentals: 1' });
     expect(overdue.getAttribute('href')).toBe('/vendor/reservations?queue=overdue&status=all');
-    expect(overdue.textContent).toBe('1');
+    expect(screen.getByRole('link', { name: 'Awaiting confirmation: 2' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Returns due today: 3' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open maintenance: 4' })).toBeTruthy();
     // Non-zero urgent signals are listed under "Requires attention".
     const attention = screen
       .getByRole('heading', { name: 'Requires attention' })
@@ -164,6 +168,7 @@ describe('vendor preparation and checkout', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start preparation' }));
     const ready = await screen.findByRole('button', { name: 'Mark ready for pickup' });
     expect(ready.disabled).toBe(true);
+    await openTab('Rental operations');
     const unit = screen.getByTestId('unit-CAM-001');
     fireEvent.click(within(unit).getByRole('button', { name: 'Mark prepared' }));
     await waitFor(() =>
@@ -197,6 +202,7 @@ describe('vendor preparation and checkout', () => {
       },
     });
     renderApp(URL_);
+    await openTab('Rental operations');
     const form = await screen.findByRole('form', { name: 'Checkout' });
     const submit = within(form).getByRole('button', { name: 'Complete checkout' });
     expect(submit.disabled).toBe(true); // acknowledgement required
@@ -256,6 +262,7 @@ describe('vendor returns, inspection and settlement', () => {
       },
     });
     renderApp(URL_);
+    await openTab('Rental operations');
     const form = await screen.findByRole('form', { name: 'Record return' });
     fireEvent.click(within(form).getByLabelText('Returning CAM-002'));
     fireEvent.change(within(form).getByLabelText('Accessories returned with CAM-001'), {
@@ -304,6 +311,7 @@ describe('vendor returns, inspection and settlement', () => {
       },
     });
     renderApp(URL_);
+    await openTab('Rental operations');
     fireEvent.click(await screen.findByRole('button', { name: 'Inspect' }));
     const form = screen.getByRole('form', { name: 'Inspect CAM-001' });
     expect(within(form).getByText(/Missing at return: Charger/)).toBeTruthy();
@@ -371,6 +379,7 @@ describe('vendor returns, inspection and settlement', () => {
       [`POST ${URL_}/ledger`]: { status: 201, body: { reservation: current, entry: {} } },
     });
     renderApp(URL_);
+    await openTab('Charges & settlement');
     const summary = await screen.findByTestId('finance-summary');
     expect(within(summary).getByText('Late fees — finalised').nextSibling.textContent).toMatch(
       /300/,
@@ -428,6 +437,7 @@ describe('vendor returns, inspection and settlement', () => {
       },
     });
     renderApp(URL_);
+    await openTab('Charges & settlement');
     expect(await screen.findByText('Charge decision needed')).toBeTruthy();
     expect(screen.queryByLabelText('Damage charge (Rs)')).toBeNull(); // nothing damaged
     fireEvent.change(screen.getByLabelText('Missing accessory charge (Rs)'), {
@@ -487,6 +497,7 @@ describe('needs attention and replacement', () => {
     renderApp(URL_);
     const flags = await screen.findByRole('region', { name: 'Needs attention' });
     expect(within(flags).getByText(/maintenance hold/)).toBeTruthy();
+    await openTab('Rental operations');
 
     const unit = screen.getByTestId('unit-CAM-001');
     fireEvent.click(within(unit).getByRole('button', { name: 'Replace unit' }));
@@ -638,7 +649,7 @@ describe('customer rental view', () => {
     ...overrides,
   });
 
-  it('shows progress and charges, and extends with a reviewed quotation', async () => {
+  it('shows progress and charges, and sends an extension request from a reviewed quotation', async () => {
     const mine = customerReservation({
       status: 'partially_returned',
       canCancel: false,
@@ -648,33 +659,45 @@ describe('customer rental view', () => {
       originalEndAt: '2099-01-02T07:00:00.000Z',
       completion: null,
     });
+    const quote = {
+      fromEndAt: mine.endAt,
+      toEndAt: '2099-01-03T07:00:00.000Z',
+      additionalHours: 24,
+      lines: [{ equipment: { name: 'Sony A7 IV' }, quantity: 1, unitCharge: 6500, charge: 6500 }],
+      totalCharge: 6500,
+      lateFees: null,
+      totalDue: 6500,
+      depositAdjustment: 0,
+      available: true,
+      quoteVersion: 'v'.repeat(64),
+    };
+    const requests = [];
     const fetchMock = mockApi({
       ...signedInCustomer,
       'GET /customer/reservations/RF-ABC234': { body: { reservation: mine } },
       'GET /customer/reservations/RF-ABC234/charges': { body: charges() },
-      'POST /customer/reservations/RF-ABC234/extension-quote': {
-        body: {
-          quote: {
-            fromEndAt: mine.endAt,
-            toEndAt: '2099-01-03T07:00:00.000Z',
-            additionalHours: 24,
-            lines: [
-              { equipment: { name: 'Sony A7 IV' }, quantity: 1, unitCharge: 6500, charge: 6500 },
-            ],
-            totalCharge: 6500,
-            available: true,
-            quoteVersion: 'v'.repeat(64),
-          },
-        },
-      },
-      'POST /customer/reservations/RF-ABC234/extend': {
-        body: {
-          reservation: {
-            ...mine,
-            endAt: '2099-01-03T07:00:00.000Z',
-            extensions: [{ toEndAt: '2099-01-03T07:00:00.000Z', charge: 6500 }],
-          },
-        },
+      'GET /customer/reservations/RF-ABC234/extension-requests': () => ({
+        body: { items: requests },
+      }),
+      'POST /customer/reservations/RF-ABC234/extension-quote': { body: { quote } },
+      'POST /customer/reservations/RF-ABC234/extension-requests': (init) => {
+        const sent = JSON.parse(init.body);
+        const request = {
+          id: 'x1',
+          reference: 'RF-ABC234',
+          status: 'pending',
+          requestedEndAt: sent.endAt,
+          quote,
+          revisedQuote: null,
+          note: sent.note,
+          reason: '',
+          canWithdraw: true,
+          canAccept: false,
+          createdAt: new Date().toISOString(),
+          history: [{ status: 'pending', at: new Date().toISOString(), by: 'customer', note: '' }],
+        };
+        requests.push(request);
+        return { status: 201, body: { request, replayed: false } };
       },
     });
     renderApp('/account/reservations/RF-ABC234');
@@ -683,17 +706,27 @@ describe('customer rental view', () => {
     expect(within(money).getByText('Held by the shop').nextSibling.textContent).toMatch(/40,000/);
     expect(document.body.textContent).not.toMatch(/CAM-0/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check price' }));
-    const quote = await screen.findByTestId('extension-quote');
-    expect(within(quote).getByText(/Additional charge: Rs\s?6,500/)).toBeTruthy();
-    fireEvent.click(within(quote).getByRole('button', { name: 'Confirm extension' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check price' }));
+    const shown = await screen.findByTestId('extension-quote');
+    expect(within(shown).getByText(/Additional charge: Rs\s?6,500/)).toBeTruthy();
+    expect(within(shown).getByText(/does not extend your rental/)).toBeTruthy();
+    fireEvent.change(within(shown).getByLabelText('Note for the rental team (optional)'), {
+      target: { value: 'Shoot runs late' },
+    });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Send extension request' }));
     await waitFor(() =>
-      expect(callsTo(fetchMock, 'POST /customer/reservations/RF-ABC234/extend')).toHaveLength(1),
+      expect(
+        callsTo(fetchMock, 'POST /customer/reservations/RF-ABC234/extension-requests'),
+      ).toHaveLength(1),
     );
-    const call = callsTo(fetchMock, 'POST /customer/reservations/RF-ABC234/extend')[0];
-    expect(bodyOf(call).quoteVersion).toBe('v'.repeat(64));
+    const call = callsTo(fetchMock, 'POST /customer/reservations/RF-ABC234/extension-requests')[0];
+    expect(bodyOf(call)).toMatchObject({ quoteVersion: 'v'.repeat(64), note: 'Shoot runs late' });
     expect(headerOf(call, 'Idempotency-Key')).toBeTruthy();
-    expect(await screen.findByText(/Extended to/)).toBeTruthy();
+    // The request is pending; nothing was extended and a second request cannot be started.
+    const card = await screen.findByTestId('extension-request');
+    expect(within(card).getByText('Waiting for the rental team')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check price' })).toBeNull();
+    expect(callsTo(fetchMock, 'POST /customer/reservations/RF-ABC234/extend')).toHaveLength(0);
   });
 
   it('does not offer extension when overdue and shows the late-fee estimate', async () => {
