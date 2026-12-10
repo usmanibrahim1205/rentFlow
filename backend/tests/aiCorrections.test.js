@@ -336,7 +336,9 @@ describe('efficiency bounds', () => {
     const scripted = ai.use(createScriptedAiProvider([respondWith({ message: 'Hello.' })]));
     answerOf(await ask(alice.api, 'Hi'));
     const sent = JSON.stringify(scripted.requests[0].tools);
-    expect(sent.length).toBeLessThan(6000); // 7,324 characters before Phase 8
+    // 7,324 characters before Phase 8; the account-aware assistant added getMyAccount and
+    // prepareRentalRequest (≈ 700 characters with compact descriptions).
+    expect(sent.length).toBeLessThan(6600);
     expect(
       scripted.requests[0].tools.find((t) => t.name === 'searchEquipment').parameters.properties
         .query,

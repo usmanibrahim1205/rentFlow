@@ -1,13 +1,26 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { ApiError } from '../../utils/ApiError.js';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { AiRequestLog } from './ai.models.js';
 import { createMockAiProvider } from './mockProvider.js';
 import { createDisabledAiProvider, createGeminiProvider } from './providers.js';
+import { createConfiguredAiProvider } from './aiConfig/configuredProvider.js';
 import { op } from '../../utils/query.js';
+import { proposalView, submissionView } from './proposals.js';
+import { planView } from './eventPlanner/eventPlans.js';
 
-/** The AI provider selected by configuration (env.js validates the combination). */
-export function createAiProvider(env, { fetchImpl } = {}) {
+/**
+ * The AI provider selected by configuration (env.js validates the combination).
+ * With an AI configuration `store` (the running app), Gemini's key and model
+ * follow System Settings → AI configuration first and the environment second;
+ * the deterministic mock (development/tests) is never replaced.
+ */
+export function createAiProvider(env, { fetchImpl, store } = {}) {
+  if (store && !(env.AI_PROVIDER === 'mock' && !env.isProduction)) {
+    return createConfiguredAiProvider({ env, store, fetchImpl });
+  }
   if (env.AI_PROVIDER === 'gemini') {
     return createGeminiProvider({
       apiKey: env.GEMINI_API_KEY,
@@ -45,6 +58,8 @@ export const contextSchema = z
         'alternatives',
         'rental',
         'support',
+        'book',
+        'event',
       ])
       .optional(),
     equipment: z.array(slug).max(4).optional(),
@@ -156,6 +171,144 @@ export function createCustomerAiRoutes({ env, assistant }) {
     await assistant.remove(req.user, req.validated.params.id);
     res.status(204).end();
   });
+
+  // ---- rental proposals: the customer's explicit confirmation (never a model tool) ----
+
+  const proposalLine = (key) =>
+    z.strictObject({
+      [key]: slug,
+      quantity: z
+        .number()
+        .int()
+        .min(1)
+        .max(key === 'package' ? 10 : 20),
+    });
+  const reviseSchema = z
+    .strictObject({
+      startAt: isoDate.transform((v) => new Date(v)).optional(),
+      endAt: isoDate.transform((v) => new Date(v)).optional(),
+      items: z.array(proposalLine('equipment')).max(8).optional(),
+      packages: z.array(proposalLine('package')).max(4).optional(),
+    })
+    .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+
+  router.get('/ai/proposals/:id', validate({ params: idParams }), async (req, res) => {
+    const doc = await assistant.proposals.get(req.user, req.validated.params.id);
+    res.json({ proposal: proposalView(doc) });
+  });
+
+  router.post(
+    '/ai/proposals/:id/confirm',
+    validate({
+      params: idParams,
+      body: z.strictObject({
+        quoteVersion: z.string().regex(/^[a-f0-9]{64}$/, 'Invalid quotation'),
+      }),
+    }),
+    async (req, res) => {
+      const { proposal, reservation, replayed } = await assistant.proposals.confirm(
+        req.user, // the session customer — the only identity used
+        req.validated.params.id,
+        req.body,
+      );
+      res.status(replayed ? 200 : 201).json({ ...submissionView(proposal, reservation), replayed });
+    },
+  );
+
+  router.post(
+    '/ai/proposals/:id/revise',
+    validate({ params: idParams, body: reviseSchema }),
+    async (req, res) => {
+      const doc = await assistant.proposals.revise(req.user, req.validated.params.id, req.body);
+      res.status(201).json({ proposal: proposalView(doc) });
+    },
+  );
+
+  router.post('/ai/proposals/:id/cancel', validate({ params: idParams }), async (req, res) => {
+    const doc = await assistant.proposals.cancel(req.user, req.validated.params.id);
+    res.json({ proposal: proposalView(doc) });
+  });
+
+  // ---- event plans (Batch D): estimates the customer customizes and submits ----------
+  // Each change re-quotes (and may look up alternatives): bounded per customer.
+  const planLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `ai-plan:${req.user?._id ?? 'anonymous'}`,
+    skip: () => env.isTest,
+    handler: (req, res, next) =>
+      next(
+        new ApiError(429, 'RATE_LIMITED', 'Too many plan changes. Wait a moment and try again.'),
+      ),
+  });
+  const planVersion = z.string().regex(/^[a-f0-9]{64}$/, 'Invalid plan version');
+  const planRef = z.strictObject({ kind: z.enum(['equipment', 'package']), slug });
+  const reviseEventPlanSchema = z
+    .strictObject({
+      planVersion,
+      startAt: isoDate.transform((v) => new Date(v)).optional(),
+      endAt: isoDate.transform((v) => new Date(v)).optional(),
+      budget: z
+        .strictObject({
+          amount: z.number().int().min(100).max(100_000_000),
+          basis: z.enum(['rental', 'upfront', 'unclear']),
+        })
+        .nullable()
+        .optional(),
+      quantities: z
+        .array(planRef.extend({ quantity: z.number().int().min(1).max(20) }))
+        .max(12)
+        .optional(),
+      remove: z.array(planRef).max(12).optional(),
+      roles: z
+        .array(planRef.extend({ role: z.enum(['essential', 'optional']) }))
+        .max(12)
+        .optional(),
+      replace: z.strictObject({ from: planRef, to: slug }).optional(),
+      refresh: z.literal(true).optional(),
+    })
+    .refine((v) => Object.keys(v).length > 1, 'Nothing to change')
+    .refine((v) => Boolean(v.startAt) === Boolean(v.endAt) || (!v.startAt && !v.endAt), {
+      message: 'Give both startAt and endAt',
+      path: ['endAt'],
+    });
+
+  router.get('/ai/event-plans/:id', validate({ params: idParams }), async (req, res) => {
+    const { doc, proposal } = await assistant.eventPlans.get(req.user, req.validated.params.id);
+    res.json({ plan: planView(doc, new Date(), proposal) });
+  });
+
+  router.post(
+    '/ai/event-plans/:id/revise',
+    planLimiter,
+    validate({ params: idParams, body: reviseEventPlanSchema }),
+    async (req, res) => {
+      const doc = await assistant.eventPlans.revise(req.user, req.validated.params.id, req.body);
+      res.status(201).json({ plan: planView(doc) });
+    },
+  );
+
+  // Turns the plan into a rental-request PROPOSAL (nothing is reserved): the customer
+  // still confirms it on the proposal card (POST /ai/proposals/:id/confirm).
+  router.post(
+    '/ai/event-plans/:id/propose',
+    planLimiter,
+    validate({ params: idParams, body: z.strictObject({ planVersion }) }),
+    async (req, res) => {
+      const { plan, proposal, replayed } = await assistant.eventPlans.propose(
+        req.user, // the session customer — the only identity used
+        req.validated.params.id,
+        req.body,
+      );
+      res.status(replayed ? 200 : 201).json({
+        plan: planView(plan, new Date(), proposal),
+        proposal: proposalView(proposal),
+        replayed,
+      });
+    },
+  );
 
   router.post(
     '/ai/conversations/:id/messages',
