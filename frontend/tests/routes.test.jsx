@@ -17,7 +17,7 @@ describe('application routes', () => {
     renderApp('/');
 
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(
-      /Create more.s*Own less./,
+      /Create more\.\s*Own less\./,
     );
     expect(screen.getByRole('link', { name: 'Browse all equipment' }).getAttribute('href')).toBe(
       '/equipment',
@@ -37,19 +37,27 @@ describe('application routes', () => {
     expect(screen.getByRole('link', { name: 'rentflow home' })).toBeTruthy();
   });
 
-  it('shows backend connectivity in the footer', async () => {
+  it('keeps the API/database indicator out of the storefront', async () => {
     const fetchMock = mockApi();
     renderApp('/');
 
-    expect((await screen.findByText(/API online/)).textContent).toBe(
-      'API online · Database connected',
-    );
+    expect(await screen.findByRole('heading', { name: 'Find the right kit.' })).toBeTruthy();
+    expect(screen.getByRole('contentinfo').textContent).toMatch(/Pakistan Standard Time \(PKT\)/);
+    expect(screen.queryByTestId('api-status')).toBeNull();
+    expect(callsTo(fetchMock, 'GET /health')).toHaveLength(0);
+  });
+
+  it('still reports backend connectivity in the vendor portal', async () => {
+    const fetchMock = mockApi(signedInAs(vendorUser));
+    renderApp('/vendor');
+
+    expect(await screen.findByText('API online')).toBeTruthy();
     expect(callsTo(fetchMock, 'GET /health')).toHaveLength(1);
   });
 
-  it('reports an unreachable backend', async () => {
-    mockApi({ 'GET /health': new TypeError('Failed to fetch') });
-    renderApp('/');
+  it('reports an unreachable backend in the vendor portal', async () => {
+    mockApi({ ...signedInAs(vendorUser), 'GET /health': new TypeError('Failed to fetch') });
+    renderApp('/vendor');
 
     expect(await screen.findByText('API unreachable')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();

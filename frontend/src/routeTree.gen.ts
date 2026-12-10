@@ -14,9 +14,12 @@ import { Route as VendorRouteRouteImport } from './routes/vendor/route';
 import { Route as CustomerIndexRouteImport } from './routes/_customer/index';
 import { Route as CustomerSplatRouteImport } from './routes/_customer/$';
 import { Route as CustomerSignedInRouteImport } from './routes/_customer/_signedIn';
+import { Route as CustomerForgotPasswordRouteImport } from './routes/_customer/forgot-password';
 import { Route as CustomerLoginRouteImport } from './routes/_customer/login';
 import { Route as CustomerRegisterRouteImport } from './routes/_customer/register';
 import { Route as CustomerRentalRouteImport } from './routes/_customer/rental';
+import { Route as CustomerResetPasswordRouteImport } from './routes/_customer/reset-password';
+import { Route as CustomerVerifyEmailRouteImport } from './routes/_customer/verify-email';
 import { Route as DevDesignRouteImport } from './routes/dev/design';
 import { Route as VendorSplatRouteImport } from './routes/vendor/$';
 import { Route as VendorStaffRouteImport } from './routes/vendor/_staff';
@@ -27,6 +30,7 @@ import { Route as CustomerEquipmentIndexRouteImport } from './routes/_customer/e
 import { Route as CustomerEquipmentSlugRouteImport } from './routes/_customer/equipment/$slug';
 import { Route as CustomerPackagesIndexRouteImport } from './routes/_customer/packages/index';
 import { Route as CustomerPackagesSlugRouteImport } from './routes/_customer/packages/$slug';
+import { Route as CustomerRegisterGoogleRouteImport } from './routes/_customer/register_.google';
 import { Route as VendorStaffIndexRouteImport } from './routes/vendor/_staff/index';
 import { Route as VendorStaffAccountRouteImport } from './routes/vendor/_staff/account';
 import { Route as VendorStaffAnalyticsRouteImport } from './routes/vendor/_staff/analytics';
@@ -34,19 +38,28 @@ import { Route as VendorStaffAutomationRouteImport } from './routes/vendor/_staf
 import { Route as VendorStaffCalendarRouteImport } from './routes/vendor/_staff/calendar';
 import { Route as VendorStaffCategoriesRouteImport } from './routes/vendor/_staff/categories';
 import { Route as VendorStaffMaintenanceRouteImport } from './routes/vendor/_staff/maintenance';
+import { Route as VendorStaffModerationRouteImport } from './routes/vendor/_staff/moderation';
 import { Route as VendorStaffNotificationsRouteImport } from './routes/vendor/_staff/notifications';
 import { Route as VendorStaffOverviewRouteImport } from './routes/vendor/_staff/overview';
 import { Route as VendorStaffPackagesRouteImport } from './routes/vendor/_staff/packages';
+import { Route as VendorStaffReviewsRouteImport } from './routes/vendor/_staff/reviews';
 import { Route as VendorStaffSettingsRouteImport } from './routes/vendor/_staff/settings';
 import { Route as CustomerSignedInAccountIndexRouteImport } from './routes/_customer/_signedIn/account/index';
 import { Route as CustomerSignedInAccountNotificationsRouteImport } from './routes/_customer/_signedIn/account/notifications';
+import { Route as CustomerSignedInAccountReviewsRouteImport } from './routes/_customer/_signedIn/account/reviews';
 import { Route as CustomerSignedInAccountWaitlistRouteImport } from './routes/_customer/_signedIn/account/waitlist';
+import { Route as CustomerSignedInAccountWishlistRouteImport } from './routes/_customer/_signedIn/account/wishlist';
 import { Route as VendorStaffInventoryIndexRouteImport } from './routes/vendor/_staff/inventory/index';
 import { Route as VendorStaffInventoryNewRouteImport } from './routes/vendor/_staff/inventory/new';
+import { Route as VendorStaffMessagesIndexRouteImport } from './routes/vendor/_staff/messages/index';
+import { Route as VendorStaffMessagesConversationIdRouteImport } from './routes/vendor/_staff/messages/$conversationId';
 import { Route as VendorStaffReservationsIndexRouteImport } from './routes/vendor/_staff/reservations/index';
 import { Route as VendorStaffReservationsReservationIdRouteImport } from './routes/vendor/_staff/reservations/$reservationId';
 import { Route as VendorStaffSupportIndexRouteImport } from './routes/vendor/_staff/support/index';
 import { Route as VendorStaffSupportReferenceRouteImport } from './routes/vendor/_staff/support/$reference';
+import { Route as CustomerSignedInAccountMessagesIndexRouteImport } from './routes/_customer/_signedIn/account/messages/index';
+import { Route as CustomerSignedInAccountMessagesConversationIdRouteImport } from './routes/_customer/_signedIn/account/messages/$conversationId';
+import { Route as CustomerSignedInAccountRequestsProposalIdRouteImport } from './routes/_customer/_signedIn/account/requests/$proposalId';
 import { Route as CustomerSignedInAccountReservationsIndexRouteImport } from './routes/_customer/_signedIn/account/reservations/index';
 import { Route as CustomerSignedInAccountReservationsReferenceRouteImport } from './routes/_customer/_signedIn/account/reservations/$reference';
 import { Route as CustomerSignedInAccountSupportIndexRouteImport } from './routes/_customer/_signedIn/account/support/index';
@@ -80,6 +93,11 @@ const CustomerSignedInRoute = CustomerSignedInRouteImport.update({
   id: '/_signedIn',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
+const CustomerForgotPasswordRoute = CustomerForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
 const CustomerLoginRoute = CustomerLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -93,6 +111,16 @@ const CustomerRegisterRoute = CustomerRegisterRouteImport.update({
 const CustomerRentalRoute = CustomerRentalRouteImport.update({
   id: '/rental',
   path: '/rental',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
+const CustomerResetPasswordRoute = CustomerResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
+const CustomerVerifyEmailRoute = CustomerVerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
 const DevDesignRoute = DevDesignRouteImport.update({
@@ -145,6 +173,11 @@ const CustomerPackagesSlugRoute = CustomerPackagesSlugRouteImport.update({
   path: '/packages/$slug',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
+const CustomerRegisterGoogleRoute = CustomerRegisterGoogleRouteImport.update({
+  id: '/register_/google',
+  path: '/register/google',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
 const VendorStaffIndexRoute = VendorStaffIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -180,6 +213,11 @@ const VendorStaffMaintenanceRoute = VendorStaffMaintenanceRouteImport.update({
   path: '/maintenance',
   getParentRoute: () => VendorStaffRoute,
 } as any);
+const VendorStaffModerationRoute = VendorStaffModerationRouteImport.update({
+  id: '/moderation',
+  path: '/moderation',
+  getParentRoute: () => VendorStaffRoute,
+} as any);
 const VendorStaffNotificationsRoute =
   VendorStaffNotificationsRouteImport.update({
     id: '/notifications',
@@ -194,6 +232,11 @@ const VendorStaffOverviewRoute = VendorStaffOverviewRouteImport.update({
 const VendorStaffPackagesRoute = VendorStaffPackagesRouteImport.update({
   id: '/packages',
   path: '/packages',
+  getParentRoute: () => VendorStaffRoute,
+} as any);
+const VendorStaffReviewsRoute = VendorStaffReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
   getParentRoute: () => VendorStaffRoute,
 } as any);
 const VendorStaffSettingsRoute = VendorStaffSettingsRouteImport.update({
@@ -213,10 +256,22 @@ const CustomerSignedInAccountNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => CustomerSignedInAccountRoute,
   } as any);
+const CustomerSignedInAccountReviewsRoute =
+  CustomerSignedInAccountReviewsRouteImport.update({
+    id: '/reviews',
+    path: '/reviews',
+    getParentRoute: () => CustomerSignedInAccountRoute,
+  } as any);
 const CustomerSignedInAccountWaitlistRoute =
   CustomerSignedInAccountWaitlistRouteImport.update({
     id: '/waitlist',
     path: '/waitlist',
+    getParentRoute: () => CustomerSignedInAccountRoute,
+  } as any);
+const CustomerSignedInAccountWishlistRoute =
+  CustomerSignedInAccountWishlistRouteImport.update({
+    id: '/wishlist',
+    path: '/wishlist',
     getParentRoute: () => CustomerSignedInAccountRoute,
   } as any);
 const VendorStaffInventoryIndexRoute =
@@ -230,6 +285,18 @@ const VendorStaffInventoryNewRoute = VendorStaffInventoryNewRouteImport.update({
   path: '/inventory/new',
   getParentRoute: () => VendorStaffRoute,
 } as any);
+const VendorStaffMessagesIndexRoute =
+  VendorStaffMessagesIndexRouteImport.update({
+    id: '/messages/',
+    path: '/messages/',
+    getParentRoute: () => VendorStaffRoute,
+  } as any);
+const VendorStaffMessagesConversationIdRoute =
+  VendorStaffMessagesConversationIdRouteImport.update({
+    id: '/messages/$conversationId',
+    path: '/messages/$conversationId',
+    getParentRoute: () => VendorStaffRoute,
+  } as any);
 const VendorStaffReservationsIndexRoute =
   VendorStaffReservationsIndexRouteImport.update({
     id: '/reservations/',
@@ -252,6 +319,24 @@ const VendorStaffSupportReferenceRoute =
     id: '/support/$reference',
     path: '/support/$reference',
     getParentRoute: () => VendorStaffRoute,
+  } as any);
+const CustomerSignedInAccountMessagesIndexRoute =
+  CustomerSignedInAccountMessagesIndexRouteImport.update({
+    id: '/messages/',
+    path: '/messages/',
+    getParentRoute: () => CustomerSignedInAccountRoute,
+  } as any);
+const CustomerSignedInAccountMessagesConversationIdRoute =
+  CustomerSignedInAccountMessagesConversationIdRouteImport.update({
+    id: '/messages/$conversationId',
+    path: '/messages/$conversationId',
+    getParentRoute: () => CustomerSignedInAccountRoute,
+  } as any);
+const CustomerSignedInAccountRequestsProposalIdRoute =
+  CustomerSignedInAccountRequestsProposalIdRouteImport.update({
+    id: '/requests/$proposalId',
+    path: '/requests/$proposalId',
+    getParentRoute: () => CustomerSignedInAccountRoute,
   } as any);
 const CustomerSignedInAccountReservationsIndexRoute =
   CustomerSignedInAccountReservationsIndexRouteImport.update({
@@ -312,9 +397,12 @@ export interface FileRoutesByFullPath {
   '/': typeof CustomerIndexRoute;
   '/vendor': typeof VendorRouteRouteWithChildren;
   '/$': typeof CustomerSplatRoute;
+  '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
   '/register': typeof CustomerRegisterRoute;
   '/rental': typeof CustomerRentalRoute;
+  '/reset-password': typeof CustomerResetPasswordRoute;
+  '/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
   '/vendor/login': typeof VendorLoginRoute;
@@ -322,32 +410,42 @@ export interface FileRoutesByFullPath {
   '/assistant': typeof CustomerSignedInAssistantRoute;
   '/equipment/$slug': typeof CustomerEquipmentSlugRoute;
   '/packages/$slug': typeof CustomerPackagesSlugRoute;
+  '/register/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/account': typeof VendorStaffAccountRoute;
   '/vendor/analytics': typeof VendorStaffAnalyticsRoute;
   '/vendor/automation': typeof VendorStaffAutomationRoute;
   '/vendor/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/categories': typeof VendorStaffCategoriesRoute;
   '/vendor/maintenance': typeof VendorStaffMaintenanceRoute;
+  '/vendor/moderation': typeof VendorStaffModerationRoute;
   '/vendor/notifications': typeof VendorStaffNotificationsRoute;
   '/vendor/overview': typeof VendorStaffOverviewRoute;
   '/vendor/packages': typeof VendorStaffPackagesRoute;
+  '/vendor/reviews': typeof VendorStaffReviewsRoute;
   '/vendor/settings': typeof VendorStaffSettingsRoute;
   '/equipment/': typeof CustomerEquipmentIndexRoute;
   '/packages/': typeof CustomerPackagesIndexRoute;
   '/vendor/': typeof VendorStaffIndexRoute;
   '/account/notifications': typeof CustomerSignedInAccountNotificationsRoute;
+  '/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
+  '/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
   '/vendor/inventory/new': typeof VendorStaffInventoryNewRoute;
+  '/vendor/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
   '/vendor/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/account/': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/inventory/': typeof VendorStaffInventoryIndexRoute;
+  '/vendor/messages/': typeof VendorStaffMessagesIndexRoute;
   '/vendor/reservations/': typeof VendorStaffReservationsIndexRoute;
   '/vendor/support/': typeof VendorStaffSupportIndexRoute;
+  '/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
+  '/account/requests/$proposalId': typeof CustomerSignedInAccountRequestsProposalIdRoute;
   '/account/reservations/$reference': typeof CustomerSignedInAccountReservationsReferenceRoute;
   '/account/support/$reference': typeof CustomerSignedInAccountSupportReferenceRoute;
   '/vendor/inventory/$equipmentId/edit': typeof VendorStaffInventoryEquipmentIdEditRoute;
   '/vendor/units/$unitId/edit': typeof VendorStaffUnitsUnitIdEditRoute;
+  '/account/messages/': typeof CustomerSignedInAccountMessagesIndexRoute;
   '/account/reservations/': typeof CustomerSignedInAccountReservationsIndexRoute;
   '/account/support/': typeof CustomerSignedInAccountSupportIndexRoute;
   '/vendor/inventory/$equipmentId/': typeof VendorStaffInventoryEquipmentIdIndexRoute;
@@ -358,40 +456,53 @@ export interface FileRoutesByTo {
   '/vendor': typeof VendorStaffIndexRoute;
   '/$': typeof CustomerSplatRoute;
   '/': typeof CustomerIndexRoute;
+  '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
   '/register': typeof CustomerRegisterRoute;
   '/rental': typeof CustomerRentalRoute;
+  '/reset-password': typeof CustomerResetPasswordRoute;
+  '/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
   '/vendor/login': typeof VendorLoginRoute;
   '/assistant': typeof CustomerSignedInAssistantRoute;
   '/equipment/$slug': typeof CustomerEquipmentSlugRoute;
   '/packages/$slug': typeof CustomerPackagesSlugRoute;
+  '/register/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/account': typeof VendorStaffAccountRoute;
   '/vendor/analytics': typeof VendorStaffAnalyticsRoute;
   '/vendor/automation': typeof VendorStaffAutomationRoute;
   '/vendor/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/categories': typeof VendorStaffCategoriesRoute;
   '/vendor/maintenance': typeof VendorStaffMaintenanceRoute;
+  '/vendor/moderation': typeof VendorStaffModerationRoute;
   '/vendor/notifications': typeof VendorStaffNotificationsRoute;
   '/vendor/overview': typeof VendorStaffOverviewRoute;
   '/vendor/packages': typeof VendorStaffPackagesRoute;
+  '/vendor/reviews': typeof VendorStaffReviewsRoute;
   '/vendor/settings': typeof VendorStaffSettingsRoute;
   '/equipment': typeof CustomerEquipmentIndexRoute;
   '/packages': typeof CustomerPackagesIndexRoute;
   '/account/notifications': typeof CustomerSignedInAccountNotificationsRoute;
+  '/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
+  '/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
   '/vendor/inventory/new': typeof VendorStaffInventoryNewRoute;
+  '/vendor/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
   '/vendor/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/account': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/inventory': typeof VendorStaffInventoryIndexRoute;
+  '/vendor/messages': typeof VendorStaffMessagesIndexRoute;
   '/vendor/reservations': typeof VendorStaffReservationsIndexRoute;
   '/vendor/support': typeof VendorStaffSupportIndexRoute;
+  '/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
+  '/account/requests/$proposalId': typeof CustomerSignedInAccountRequestsProposalIdRoute;
   '/account/reservations/$reference': typeof CustomerSignedInAccountReservationsReferenceRoute;
   '/account/support/$reference': typeof CustomerSignedInAccountSupportReferenceRoute;
   '/vendor/inventory/$equipmentId/edit': typeof VendorStaffInventoryEquipmentIdEditRoute;
   '/vendor/units/$unitId/edit': typeof VendorStaffUnitsUnitIdEditRoute;
+  '/account/messages': typeof CustomerSignedInAccountMessagesIndexRoute;
   '/account/reservations': typeof CustomerSignedInAccountReservationsIndexRoute;
   '/account/support': typeof CustomerSignedInAccountSupportIndexRoute;
   '/vendor/inventory/$equipmentId': typeof VendorStaffInventoryEquipmentIdIndexRoute;
@@ -404,9 +515,12 @@ export interface FileRoutesById {
   '/vendor': typeof VendorRouteRouteWithChildren;
   '/_customer/$': typeof CustomerSplatRoute;
   '/_customer/_signedIn': typeof CustomerSignedInRouteWithChildren;
+  '/_customer/forgot-password': typeof CustomerForgotPasswordRoute;
   '/_customer/login': typeof CustomerLoginRoute;
   '/_customer/register': typeof CustomerRegisterRoute;
   '/_customer/rental': typeof CustomerRentalRoute;
+  '/_customer/reset-password': typeof CustomerResetPasswordRoute;
+  '/_customer/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
   '/vendor/_staff': typeof VendorStaffRouteWithChildren;
@@ -416,32 +530,42 @@ export interface FileRoutesById {
   '/_customer/_signedIn/assistant': typeof CustomerSignedInAssistantRoute;
   '/_customer/equipment/$slug': typeof CustomerEquipmentSlugRoute;
   '/_customer/packages/$slug': typeof CustomerPackagesSlugRoute;
+  '/_customer/register_/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/_staff/account': typeof VendorStaffAccountRoute;
   '/vendor/_staff/analytics': typeof VendorStaffAnalyticsRoute;
   '/vendor/_staff/automation': typeof VendorStaffAutomationRoute;
   '/vendor/_staff/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/_staff/categories': typeof VendorStaffCategoriesRoute;
   '/vendor/_staff/maintenance': typeof VendorStaffMaintenanceRoute;
+  '/vendor/_staff/moderation': typeof VendorStaffModerationRoute;
   '/vendor/_staff/notifications': typeof VendorStaffNotificationsRoute;
   '/vendor/_staff/overview': typeof VendorStaffOverviewRoute;
   '/vendor/_staff/packages': typeof VendorStaffPackagesRoute;
+  '/vendor/_staff/reviews': typeof VendorStaffReviewsRoute;
   '/vendor/_staff/settings': typeof VendorStaffSettingsRoute;
   '/_customer/equipment/': typeof CustomerEquipmentIndexRoute;
   '/_customer/packages/': typeof CustomerPackagesIndexRoute;
   '/vendor/_staff/': typeof VendorStaffIndexRoute;
   '/_customer/_signedIn/account/notifications': typeof CustomerSignedInAccountNotificationsRoute;
+  '/_customer/_signedIn/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/_customer/_signedIn/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
+  '/_customer/_signedIn/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
   '/vendor/_staff/inventory/new': typeof VendorStaffInventoryNewRoute;
+  '/vendor/_staff/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
   '/vendor/_staff/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/_staff/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/_customer/_signedIn/account/': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/_staff/inventory/': typeof VendorStaffInventoryIndexRoute;
+  '/vendor/_staff/messages/': typeof VendorStaffMessagesIndexRoute;
   '/vendor/_staff/reservations/': typeof VendorStaffReservationsIndexRoute;
   '/vendor/_staff/support/': typeof VendorStaffSupportIndexRoute;
+  '/_customer/_signedIn/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
+  '/_customer/_signedIn/account/requests/$proposalId': typeof CustomerSignedInAccountRequestsProposalIdRoute;
   '/_customer/_signedIn/account/reservations/$reference': typeof CustomerSignedInAccountReservationsReferenceRoute;
   '/_customer/_signedIn/account/support/$reference': typeof CustomerSignedInAccountSupportReferenceRoute;
   '/vendor/_staff/inventory/$equipmentId/edit': typeof VendorStaffInventoryEquipmentIdEditRoute;
   '/vendor/_staff/units/$unitId/edit': typeof VendorStaffUnitsUnitIdEditRoute;
+  '/_customer/_signedIn/account/messages/': typeof CustomerSignedInAccountMessagesIndexRoute;
   '/_customer/_signedIn/account/reservations/': typeof CustomerSignedInAccountReservationsIndexRoute;
   '/_customer/_signedIn/account/support/': typeof CustomerSignedInAccountSupportIndexRoute;
   '/vendor/_staff/inventory/$equipmentId/': typeof VendorStaffInventoryEquipmentIdIndexRoute;
@@ -454,9 +578,12 @@ export interface FileRouteTypes {
     | '/'
     | '/vendor'
     | '/$'
+    | '/forgot-password'
     | '/login'
     | '/register'
     | '/rental'
+    | '/reset-password'
+    | '/verify-email'
     | '/dev/design'
     | '/vendor/$'
     | '/vendor/login'
@@ -464,32 +591,42 @@ export interface FileRouteTypes {
     | '/assistant'
     | '/equipment/$slug'
     | '/packages/$slug'
+    | '/register/google'
     | '/vendor/account'
     | '/vendor/analytics'
     | '/vendor/automation'
     | '/vendor/calendar'
     | '/vendor/categories'
     | '/vendor/maintenance'
+    | '/vendor/moderation'
     | '/vendor/notifications'
     | '/vendor/overview'
     | '/vendor/packages'
+    | '/vendor/reviews'
     | '/vendor/settings'
     | '/equipment/'
     | '/packages/'
     | '/vendor/'
     | '/account/notifications'
+    | '/account/reviews'
     | '/account/waitlist'
+    | '/account/wishlist'
     | '/vendor/inventory/new'
+    | '/vendor/messages/$conversationId'
     | '/vendor/reservations/$reservationId'
     | '/vendor/support/$reference'
     | '/account/'
     | '/vendor/inventory/'
+    | '/vendor/messages/'
     | '/vendor/reservations/'
     | '/vendor/support/'
+    | '/account/messages/$conversationId'
+    | '/account/requests/$proposalId'
     | '/account/reservations/$reference'
     | '/account/support/$reference'
     | '/vendor/inventory/$equipmentId/edit'
     | '/vendor/units/$unitId/edit'
+    | '/account/messages/'
     | '/account/reservations/'
     | '/account/support/'
     | '/vendor/inventory/$equipmentId/'
@@ -500,40 +637,53 @@ export interface FileRouteTypes {
     | '/vendor'
     | '/$'
     | '/'
+    | '/forgot-password'
     | '/login'
     | '/register'
     | '/rental'
+    | '/reset-password'
+    | '/verify-email'
     | '/dev/design'
     | '/vendor/$'
     | '/vendor/login'
     | '/assistant'
     | '/equipment/$slug'
     | '/packages/$slug'
+    | '/register/google'
     | '/vendor/account'
     | '/vendor/analytics'
     | '/vendor/automation'
     | '/vendor/calendar'
     | '/vendor/categories'
     | '/vendor/maintenance'
+    | '/vendor/moderation'
     | '/vendor/notifications'
     | '/vendor/overview'
     | '/vendor/packages'
+    | '/vendor/reviews'
     | '/vendor/settings'
     | '/equipment'
     | '/packages'
     | '/account/notifications'
+    | '/account/reviews'
     | '/account/waitlist'
+    | '/account/wishlist'
     | '/vendor/inventory/new'
+    | '/vendor/messages/$conversationId'
     | '/vendor/reservations/$reservationId'
     | '/vendor/support/$reference'
     | '/account'
     | '/vendor/inventory'
+    | '/vendor/messages'
     | '/vendor/reservations'
     | '/vendor/support'
+    | '/account/messages/$conversationId'
+    | '/account/requests/$proposalId'
     | '/account/reservations/$reference'
     | '/account/support/$reference'
     | '/vendor/inventory/$equipmentId/edit'
     | '/vendor/units/$unitId/edit'
+    | '/account/messages'
     | '/account/reservations'
     | '/account/support'
     | '/vendor/inventory/$equipmentId'
@@ -545,9 +695,12 @@ export interface FileRouteTypes {
     | '/vendor'
     | '/_customer/$'
     | '/_customer/_signedIn'
+    | '/_customer/forgot-password'
     | '/_customer/login'
     | '/_customer/register'
     | '/_customer/rental'
+    | '/_customer/reset-password'
+    | '/_customer/verify-email'
     | '/dev/design'
     | '/vendor/$'
     | '/vendor/_staff'
@@ -557,32 +710,42 @@ export interface FileRouteTypes {
     | '/_customer/_signedIn/assistant'
     | '/_customer/equipment/$slug'
     | '/_customer/packages/$slug'
+    | '/_customer/register_/google'
     | '/vendor/_staff/account'
     | '/vendor/_staff/analytics'
     | '/vendor/_staff/automation'
     | '/vendor/_staff/calendar'
     | '/vendor/_staff/categories'
     | '/vendor/_staff/maintenance'
+    | '/vendor/_staff/moderation'
     | '/vendor/_staff/notifications'
     | '/vendor/_staff/overview'
     | '/vendor/_staff/packages'
+    | '/vendor/_staff/reviews'
     | '/vendor/_staff/settings'
     | '/_customer/equipment/'
     | '/_customer/packages/'
     | '/vendor/_staff/'
     | '/_customer/_signedIn/account/notifications'
+    | '/_customer/_signedIn/account/reviews'
     | '/_customer/_signedIn/account/waitlist'
+    | '/_customer/_signedIn/account/wishlist'
     | '/vendor/_staff/inventory/new'
+    | '/vendor/_staff/messages/$conversationId'
     | '/vendor/_staff/reservations/$reservationId'
     | '/vendor/_staff/support/$reference'
     | '/_customer/_signedIn/account/'
     | '/vendor/_staff/inventory/'
+    | '/vendor/_staff/messages/'
     | '/vendor/_staff/reservations/'
     | '/vendor/_staff/support/'
+    | '/_customer/_signedIn/account/messages/$conversationId'
+    | '/_customer/_signedIn/account/requests/$proposalId'
     | '/_customer/_signedIn/account/reservations/$reference'
     | '/_customer/_signedIn/account/support/$reference'
     | '/vendor/_staff/inventory/$equipmentId/edit'
     | '/vendor/_staff/units/$unitId/edit'
+    | '/_customer/_signedIn/account/messages/'
     | '/_customer/_signedIn/account/reservations/'
     | '/_customer/_signedIn/account/support/'
     | '/vendor/_staff/inventory/$equipmentId/'
@@ -633,6 +796,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerSignedInRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
+    '/_customer/forgot-password': {
+      id: '/_customer/forgot-password';
+      path: '/forgot-password';
+      fullPath: '/forgot-password';
+      preLoaderRoute: typeof CustomerForgotPasswordRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
     '/_customer/login': {
       id: '/_customer/login';
       path: '/login';
@@ -652,6 +822,20 @@ declare module '@tanstack/react-router' {
       path: '/rental';
       fullPath: '/rental';
       preLoaderRoute: typeof CustomerRentalRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
+    '/_customer/reset-password': {
+      id: '/_customer/reset-password';
+      path: '/reset-password';
+      fullPath: '/reset-password';
+      preLoaderRoute: typeof CustomerResetPasswordRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
+    '/_customer/verify-email': {
+      id: '/_customer/verify-email';
+      path: '/verify-email';
+      fullPath: '/verify-email';
+      preLoaderRoute: typeof CustomerVerifyEmailRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
     '/dev/design': {
@@ -724,6 +908,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerPackagesSlugRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
+    '/_customer/register_/google': {
+      id: '/_customer/register_/google';
+      path: '/register/google';
+      fullPath: '/register/google';
+      preLoaderRoute: typeof CustomerRegisterGoogleRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
     '/vendor/_staff/': {
       id: '/vendor/_staff/';
       path: '/';
@@ -773,6 +964,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VendorStaffMaintenanceRouteImport;
       parentRoute: typeof VendorStaffRoute;
     };
+    '/vendor/_staff/moderation': {
+      id: '/vendor/_staff/moderation';
+      path: '/moderation';
+      fullPath: '/vendor/moderation';
+      preLoaderRoute: typeof VendorStaffModerationRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
     '/vendor/_staff/notifications': {
       id: '/vendor/_staff/notifications';
       path: '/notifications';
@@ -792,6 +990,13 @@ declare module '@tanstack/react-router' {
       path: '/packages';
       fullPath: '/vendor/packages';
       preLoaderRoute: typeof VendorStaffPackagesRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/reviews': {
+      id: '/vendor/_staff/reviews';
+      path: '/reviews';
+      fullPath: '/vendor/reviews';
+      preLoaderRoute: typeof VendorStaffReviewsRouteImport;
       parentRoute: typeof VendorStaffRoute;
     };
     '/vendor/_staff/settings': {
@@ -815,11 +1020,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerSignedInAccountNotificationsRouteImport;
       parentRoute: typeof CustomerSignedInAccountRoute;
     };
+    '/_customer/_signedIn/account/reviews': {
+      id: '/_customer/_signedIn/account/reviews';
+      path: '/reviews';
+      fullPath: '/account/reviews';
+      preLoaderRoute: typeof CustomerSignedInAccountReviewsRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
+    };
     '/_customer/_signedIn/account/waitlist': {
       id: '/_customer/_signedIn/account/waitlist';
       path: '/waitlist';
       fullPath: '/account/waitlist';
       preLoaderRoute: typeof CustomerSignedInAccountWaitlistRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
+    };
+    '/_customer/_signedIn/account/wishlist': {
+      id: '/_customer/_signedIn/account/wishlist';
+      path: '/wishlist';
+      fullPath: '/account/wishlist';
+      preLoaderRoute: typeof CustomerSignedInAccountWishlistRouteImport;
       parentRoute: typeof CustomerSignedInAccountRoute;
     };
     '/vendor/_staff/inventory/': {
@@ -834,6 +1053,20 @@ declare module '@tanstack/react-router' {
       path: '/inventory/new';
       fullPath: '/vendor/inventory/new';
       preLoaderRoute: typeof VendorStaffInventoryNewRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/messages/': {
+      id: '/vendor/_staff/messages/';
+      path: '/messages';
+      fullPath: '/vendor/messages/';
+      preLoaderRoute: typeof VendorStaffMessagesIndexRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/messages/$conversationId': {
+      id: '/vendor/_staff/messages/$conversationId';
+      path: '/messages/$conversationId';
+      fullPath: '/vendor/messages/$conversationId';
+      preLoaderRoute: typeof VendorStaffMessagesConversationIdRouteImport;
       parentRoute: typeof VendorStaffRoute;
     };
     '/vendor/_staff/reservations/': {
@@ -863,6 +1096,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/vendor/support/$reference';
       preLoaderRoute: typeof VendorStaffSupportReferenceRouteImport;
       parentRoute: typeof VendorStaffRoute;
+    };
+    '/_customer/_signedIn/account/messages/': {
+      id: '/_customer/_signedIn/account/messages/';
+      path: '/messages';
+      fullPath: '/account/messages/';
+      preLoaderRoute: typeof CustomerSignedInAccountMessagesIndexRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
+    };
+    '/_customer/_signedIn/account/messages/$conversationId': {
+      id: '/_customer/_signedIn/account/messages/$conversationId';
+      path: '/messages/$conversationId';
+      fullPath: '/account/messages/$conversationId';
+      preLoaderRoute: typeof CustomerSignedInAccountMessagesConversationIdRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
+    };
+    '/_customer/_signedIn/account/requests/$proposalId': {
+      id: '/_customer/_signedIn/account/requests/$proposalId';
+      path: '/requests/$proposalId';
+      fullPath: '/account/requests/$proposalId';
+      preLoaderRoute: typeof CustomerSignedInAccountRequestsProposalIdRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
     };
     '/_customer/_signedIn/account/reservations/': {
       id: '/_customer/_signedIn/account/reservations/';
@@ -932,10 +1186,15 @@ declare module '@tanstack/react-router' {
 
 interface CustomerSignedInAccountRouteChildren {
   CustomerSignedInAccountNotificationsRoute: typeof CustomerSignedInAccountNotificationsRoute;
+  CustomerSignedInAccountReviewsRoute: typeof CustomerSignedInAccountReviewsRoute;
   CustomerSignedInAccountWaitlistRoute: typeof CustomerSignedInAccountWaitlistRoute;
+  CustomerSignedInAccountWishlistRoute: typeof CustomerSignedInAccountWishlistRoute;
   CustomerSignedInAccountIndexRoute: typeof CustomerSignedInAccountIndexRoute;
+  CustomerSignedInAccountMessagesConversationIdRoute: typeof CustomerSignedInAccountMessagesConversationIdRoute;
+  CustomerSignedInAccountRequestsProposalIdRoute: typeof CustomerSignedInAccountRequestsProposalIdRoute;
   CustomerSignedInAccountReservationsReferenceRoute: typeof CustomerSignedInAccountReservationsReferenceRoute;
   CustomerSignedInAccountSupportReferenceRoute: typeof CustomerSignedInAccountSupportReferenceRoute;
+  CustomerSignedInAccountMessagesIndexRoute: typeof CustomerSignedInAccountMessagesIndexRoute;
   CustomerSignedInAccountReservationsIndexRoute: typeof CustomerSignedInAccountReservationsIndexRoute;
   CustomerSignedInAccountSupportIndexRoute: typeof CustomerSignedInAccountSupportIndexRoute;
 }
@@ -944,12 +1203,20 @@ const CustomerSignedInAccountRouteChildren: CustomerSignedInAccountRouteChildren
   {
     CustomerSignedInAccountNotificationsRoute:
       CustomerSignedInAccountNotificationsRoute,
+    CustomerSignedInAccountReviewsRoute: CustomerSignedInAccountReviewsRoute,
     CustomerSignedInAccountWaitlistRoute: CustomerSignedInAccountWaitlistRoute,
+    CustomerSignedInAccountWishlistRoute: CustomerSignedInAccountWishlistRoute,
     CustomerSignedInAccountIndexRoute: CustomerSignedInAccountIndexRoute,
+    CustomerSignedInAccountMessagesConversationIdRoute:
+      CustomerSignedInAccountMessagesConversationIdRoute,
+    CustomerSignedInAccountRequestsProposalIdRoute:
+      CustomerSignedInAccountRequestsProposalIdRoute,
     CustomerSignedInAccountReservationsReferenceRoute:
       CustomerSignedInAccountReservationsReferenceRoute,
     CustomerSignedInAccountSupportReferenceRoute:
       CustomerSignedInAccountSupportReferenceRoute,
+    CustomerSignedInAccountMessagesIndexRoute:
+      CustomerSignedInAccountMessagesIndexRoute,
     CustomerSignedInAccountReservationsIndexRoute:
       CustomerSignedInAccountReservationsIndexRoute,
     CustomerSignedInAccountSupportIndexRoute:
@@ -977,12 +1244,16 @@ const CustomerSignedInRouteWithChildren =
 interface CustomerRouteRouteChildren {
   CustomerSplatRoute: typeof CustomerSplatRoute;
   CustomerSignedInRoute: typeof CustomerSignedInRouteWithChildren;
+  CustomerForgotPasswordRoute: typeof CustomerForgotPasswordRoute;
   CustomerLoginRoute: typeof CustomerLoginRoute;
   CustomerRegisterRoute: typeof CustomerRegisterRoute;
   CustomerRentalRoute: typeof CustomerRentalRoute;
+  CustomerResetPasswordRoute: typeof CustomerResetPasswordRoute;
+  CustomerVerifyEmailRoute: typeof CustomerVerifyEmailRoute;
   CustomerIndexRoute: typeof CustomerIndexRoute;
   CustomerEquipmentSlugRoute: typeof CustomerEquipmentSlugRoute;
   CustomerPackagesSlugRoute: typeof CustomerPackagesSlugRoute;
+  CustomerRegisterGoogleRoute: typeof CustomerRegisterGoogleRoute;
   CustomerEquipmentIndexRoute: typeof CustomerEquipmentIndexRoute;
   CustomerPackagesIndexRoute: typeof CustomerPackagesIndexRoute;
 }
@@ -990,12 +1261,16 @@ interface CustomerRouteRouteChildren {
 const CustomerRouteRouteChildren: CustomerRouteRouteChildren = {
   CustomerSplatRoute: CustomerSplatRoute,
   CustomerSignedInRoute: CustomerSignedInRouteWithChildren,
+  CustomerForgotPasswordRoute: CustomerForgotPasswordRoute,
   CustomerLoginRoute: CustomerLoginRoute,
   CustomerRegisterRoute: CustomerRegisterRoute,
   CustomerRentalRoute: CustomerRentalRoute,
+  CustomerResetPasswordRoute: CustomerResetPasswordRoute,
+  CustomerVerifyEmailRoute: CustomerVerifyEmailRoute,
   CustomerIndexRoute: CustomerIndexRoute,
   CustomerEquipmentSlugRoute: CustomerEquipmentSlugRoute,
   CustomerPackagesSlugRoute: CustomerPackagesSlugRoute,
+  CustomerRegisterGoogleRoute: CustomerRegisterGoogleRoute,
   CustomerEquipmentIndexRoute: CustomerEquipmentIndexRoute,
   CustomerPackagesIndexRoute: CustomerPackagesIndexRoute,
 };
@@ -1011,15 +1286,19 @@ interface VendorStaffRouteChildren {
   VendorStaffCalendarRoute: typeof VendorStaffCalendarRoute;
   VendorStaffCategoriesRoute: typeof VendorStaffCategoriesRoute;
   VendorStaffMaintenanceRoute: typeof VendorStaffMaintenanceRoute;
+  VendorStaffModerationRoute: typeof VendorStaffModerationRoute;
   VendorStaffNotificationsRoute: typeof VendorStaffNotificationsRoute;
   VendorStaffOverviewRoute: typeof VendorStaffOverviewRoute;
   VendorStaffPackagesRoute: typeof VendorStaffPackagesRoute;
+  VendorStaffReviewsRoute: typeof VendorStaffReviewsRoute;
   VendorStaffSettingsRoute: typeof VendorStaffSettingsRoute;
   VendorStaffIndexRoute: typeof VendorStaffIndexRoute;
   VendorStaffInventoryNewRoute: typeof VendorStaffInventoryNewRoute;
+  VendorStaffMessagesConversationIdRoute: typeof VendorStaffMessagesConversationIdRoute;
   VendorStaffReservationsReservationIdRoute: typeof VendorStaffReservationsReservationIdRoute;
   VendorStaffSupportReferenceRoute: typeof VendorStaffSupportReferenceRoute;
   VendorStaffInventoryIndexRoute: typeof VendorStaffInventoryIndexRoute;
+  VendorStaffMessagesIndexRoute: typeof VendorStaffMessagesIndexRoute;
   VendorStaffReservationsIndexRoute: typeof VendorStaffReservationsIndexRoute;
   VendorStaffSupportIndexRoute: typeof VendorStaffSupportIndexRoute;
   VendorStaffInventoryEquipmentIdEditRoute: typeof VendorStaffInventoryEquipmentIdEditRoute;
@@ -1036,16 +1315,21 @@ const VendorStaffRouteChildren: VendorStaffRouteChildren = {
   VendorStaffCalendarRoute: VendorStaffCalendarRoute,
   VendorStaffCategoriesRoute: VendorStaffCategoriesRoute,
   VendorStaffMaintenanceRoute: VendorStaffMaintenanceRoute,
+  VendorStaffModerationRoute: VendorStaffModerationRoute,
   VendorStaffNotificationsRoute: VendorStaffNotificationsRoute,
   VendorStaffOverviewRoute: VendorStaffOverviewRoute,
   VendorStaffPackagesRoute: VendorStaffPackagesRoute,
+  VendorStaffReviewsRoute: VendorStaffReviewsRoute,
   VendorStaffSettingsRoute: VendorStaffSettingsRoute,
   VendorStaffIndexRoute: VendorStaffIndexRoute,
   VendorStaffInventoryNewRoute: VendorStaffInventoryNewRoute,
+  VendorStaffMessagesConversationIdRoute:
+    VendorStaffMessagesConversationIdRoute,
   VendorStaffReservationsReservationIdRoute:
     VendorStaffReservationsReservationIdRoute,
   VendorStaffSupportReferenceRoute: VendorStaffSupportReferenceRoute,
   VendorStaffInventoryIndexRoute: VendorStaffInventoryIndexRoute,
+  VendorStaffMessagesIndexRoute: VendorStaffMessagesIndexRoute,
   VendorStaffReservationsIndexRoute: VendorStaffReservationsIndexRoute,
   VendorStaffSupportIndexRoute: VendorStaffSupportIndexRoute,
   VendorStaffInventoryEquipmentIdEditRoute:

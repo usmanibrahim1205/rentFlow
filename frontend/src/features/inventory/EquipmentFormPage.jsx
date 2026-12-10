@@ -2,11 +2,11 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
 import { useResource } from '../../lib/useResource.js';
 import EquipmentForm from './EquipmentForm.jsx';
 import ImageManager from './ImageManager.jsx';
 import { inventoryApi } from './inventory.api.js';
+import { WorkspaceHeader } from './ui.jsx';
 
 /** `/vendor/inventory/new` and `/vendor/inventory/:equipmentId/edit`. */
 export default function EquipmentFormPage() {
@@ -49,16 +49,14 @@ export default function EquipmentFormPage() {
   }
 
   return (
-    <div className="max-w-5xl pb-8">
-      <PageHeader
+    <div className="max-w-5xl space-y-5 pt-4 pb-10 sm:pt-6">
+      <WorkspaceHeader
         back={back}
         title={isEdit ? `Edit ${equipment.name}` : 'Add equipment'}
-        meta={
-          <span>
-            {isEdit
-              ? 'Changes apply to new quotes; confirmed reservations keep their agreed prices.'
-              : 'A catalogue item. Physical units are added after it is created.'}
-          </span>
+        description={
+          isEdit
+            ? 'Changes apply to new quotes; confirmed reservations keep their agreed prices.'
+            : 'A catalogue item. Physical units are added after it is created.'
         }
       />
       {!hasActiveCategory && !isEdit ? (

@@ -4,7 +4,7 @@ import Link from '../../components/ui/Link.jsx';
 import { linkTo } from '../../lib/routing.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { Plus } from 'lucide-react';
+import { ArrowRight, CornerDownRight, Plus } from 'lucide-react';
 import Button from '../../components/ui/Button.jsx';
 import { buttonClass, inputStyles } from '../../components/ui/styles.js';
 import ProductImage from '../catalog/ProductImage.jsx';
@@ -14,6 +14,9 @@ import { formatDateTime } from '../../lib/time.js';
 import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import { useRentalCart } from '../rental/RentalCartContext.js';
 import { actionHref, SUPPORT_CATEGORY_LABELS, supportApi, toCartPeriod } from './assistant.api.js';
+import { AccountSummary, RentalHistory, RentalProposalCard } from './RentalCards.jsx';
+import { normalizeStructured } from './structured.js';
+import EventPlanCard from './eventPlan/EventPlanCard.jsx';
 
 /**
  * Renders a validated assistant answer. Everything here is plain text from
@@ -49,18 +52,19 @@ function Availability({ availability }) {
  */
 function EquipmentCard({ equipment, children, footer }) {
   return (
-    <li className="flex min-w-0 gap-3 border-t border-line pt-3">
+    <li className="flex min-w-0 gap-3 rounded-lg border border-linen bg-ivory p-2.5 transition-colors hover:border-sf-line-hover">
       <ProductImage
         image={equipment.imageUrl ? { url: equipment.imageUrl } : null}
         alt=""
         ratio="aspect-square"
         sizes="80px"
-        className="w-20 shrink-0 [&_span]:hidden"
+        fit="contain"
+        className="w-20 shrink-0 self-start rounded-md bg-sf-well [&_span]:hidden"
       />
       <div className="min-w-0 flex-1 space-y-1.5">
         <Link
           to={`/equipment/${equipment.slug}`}
-          className="block font-medium break-words underline-offset-4 hover:underline"
+          className="block rounded-xs text-sm font-semibold break-words text-ink underline-offset-4 hover:underline"
         >
           {equipment.name}
         </Link>
@@ -102,10 +106,10 @@ function AddToCartButton({ items, period, label = 'Add to rental cart' }) {
   );
 }
 
-function Recommendations({ list }) {
+function Recommendations({ list, compact }) {
   return (
     <section aria-label="Recommended equipment">
-      <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      <ul className={`grid gap-2.5 ${compact ? '' : 'sm:grid-cols-2'}`}>
         {list.map((r) => (
           <EquipmentCard
             key={r.equipment.slug}
@@ -142,13 +146,13 @@ function Bundle({ bundle }) {
     setRows((list) => list.map((r) => (r.slug === slug ? { ...r, ...patch } : r)));
   const quote = bundle.quote;
   return (
-    <section aria-label="Suggested bundle" className="border border-line bg-surface p-4">
+    <section aria-label="Suggested bundle" className="rounded-lg border border-linen bg-ivory p-4">
       <p className="type-overline text-muted">AI-suggested bundle</p>
       <h3 className="mt-1 type-section break-words">{bundle.title}</h3>
       <p className="text-xs text-muted">
         A temporary suggestion built from the catalogue — not a shop package and not a reservation.
       </p>
-      <ul className="mt-3 divide-y divide-line">
+      <ul className="mt-3 divide-y divide-linen">
         {rows.map((r) => (
           <li
             key={r.slug}
@@ -317,9 +321,9 @@ function MissingEssentials({ list }) {
   if (!visible.length) return <p className="text-sm text-muted">All suggestions dismissed.</p>;
   return (
     <section aria-label="Possibly missing essentials">
-      <ul className="space-y-2">
+      <ul className="space-y-2.5">
         {visible.map((m) => (
-          <li key={m.need} className="border-t border-line pt-3 text-sm">
+          <li key={m.need} className="rounded-lg border border-linen bg-ivory p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">{m.need}</span>
               <span className="flex items-center gap-2">
@@ -363,10 +367,10 @@ function MissingEssentials({ list }) {
   );
 }
 
-function Alternatives({ list }) {
+function Alternatives({ list, compact }) {
   return (
     <section aria-label="Alternatives">
-      <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      <ul className={`grid gap-2.5 ${compact ? '' : 'sm:grid-cols-2'}`}>
         {list.map((a) => (
           <EquipmentCard
             key={a.equipment.slug}
@@ -491,9 +495,13 @@ function Actions({ actions }) {
               <li key={`${l.type}-${l.href}`}>
                 <Link
                   {...linkTo(l.href)}
-                  className={`${buttonClass('secondary', 'sm')} h-auto py-1.5 text-left whitespace-normal!`}
+                  className="group inline-flex min-h-9 items-center gap-1.5 rounded-full border border-linen bg-porcelain px-3.5 py-1.5 text-left text-[0.8125rem] font-semibold text-forest transition-colors hover:border-forest/40 hover:bg-white"
                 >
                   {l.label}
+                  <ArrowRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
+                  />
                 </Link>
               </li>
             ))}
@@ -515,11 +523,11 @@ function Actions({ actions }) {
   );
 }
 
-export default function StructuredAnswer({ answer, onFollowUp }) {
-  const s = answer.structured;
+export default function StructuredAnswer({ answer, onFollowUp, compact = false }) {
+  const s = normalizeStructured(answer.structured);
   if (!s) return null;
   return (
-    <div className="mt-4 space-y-6">
+    <div className={compact ? 'mt-3 space-y-3.5' : 'mt-4 space-y-6'}>
       {s.facts?.length > 0 && (
         <ul
           aria-label="Verified facts"
@@ -537,11 +545,17 @@ export default function StructuredAnswer({ answer, onFollowUp }) {
           Availability was not checked because no rental dates were given.
         </p>
       )}
-      {s.recommendations?.length > 0 && <Recommendations list={s.recommendations} />}
+      {s.account && <AccountSummary account={s.account} />}
+      {s.rentals.length > 0 && <RentalHistory rentals={s.rentals} />}
+      {s.eventPlan && <EventPlanCard plan={s.eventPlan} compact={compact} />}
+      {s.rentalProposal && !s.eventPlan && <RentalProposalCard proposal={s.rentalProposal} />}
+      {s.recommendations?.length > 0 && (
+        <Recommendations list={s.recommendations} compact={compact} />
+      )}
       {s.bundle && <Bundle bundle={s.bundle} />}
       {s.comparison && <Comparison comparison={s.comparison} />}
       {s.missingEssentials?.length > 0 && <MissingEssentials list={s.missingEssentials} />}
-      {s.alternatives?.length > 0 && <Alternatives list={s.alternatives} />}
+      {s.alternatives?.length > 0 && <Alternatives list={s.alternatives} compact={compact} />}
       {s.extensionQuote && (
         <p className="border border-line p-3 text-sm">
           Extension to {formatDateTime(s.extensionQuote.toEndAt)}:{' '}
@@ -559,9 +573,13 @@ export default function StructuredAnswer({ answer, onFollowUp }) {
               <button
                 type="button"
                 dir="auto"
-                className={`${buttonClass('ghost', 'sm')} h-auto border border-line py-1.5 text-left whitespace-normal!`}
+                className="inline-flex min-h-9 items-start gap-1.5 rounded-full border border-linen bg-transparent px-3.5 py-1.5 text-left text-[0.8125rem] text-ink-soft transition-colors hover:border-sf-line-hover hover:bg-porcelain hover:text-ink"
                 onClick={() => onFollowUp?.(q)}
               >
+                <CornerDownRight
+                  aria-hidden="true"
+                  className="mt-0.5 size-3.5 shrink-0 text-muted"
+                />
                 {q}
               </button>
             </li>

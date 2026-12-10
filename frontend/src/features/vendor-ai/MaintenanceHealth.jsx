@@ -1,11 +1,15 @@
+import { CircleCheck, Eye, Info, TriangleAlert, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import Link from '../../components/ui/Link.jsx';
 import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import Button from '../../components/ui/Button.jsx';
+import Card from '../../components/ui/Card.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
+import IconTile from '../../components/ui/IconTile.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
+import Notice from '../../components/ui/Notice.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { MAINTENANCE_STATUS_LABELS } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
@@ -68,9 +72,9 @@ function Indicators({ i }) {
   return (
     <dl className="divide-y divide-line border-y border-line text-sm">
       {rows.map(([k, v]) => (
-        <div key={k} className="flex justify-between gap-4 py-1.5">
+        <div key={k} className="flex justify-between gap-4 py-2">
           <dt className="text-ink-soft">{k}</dt>
-          <dd className="text-right tabular-nums">{v}</dd>
+          <dd className="text-right font-medium text-ink tabular-nums">{v}</dd>
         </div>
       ))}
     </dl>
@@ -197,7 +201,7 @@ function UnitDetail({ unitId }) {
       </div>
 
       <section aria-labelledby={`ind-${unitId}`}>
-        <h3 id={`ind-${unitId}`} className="type-label text-ink">
+        <h3 id={`ind-${unitId}`} className="text-sm font-semibold text-ink">
           Recorded indicators
         </h3>
         <p className="mt-0.5 type-caption text-muted">
@@ -243,7 +247,7 @@ function UnitDetail({ unitId }) {
       </section>
 
       <section aria-labelledby={`ai-${unitId}`} className="space-y-3 border-t border-line pt-4">
-        <h3 id={`ai-${unitId}`} className="type-label text-ink">
+        <h3 id={`ai-${unitId}`} className="text-sm font-semibold text-ink">
           AI interpretation
         </h3>
         <p className="type-caption text-ink-soft">
@@ -267,6 +271,21 @@ function UnitDetail({ unitId }) {
   );
 }
 
+const CLASS_ICONS = {
+  maintenance_required: Wrench,
+  high_priority_review: TriangleAlert,
+  review_recommended: Eye,
+  normal: CircleCheck,
+};
+const CLASS_HINTS = {
+  maintenance_required: 'A repair is already open',
+  high_priority_review: 'Check before the next rental',
+  review_recommended: 'Check when convenient',
+  normal: 'No review rule triggered',
+};
+const countTone = (c, n) =>
+  n === 0 || c === 'normal' ? 'neutral' : c === 'review_recommended' ? 'warning' : 'danger';
+
 /** Evidence-based review classifications (not predictions); AI interprets on request. */
 export default function MaintenanceHealth() {
   const [params, setParams] = useUrlSearchParams();
@@ -283,93 +302,122 @@ export default function MaintenanceHealth() {
   const openUnit = units.find((u) => u.unit.id === open);
 
   return (
-    <div className="space-y-6">
-      <p className="max-w-reading text-sm text-ink-soft">
+    <div className="space-y-5">
+      <Notice icon={Info}>
         Classifications come from recorded inspections, maintenance and rentals using operational
         review rules (e.g. {thresholds.failedInspectionsForHighPriority} failed inspections in{' '}
         {thresholds.recentWindowDays} days → high-priority review). They are not failure predictions
         and never take a unit out of service.
-      </p>
+      </Notice>
       <ul
-        className="grid grid-cols-2 gap-px overflow-hidden border border-line bg-line lg:grid-cols-4"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
         aria-label="Review classification counts"
       >
         {ORDER.map((c) => {
           const active = classification === c;
           return (
-            <li key={c} className="bg-surface">
+            <li key={c}>
               <button
                 type="button"
-                className={`flex h-full w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-hover ${active ? 'bg-selected shadow-[inset_0_-2px_0_var(--color-ink)]' : ''}`}
+                className={`flex h-full w-full items-start gap-3 rounded-xl border bg-surface p-4 text-left shadow-card transition-[border-color,box-shadow] duration-(--duration-fast) hover:shadow-card-hover ${
+                  active
+                    ? 'border-primary ring-1 ring-primary'
+                    : 'border-line hover:border-line-strong/50'
+                }`}
                 onClick={() =>
                   setParams({ tab: 'health', ...(active ? {} : { classification: c }) })
                 }
                 aria-pressed={active}
               >
-                <span
-                  className={`type-metric ${counts[c] > 0 && c !== 'normal' ? (c === 'review_recommended' ? 'text-warning-ink' : 'text-danger-ink') : 'text-ink'}`}
-                >
-                  {counts[c]}
+                <IconTile icon={CLASS_ICONS[c]} tone={countTone(c, counts[c])} size="sm" />
+                <span className="min-w-0">
+                  <span className="block text-[0.8125rem] leading-5 font-medium text-ink-soft">
+                    {CLASSIFICATION_LABELS[c]}
+                  </span>
+                  <span className="mt-0.5 block text-[1.625rem] leading-8 font-semibold tracking-[-0.02em] text-ink tabular-nums">
+                    {counts[c]}
+                  </span>
+                  <span className="block text-xs text-muted">{CLASS_HINTS[c]}</span>
                 </span>
-                <span className="type-caption text-ink-soft">{CLASSIFICATION_LABELS[c]}</span>
               </button>
             </li>
           );
         })}
       </ul>
-      {classification && (
-        <p className="flex flex-wrap items-center gap-3 text-sm text-ink-soft">
-          Showing: {CLASSIFICATION_LABELS[classification]}
-          <Button size="sm" variant="ghost" onClick={() => setParams({ tab: 'health' })}>
-            Show all units
-          </Button>
-        </p>
-      )}
-      {units.length === 0 ? (
-        <EmptyState title="No units in this group" />
-      ) : (
-        <ul className="divide-y divide-line border-y border-line" aria-label="Units">
-          {units.map((u) => (
-            <li
-              key={u.unit.id}
-              className="grid gap-3 py-3 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto] md:items-start"
-              data-testid={`health-${u.unit.assetCode}`}
-            >
-              <div className="min-w-0">
-                <p className="font-mono text-sm font-medium">{u.unit.assetCode}</p>
-                <p className="truncate text-sm text-ink-soft">{u.equipment?.name}</p>
-              </div>
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap gap-1.5">
-                  <StatusBadge tone={CLASSIFICATION_TONES[u.classification]}>
-                    {CLASSIFICATION_LABELS[u.classification]}
-                  </StatusBadge>
-                  {SUFFICIENCY[u.dataSufficiency] && (
-                    <StatusBadge tone="neutral">{SUFFICIENCY[u.dataSufficiency]}</StatusBadge>
-                  )}
-                </div>
-                <p className="type-caption text-muted tabular-nums">
-                  {known(u.indicators.rentalCount)} rentals ·{' '}
-                  {known(u.indicators.failedInspections)} failed inspections ·{' '}
-                  {known(u.indicators.maintenanceIncidents)} maintenance ·{' '}
-                  {known(u.indicators.maintenanceDowntimeHours)} h downtime
-                </p>
-                {u.reasons.length > 0 && (
-                  <p className="text-sm">{u.reasons.map((r) => r.text).join(' ')}</p>
-                )}
-              </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                aria-haspopup="dialog"
-                onClick={() => setOpen(u.unit.id)}
+
+      <Card aria-labelledby="health-units" className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+          <div>
+            <h2 id="health-units" className="text-base font-semibold text-ink">
+              Units
+            </h2>
+            <p className="text-[0.8125rem] text-muted">
+              {classification
+                ? `Showing: ${CLASSIFICATION_LABELS[classification]}`
+                : 'Every unit, most urgent first. Select a group above to narrow the list.'}
+            </p>
+          </div>
+          {classification && (
+            <Button size="sm" variant="ghost" onClick={() => setParams({ tab: 'health' })}>
+              Show all units
+            </Button>
+          )}
+        </div>
+        {units.length === 0 ? (
+          <div className="p-4">
+            <EmptyState compact icon={CircleCheck} title="No units in this group">
+              Nothing here needs a review right now.
+            </EmptyState>
+          </div>
+        ) : (
+          <ul className="divide-y divide-line" aria-label="Units">
+            {units.map((u) => (
+              <li
+                key={u.unit.id}
+                className="grid gap-3 px-4 py-3.5 transition-colors hover:bg-hover/60 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto] md:items-start"
+                data-testid={`health-${u.unit.assetCode}`}
               >
-                Indicators
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+                <div className="min-w-0">
+                  <Link
+                    to={`/vendor/units/${u.unit.id}`}
+                    className="font-mono text-[0.8125rem] font-semibold text-ink underline-offset-4 hover:underline"
+                  >
+                    {u.unit.assetCode}
+                  </Link>
+                  <p className="truncate text-xs text-muted">{u.equipment?.name}</p>
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    <StatusBadge tone={CLASSIFICATION_TONES[u.classification]}>
+                      {CLASSIFICATION_LABELS[u.classification]}
+                    </StatusBadge>
+                    {SUFFICIENCY[u.dataSufficiency] && (
+                      <StatusBadge tone="neutral">{SUFFICIENCY[u.dataSufficiency]}</StatusBadge>
+                    )}
+                  </div>
+                  {u.reasons.length > 0 && (
+                    <p className="text-sm text-ink">{u.reasons.map((r) => r.text).join(' ')}</p>
+                  )}
+                  <p className="text-xs text-muted tabular-nums">
+                    {known(u.indicators.rentalCount)} rentals ·{' '}
+                    {known(u.indicators.failedInspections)} failed inspections ·{' '}
+                    {known(u.indicators.maintenanceIncidents)} maintenance ·{' '}
+                    {known(u.indicators.maintenanceDowntimeHours)} h downtime
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-haspopup="dialog"
+                  onClick={() => setOpen(u.unit.id)}
+                >
+                  Indicators
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
       <Dialog
         open={Boolean(openUnit)}
         onClose={() => setOpen(null)}

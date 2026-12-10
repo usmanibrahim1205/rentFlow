@@ -7,6 +7,7 @@ import SubmitButton from '../../components/form/SubmitButton.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
 import CustomerAuthLayout from './CustomerAuthLayout.jsx';
+import GoogleButton from './google/GoogleButton.jsx';
 import PasswordField from '../../components/form/PasswordField.jsx';
 import { homePathFor, useAuth } from './AuthContext.js';
 
@@ -96,6 +97,12 @@ export default function RegisterPage() {
           Create account
         </SubmitButton>
       </form>
+      <div className="mt-6">
+        <GoogleButton
+          label="Sign up with Google"
+          returnTo={safeRedirectPath(location.state?.from) ?? undefined}
+        />
+      </div>
     </CustomerAuthLayout>
   );
 }

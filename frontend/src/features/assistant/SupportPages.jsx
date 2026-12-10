@@ -21,6 +21,7 @@ import {
   SUPPORT_STATUS_TONES,
   supportApi,
 } from './assistant.api.js';
+import AssistantEntry from './AssistantEntry.jsx';
 
 const STATUS_FILTERS = [
   ['all', 'All'],
@@ -116,9 +117,14 @@ export function CustomerSupportListPage() {
         description={
           <>
             Questions about a rental? Try{' '}
-            <Link to="/assistant" className="font-medium text-ink underline underline-offset-4">
+            <AssistantEntry
+              variant="bare"
+              prompt=""
+              context={{ intent: 'support' }}
+              className="font-medium text-ink underline underline-offset-4"
+            >
               Ask RentFlow
-            </Link>{' '}
+            </AssistantEntry>{' '}
             first, or send a request to the rental team.
           </>
         }
@@ -130,6 +136,7 @@ export function CustomerSupportListPage() {
               <Button
                 key={value}
                 size="sm"
+                className="max-lg:min-h-10 max-lg:px-3.5"
                 variant={status === value ? 'primary' : 'secondary'}
                 aria-pressed={status === value}
                 onClick={() => setStatus(value)}

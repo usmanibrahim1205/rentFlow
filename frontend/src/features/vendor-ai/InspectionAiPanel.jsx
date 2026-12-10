@@ -36,7 +36,7 @@ function EvidenceTile({ item, selected, onToggle }) {
   return (
     <li>
       <label
-        className={`block w-32 cursor-pointer border p-1 ${checked ? 'border-ink ring-1 ring-ink' : 'border-line hover:border-line-strong'}`}
+        className={`block w-32 cursor-pointer border p-1 ${checked ? 'border-primary ring-1 ring-primary' : 'border-line hover:border-line-strong'}`}
       >
         <img
           src={assetUrl(item.url)}

@@ -1,15 +1,16 @@
-import { ArrowRight, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarRange, Lock, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { linkTo } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
+import QuantityStepper from '../../components/form/QuantityStepper.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import IconButton from '../../components/ui/IconButton.jsx';
-import { buttonClass, filterSelectStyles } from '../../components/ui/styles.js';
+import { buttonClass } from '../../components/ui/styles.js';
 import { checkPeriod, formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
@@ -22,7 +23,6 @@ import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import { toSelection, useRentalCart } from './RentalCartContext.js';
 
-const QUANTITIES = Array.from({ length: 20 }, (_, i) => i + 1);
 const RETRYABLE = new Set([
   'NETWORK_ERROR',
   'TIMEOUT',
@@ -34,22 +34,27 @@ const RETRYABLE = new Set([
 function SelectionRow({ entry, kind, onQuantity, onRemove, unavailable }) {
   const href = kind === 'packages' ? `/packages/${entry.slug}` : `/equipment/${entry.slug}`;
   return (
-    <li className="flex items-start gap-4 py-4">
+    <li
+      className={`flex items-center gap-3 rounded-lg border bg-sf-card p-2.5 transition-colors sm:gap-4 ${
+        unavailable ? 'border-danger/35' : 'border-linen hover:border-sf-line-hover'
+      }`}
+    >
       <ProductImage
         image={entry.image ? { url: entry.image } : null}
         alt=""
         ratio="aspect-square"
+        fit="contain"
         sizes="80px"
-        className="w-16 shrink-0 sm:w-20 [&_span]:hidden"
+        className="w-16 shrink-0 rounded-md bg-sf-well sm:w-20 [&_span]:hidden"
       />
-      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="type-caption text-muted">
+          <p className="text-[0.6875rem] font-medium text-muted">
             {kind === 'packages' ? 'Rental package' : 'Equipment'}
           </p>
           <Link
             {...linkTo(href)}
-            className="font-medium break-words underline-offset-4 hover:underline"
+            className="rounded-xs text-sm font-semibold break-words text-ink underline-offset-4 hover:underline sm:text-[0.9375rem]"
           >
             {entry.name}
           </Link>
@@ -60,27 +65,45 @@ function SelectionRow({ entry, kind, onQuantity, onRemove, unavailable }) {
           )}
         </div>
         <div className="flex items-center gap-1">
-          <label className="sr-only" htmlFor={`qty-${kind}-${entry.slug}`}>
-            Quantity of {entry.name}
-          </label>
-          <select
-            id={`qty-${kind}-${entry.slug}`}
-            className={`${filterSelectStyles} w-20! min-h-9!`}
+          <QuantityStepper
+            label={`Quantity of ${entry.name}`}
+            showLabel={false}
+            max={20}
             value={entry.quantity}
-            onChange={(event) => onQuantity(Number(event.target.value))}
-          >
-            {QUANTITIES.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <IconButton icon={Trash2} label={`Remove ${entry.name}`} size="sm" onClick={onRemove} />
+            onChange={onQuantity}
+          />
+          <IconButton
+            icon={Trash2}
+            label={`Remove ${entry.name}`}
+            size="sm"
+            className="rounded-md hover:bg-danger-soft hover:text-danger-ink max-lg:size-11"
+            onClick={onRemove}
+          />
         </div>
       </div>
     </li>
   );
 }
+
+/** Numbered step heading used by the three cart sections. */
+function Step({ n, id, children, aside }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 id={id} className="flex items-center gap-2.5 text-[0.9375rem] font-bold text-ink">
+        <span
+          aria-hidden="true"
+          className="inline-flex size-6 items-center justify-center rounded-md bg-sf-lime-soft text-xs font-bold text-forest tabular-nums"
+        >
+          {n}
+        </span>
+        {children}
+      </h2>
+      {aside}
+    </div>
+  );
+}
+
+const PANEL = 'rounded-xl border border-linen bg-porcelain p-4 sm:p-5';
 
 /**
  * Rental review: common period, selected items, live quotation and
@@ -164,10 +187,14 @@ export default function RentalPage() {
 
   if (cart.isEmpty) {
     return (
-      <div className="pt-10 sm:pt-14">
-        <p className="type-overline text-muted">Rental cart</p>
-        <h1 className="mt-2 type-headline">Your rental</h1>
-        <div className="mt-8">
+      <div className="pt-4 sm:pt-8">
+        <p className="text-[0.6875rem] font-bold tracking-[0.16em] text-muted uppercase">
+          Rental cart
+        </p>
+        <h1 className="mt-1.5 font-manrope text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-ink sm:text-[2.125rem]">
+          Your rental
+        </h1>
+        <div className="mt-6">
           <EmptyState
             title="Nothing selected yet"
             action={
@@ -191,42 +218,49 @@ export default function RentalPage() {
   const lineCount = cart.items.length + cart.packages.length;
 
   return (
-    <div className="pt-10 pb-4 sm:pt-14">
-      <header className="border-b border-line pb-8">
-        <p className="type-overline text-muted">Rental cart</p>
-        <h1 className="mt-2 type-headline">Your rental</h1>
-        <p className="mt-3 max-w-2xl text-ink-soft">
+    <div className="pt-4 pb-4 sm:pt-6">
+      <header className="pb-4 sm:pt-2 sm:pb-5">
+        <p className="text-[0.6875rem] font-bold tracking-[0.16em] text-muted uppercase">
+          Rental cart
+        </p>
+        <h1 className="mt-1.5 font-manrope text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-ink sm:text-[2.125rem]">
+          Your rental
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm text-ink-soft sm:text-[0.9375rem]">
           One pickup and return time applies to everything in this reservation. Prices and
           availability below are checked live for your dates.
         </p>
       </header>
 
-      <div className="grid gap-12 pt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-        <div className="min-w-0 space-y-10">
-          <section aria-labelledby="period-heading">
-            <h2 id="period-heading" className="type-section">
-              <span className="mr-2 font-mono text-sm text-muted">01</span>Rental period
-            </h2>
+      <div className="grid gap-6 border-t border-linen pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <div className="min-w-0 space-y-5">
+          <section aria-labelledby="period-heading" className={PANEL}>
+            <Step n={1} id="period-heading">
+              Rental period
+            </Step>
             <div className="mt-4">
               <PeriodPicker period={cart.period} onChange={(p) => edit(() => cart.setPeriod(p))} />
             </div>
           </section>
 
-          <section aria-labelledby="items-heading">
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2 id="items-heading" className="type-section">
-                <span className="mr-2 font-mono text-sm text-muted">02</span>Selected items{' '}
-                <span className="text-sm font-normal text-muted tabular-nums">({lineCount})</span>
-              </h2>
-              <Link
-                to="/equipment"
-                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline underline-offset-4"
-              >
-                <Plus aria-hidden="true" className="size-4" />
-                Add more equipment
-              </Link>
-            </div>
-            <ul className="mt-2 divide-y divide-line border-y border-line">
+          <section aria-labelledby="items-heading" className={PANEL}>
+            <Step
+              n={2}
+              id="items-heading"
+              aside={
+                <Link
+                  to="/equipment"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-forest transition-colors hover:bg-sf-hover"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  Add more equipment
+                </Link>
+              }
+            >
+              Selected items{' '}
+              <span className="text-sm font-medium text-muted tabular-nums">({lineCount})</span>
+            </Step>
+            <ul className="mt-3 space-y-2">
               {cart.items.map((entry) => (
                 <SelectionRow
                   key={`i-${entry.slug}`}
@@ -249,9 +283,14 @@ export default function RentalPage() {
             </ul>
 
             {user?.role !== 'vendor' && (
-              <div className="mt-6 flex flex-wrap items-start gap-x-6 gap-y-3 bg-surface px-4 py-4">
-                <p className="flex min-w-48 flex-1 items-start gap-2 text-sm text-ink-soft">
-                  <Sparkles aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ink" />
+              <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-sf-lime-soft bg-sf-lime-wash px-4 py-3.5">
+                <p className="flex min-w-48 flex-1 items-start gap-2.5 text-sm text-ink-soft">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-forest text-sf-lime"
+                  >
+                    <Sparkles strokeWidth={1.8} className="size-3.5" />
+                  </span>
                   <span>
                     Not sure you have everything? Ask RentFlow to review this selection. Nothing is
                     added automatically.
@@ -275,10 +314,10 @@ export default function RentalPage() {
             )}
           </section>
 
-          <section aria-labelledby="notes-heading">
-            <h2 id="notes-heading" className="type-section">
-              <span className="mr-2 font-mono text-sm text-muted">03</span>Notes
-            </h2>
+          <section aria-labelledby="notes-heading" className={PANEL}>
+            <Step n={3} id="notes-heading">
+              Notes
+            </Step>
             <TextAreaField
               className="mt-4"
               label="Notes for the rental team (optional)"
@@ -293,15 +332,16 @@ export default function RentalPage() {
 
         <section
           aria-labelledby="quote-heading"
-          className="min-w-0 lg:sticky lg:top-24 lg:self-start"
+          className="min-w-0 lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start"
         >
-          <div className="border border-line bg-surface">
-            <div className="border-b border-line px-5 py-4">
-              <h2 id="quote-heading" className="type-section">
+          <div className="overflow-hidden rounded-xl border border-linen bg-porcelain shadow-card">
+            <div className="border-b border-linen px-4 py-4 sm:px-5">
+              <h2 id="quote-heading" className="text-[0.9375rem] font-bold text-ink">
                 Quotation
               </h2>
               {period.valid ? (
-                <p className="mt-1 text-sm text-ink-soft tabular-nums">
+                <p className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 rounded-md bg-sf-lime-soft px-2 py-1 text-[0.8125rem] font-medium text-forest tabular-nums">
+                  <CalendarRange aria-hidden="true" className="size-3.5" />
                   {formatDateTime(period.startAt)}
                   <ArrowRight aria-label="to" className="mx-1.5 inline size-3.5 align-[-2px]" />
                   {formatDateTime(period.endAt)}
@@ -311,7 +351,7 @@ export default function RentalPage() {
               )}
             </div>
 
-            <div className="px-5 py-5">
+            <div className="px-4 py-5 sm:px-5">
               {!period.valid ? (
                 <p className="text-sm text-muted">
                   Choose pickup and return times to see availability and prices.
@@ -368,7 +408,7 @@ export default function RentalPage() {
               )}
             </div>
 
-            <div className="space-y-3 border-t border-line bg-canvas px-5 py-5">
+            <div className="space-y-3 border-t border-linen bg-ivory/60 px-4 py-5 sm:px-5">
               {problem && (
                 <FormMessage>
                   {problem.message}
@@ -392,14 +432,14 @@ export default function RentalPage() {
                     <Link
                       to="/login"
                       state={{ from: { pathname: '/rental' } }}
-                      className={buttonClass('primary', 'lg')}
+                      className={`${buttonClass('primary', 'lg')} rounded-lg`}
                     >
                       Sign in to reserve
                     </Link>
                     <Link
                       to="/register"
                       state={{ from: { pathname: '/rental' } }}
-                      className={buttonClass('secondary', 'lg')}
+                      className={`${buttonClass('secondary', 'lg')} rounded-lg`}
                     >
                       Create account
                     </Link>
@@ -413,7 +453,8 @@ export default function RentalPage() {
                 <>
                   <Button
                     size="lg"
-                    className="w-full"
+                    icon={Lock}
+                    className="w-full rounded-lg"
                     disabled={!quoteIsCurrent || !quote.available}
                     loading={submitting}
                     loadingLabel="Submitting…"

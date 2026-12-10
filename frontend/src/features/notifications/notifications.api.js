@@ -9,6 +9,10 @@ export const notificationsApi = {
 
   preferences: (options) => api.get('/users/me/preferences', options),
   savePreferences: (body) => api.put('/users/me/preferences', body),
+  // Milestone C: confirm the mobile number with a WhatsApp code; consent history.
+  requestPhoneCode: () => api.post('/users/me/phone/verification'),
+  verifyPhone: (code) => api.post('/users/me/phone/verify', { code }),
+  consents: (options) => api.get('/users/me/consents', options),
 };
 
 export const waitlistApi = {
@@ -32,6 +36,13 @@ export const automationApi = {
   waitlist: (query, options) => api.get('/vendor/automation/waitlist', { ...options, query }),
   evaluateWaitlist: () => api.post('/vendor/automation/waitlist/evaluate', {}),
   missedPickups: (options) => api.get('/vendor/automation/missed-pickups', options),
+  // Milestone E: health, emergency brake, suppression list, audit trail, manual resolution.
+  health: (options) => api.get('/vendor/automation/health', options),
+  pause: (body) => api.post('/vendor/automation/control/pause', body),
+  suppressions: (query, options) =>
+    api.get('/vendor/automation/suppressions', { ...options, query }),
+  audit: (query, options) => api.get('/vendor/automation/audit', { ...options, query }),
+  resolve: (id, resolution) => api.post(`/vendor/automation/jobs/${id}/resolve`, { resolution }),
 };
 
 /** Tell the bell to refresh now (e.g. after marking notifications read). */

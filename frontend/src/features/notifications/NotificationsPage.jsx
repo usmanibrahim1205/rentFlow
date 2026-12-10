@@ -1,3 +1,4 @@
+import { BellOff, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -5,23 +6,15 @@ import { useUrlSearchParams, linkTo } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import Button from '../../components/ui/Button.jsx';
+import Card from '../../components/ui/Card.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
-import { formatDateTime } from '../../lib/time.js';
+import WorkspaceHeader from '../../components/ui/WorkspaceHeader.jsx';
 import { useResource } from '../../lib/useResource.js';
 import AccountHeader from '../account/AccountHeader.jsx';
+import NotificationCard from './NotificationCard.jsx';
 import { notificationsApi, notifyNotificationsChanged } from './notifications.api.js';
-
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-function ago(value) {
-  const minutes = Math.round((new Date(value) - Date.now()) / 60000);
-  if (Math.abs(minutes) < 60) return relative.format(minutes, 'minute');
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return relative.format(hours, 'hour');
-  return relative.format(Math.round(hours / 24), 'day');
-}
 
 /**
  * `/account/notifications` and `/vendor/notifications` — own notifications
@@ -72,28 +65,31 @@ export default function NotificationsPage() {
     </Button>
   );
 
+  const onPageChange = (p) => setParams({ ...(unread && { unread }), page: String(p) });
+
+  if (!inAccount)
+    return (
+      <VendorNotifications
+        list={list}
+        items={items}
+        unread={unread}
+        pathname={pathname}
+        error={error}
+        markRead={markRead}
+        markAll={markAll}
+        onPageChange={onPageChange}
+      />
+    );
+
   return (
     <div className="pb-4">
-      {inAccount ? (
-        <AccountHeader
-          overline="Account"
-          title="Notifications"
-          description="Updates about your reservations, rentals, waitlist and support requests."
-          actions={markAllButton}
-        />
-      ) : (
-        <PageHeader
-          title="Notifications"
-          meta={
-            <span>
-              Shop alerts: new requests, overdue rentals, failed inspections, maintenance and
-              delivery problems. Open one to go straight to the record.
-            </span>
-          }
-          actions={markAllButton}
-        />
-      )}
-      <nav aria-label="Show" className="mt-4 flex gap-6 border-b border-line">
+      <AccountHeader
+        overline="Account"
+        title="Notifications"
+        description="Updates about your reservations, rentals, waitlist and support requests."
+        actions={markAllButton}
+      />
+      <nav aria-label="Show" className="mt-4 mb-1 flex gap-1.5">
         {[
           ['All', pathname, !unread],
           ['Unread', `${pathname}?unread=true`, Boolean(unread)],
@@ -102,10 +98,10 @@ export default function NotificationsPage() {
             key={label}
             {...linkTo(to)}
             aria-current={active ? 'page' : undefined}
-            className={`-mb-px inline-flex min-h-10 items-center border-b-2 text-sm ${
+            className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-[0.8125rem] font-semibold transition-colors ${
               active
-                ? 'border-ink font-medium text-ink'
-                : 'border-transparent text-muted hover:text-ink'
+                ? 'bg-sf-lime-soft text-forest'
+                : 'text-ink-soft hover:bg-sf-hover hover:text-ink'
             }`}
           >
             {label}
@@ -118,14 +114,17 @@ export default function NotificationsPage() {
       {list.status === 'error' ? (
         <LoadError error={list.error} onRetry={list.reload} what="your notifications" />
       ) : !list.data ? (
-        <div aria-busy="true" className="divide-y divide-line">
+        <div aria-busy="true" className="mt-1 space-y-2.5">
           <p role="status" className="sr-only">
             Loading notifications…
           </p>
           {[0, 1, 2].map((n) => (
-            <div key={n} className="space-y-2 py-4">
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-4 w-3/4" />
+            <div key={n} className="flex gap-4 rounded-lg border border-line bg-surface p-4">
+              <Skeleton className="size-9 shrink-0 rounded-md" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
             </div>
           ))}
         </div>
@@ -136,51 +135,9 @@ export default function NotificationsPage() {
           </EmptyState>
         </div>
       ) : (
-        <ul className="divide-y divide-line border-b border-line" aria-label="Notifications">
+        <ul className="mt-1 space-y-2.5" aria-label="Notifications">
           {items.map((n) => (
-            <li key={n.id} className="flex items-start gap-3 py-4" data-testid="notification">
-              <span
-                aria-hidden="true"
-                className={`mt-1.5 size-2 shrink-0 rounded-full ${n.read ? 'bg-transparent' : 'bg-ink'}`}
-              />
-              <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm break-words ${n.read ? 'text-ink-soft' : 'font-semibold text-ink'}`}
-                >
-                  {n.link ? (
-                    <Link
-                      {...linkTo(n.link)}
-                      className="underline-offset-4 hover:underline"
-                      onClick={() => !n.read && markRead(n.id)}
-                    >
-                      {n.title}
-                    </Link>
-                  ) : (
-                    n.title
-                  )}
-                  {!n.read && <span className="sr-only"> (unread)</span>}
-                </p>
-                <p className="mt-0.5 text-sm break-words text-ink-soft">{n.message}</p>
-                <p className="mt-1 text-xs text-muted tabular-nums">
-                  <time dateTime={n.createdAt} title={formatDateTime(n.createdAt)}>
-                    {ago(n.createdAt)}
-                  </time>
-                  <span aria-hidden="true"> · </span>
-                  {formatDateTime(n.createdAt)}
-                </p>
-              </div>
-              {!n.read && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => markRead(n.id)}
-                  aria-label={`Mark read: ${n.title}`}
-                >
-                  Mark read
-                </Button>
-              )}
-            </li>
+            <NotificationCard key={n.id} notification={n} onMarkRead={markRead} />
           ))}
         </ul>
       )}
@@ -191,6 +148,120 @@ export default function NotificationsPage() {
           onPageChange={(p) => setParams({ ...(unread && { unread }), page: String(p) })}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * Vendor layout of the same list (Phase R5): workspace header, one Card with an
+ * All / Unread strip, rows with an unread marker, and pagination in the footer.
+ * Behaviour (reading, marking, paging) is the shared logic above.
+ */
+function VendorNotifications({
+  list,
+  items,
+  unread,
+  pathname,
+  error,
+  markRead,
+  markAll,
+  onPageChange,
+}) {
+  const unreadOnPage = items.filter((n) => !n.read).length;
+  return (
+    <div className="space-y-5 pt-6 pb-10 sm:pt-7">
+      <WorkspaceHeader
+        title="Notifications"
+        description="Shop alerts: new requests, overdue rentals, failed inspections, maintenance and delivery problems. Open one to go straight to the record."
+        actions={
+          <Button
+            variant="secondary"
+            icon={CheckCheck}
+            onClick={markAll}
+            className="min-h-9 flex-1 sm:flex-none"
+          >
+            Mark all as read
+          </Button>
+        }
+      />
+      <Card aria-labelledby="notifications-heading" className="overflow-hidden">
+        <h2 id="notifications-heading" className="sr-only">
+          Notifications
+        </h2>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 border-b border-line px-4">
+          <nav aria-label="Show" className="flex gap-5">
+            {[
+              ['All', pathname, !unread],
+              ['Unread', `${pathname}?unread=true`, Boolean(unread)],
+            ].map(([label, to, active]) => (
+              <Link
+                key={label}
+                {...linkTo(to)}
+                aria-current={active ? 'page' : undefined}
+                className={`-mb-px inline-flex min-h-10 items-center border-b-2 text-sm transition-colors duration-(--duration-fast) ${
+                  active
+                    ? 'border-primary font-medium text-ink'
+                    : 'border-transparent text-muted hover:border-line-strong hover:text-ink'
+                }`}
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+          {list.data && (
+            <p className="py-2.5 text-[0.8125rem] text-muted tabular-nums" aria-live="polite">
+              {unreadOnPage > 0 ? `${unreadOnPage} unread on this page` : 'All caught up'}
+            </p>
+          )}
+        </div>
+        {error && (
+          <div className="px-4 pt-4">
+            <ActionError error={error} />
+          </div>
+        )}
+        {list.status === 'error' ? (
+          <div className="p-4">
+            <LoadError error={list.error} onRetry={list.reload} what="your notifications" />
+          </div>
+        ) : !list.data ? (
+          <div aria-busy="true" className="divide-y divide-line">
+            <p role="status" className="sr-only">
+              Loading notifications…
+            </p>
+            {[0, 1, 2].map((n) => (
+              <div key={n} className="space-y-2 px-4 py-4">
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              compact
+              icon={BellOff}
+              title={unread ? 'No unread notifications' : 'No notifications yet'}
+            >
+              Shop alerts appear here as reservations, returns and inspections happen.
+            </EmptyState>
+          </div>
+        ) : (
+          <ul className="space-y-2.5 bg-canvas/50 p-3 sm:p-4" aria-label="Notifications">
+            {items.map((n) => (
+              <NotificationCard key={n.id} notification={n} onMarkRead={markRead} />
+            ))}
+          </ul>
+        )}
+        {list.data && items.length > 0 && (
+          <div className="border-t border-line px-4">
+            <Pagination
+              pagination={list.data.pagination}
+              label="notifications"
+              onPageChange={onPageChange}
+            />
+          </div>
+        )}
+      </Card>
     </div>
   );
 }

@@ -24,8 +24,8 @@ export default function AssistantAboutEquipment({ item }) {
   const period = selection.startAt ? { startAt: selection.startAt, endAt: selection.endAt } : {};
 
   return (
-    <section aria-label="Ask the assistant" className="mt-6 border-t border-line pt-4">
-      <p className="text-sm font-medium">Ask RentFlow</p>
+    <section aria-label="Ask the assistant" className="mt-5 border-t border-linen pt-4">
+      <p className="text-[0.8125rem] font-bold text-ink">Ask RentFlow about this item</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <AssistantEntry
           prompt={`Is the ${item.name} right for `}
