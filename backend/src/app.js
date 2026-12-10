@@ -7,13 +7,17 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { rateLimit } from 'express-rate-limit';
 import { createApiV1Router } from './api/v1/index.js';
+import { createGoogleProvider } from './modules/auth/google/provider.js';
 import { requestId } from './middleware/requestId.js';
 import { notFound } from './middleware/notFound.js';
 import { createErrorHandler } from './middleware/errorHandler.js';
 import { createLocalImageStorage } from './storage/localImageStorage.js';
 import { createProviders } from './modules/automation/providers.js';
+import { createEventNotifier } from './modules/automation/handoff.js';
 import { createAiProvider } from './modules/ai/ai.routes.js';
+import { createAiConfigStore } from './modules/ai/aiConfig/aiConfig.service.js';
 import { createVendorAiProviders } from './modules/vendorAi/vendorAi.routes.js';
+import { createMessagingHub } from './modules/messaging/hub.js';
 import { ApiError } from './utils/ApiError.js';
 
 // Paths the SPA fallback must never answer: API, uploads (incl. private evidence) and
@@ -87,10 +91,18 @@ export function createApp(
     }),
     // Notification delivery providers (capture / Resend / WAHA), from env.
     providers = createProviders(env),
-    // Customer AI provider (disabled / Gemini / deterministic mock), from env.
-    aiProvider = createAiProvider(env),
-    // Vendor AI providers (text + image analysis), from env.
-    vendorAiProviders = createVendorAiProviders(env),
+    // AI configuration (System Settings → AI configuration; environment fallback).
+    aiConfig = createAiConfigStore({ env }),
+    // Customer AI provider (disabled / Gemini / deterministic mock), following aiConfig.
+    aiProvider = createAiProvider(env, { store: aiConfig }),
+    // Vendor AI providers (text + image analysis), following aiConfig.
+    vendorAiProviders = createVendorAiProviders(env, { store: aiConfig }),
+    // Best-effort {eventId, type} push to n8n's event-intake webhook (null = none).
+    eventNotifier = createEventNotifier(env),
+    // Google sign-in adapter (Batch A); null while GOOGLE_CLIENT_ID/SECRET are unset.
+    googleProvider = env.googleAuth?.enabled ? createGoogleProvider(env.googleAuth) : null,
+    // Batch C: in-process fan-out for message live-update streams (single instance).
+    messagingHub = createMessagingHub({ maxStreams: env.MESSAGING_MAX_STREAMS }),
   } = {},
 ) {
   const app = express();
@@ -103,7 +115,10 @@ export function createApp(
   app.locals.runtime = { transactions: null, shuttingDown: false };
   app.locals.providers = providers;
   app.locals.aiProvider = aiProvider;
+  app.locals.aiConfig = aiConfig;
   app.locals.vendorAiProviders = vendorAiProviders;
+  app.locals.eventNotifier = eventNotifier;
+  app.locals.messagingHub = messagingHub;
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -143,7 +158,8 @@ export function createApp(
       limit: env.API_RATE_LIMIT_MAX,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
-      skip: () => env.isTest,
+      // Service integrations have their own per-credential and failed-auth limits.
+      skip: (req) => env.isTest || req.originalUrl.startsWith('/api/v1/integrations/'),
       handler: (req, res, next) =>
         next(new ApiError(429, 'RATE_LIMITED', 'Too many requests, please try again later')),
     }),
@@ -157,6 +173,10 @@ export function createApp(
       providers,
       aiProvider,
       vendorAiProviders,
+      aiConfig,
+      eventNotifier,
+      googleProvider,
+      messagingHub,
     }),
   );
 

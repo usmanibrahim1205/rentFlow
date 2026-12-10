@@ -64,6 +64,13 @@ Generate each secret separately:
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 ```
 
+Optional `AI_CONFIG_ENCRYPTION_KEY` encrypts a Gemini key saved in the vendor portal
+(**Settings → AI configuration**); when empty, `JWT_SECRET` is used. In production it must be
+at least 32 characters, not an example value, and different from the other secrets. Rotating
+it (or `JWT_SECRET` while it is empty) makes the saved key unreadable: re-enter it in the
+portal; until then the `.env` AI settings apply. A key saved in the portal turns AI on even
+with `AI_PROVIDER=disabled` — only save one after the data-handling review in §11.
+
 Secret handling and rotation: [OPERATIONS-RUNBOOK §10](OPERATIONS-RUNBOOK.md#10-secret-rotation).
 
 ## 4. Installation and production build
@@ -156,6 +163,13 @@ managers). Readiness turns 503 immediately, workers stop, in-flight requests fin
 closes (verified, P9).
 
 ## 9. n8n (optional) [unexecuted in Docker]
+
+> **Automation Phase 1 (8 Dec 2026):** n8n now runs with `N8N_BLOCK_ENV_ACCESS_IN_NODE=true`,
+> so the Phase 10B workflows below (which read `$env`) do not run. Keep `DELIVERY_OWNER=express`
+> until the env-free Phase 2 workflows are verified. Provider keys go only in n8n's encrypted
+> credential store. For ownership switching (`npm run automation:control`), the new endpoints,
+> `N8N_ALLOWED_IPS`, `N8N_RECEIPTS_TOKEN` and the HTTPS/network rules, see
+> [AUTOMATION-N8N-PHASE1](AUTOMATION-N8N-PHASE1.md).
 
 Only when n8n should own email/WhatsApp delivery:
 
