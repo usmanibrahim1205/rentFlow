@@ -73,7 +73,24 @@ services:
     env_file: ./env/n8n.env
     environment:
       - NODE_FUNCTION_ALLOW_BUILTIN=crypto
-      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      # Automation Phase 1: Code nodes and expressions may NOT read environment variables.
+      # Provider and RentFlow credentials live in n8n's encrypted credential store only.
+      # (The Phase 10B workflows read $env and therefore do not run under this setting;
+      # their env-free replacements are the Phase 2 workflows in integrations/n8n/phase2 —
+      # Express stays the delivery owner until a cutover is approved.)
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=true
+      # Automation Phase 2: execution data holds personal data (addresses, message text).
+      # Keep failures for diagnosis, nothing from successful runs; no public API, no
+      # community packages. See docs/AUTOMATION-N8N-PHASE2.md.
+      - EXECUTIONS_DATA_SAVE_ON_SUCCESS=none
+      - EXECUTIONS_DATA_SAVE_ON_ERROR=all
+      - EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS=false
+      # Unsaved runs are written first and deleted afterwards (webhook headers included):
+      # hard-delete them at once instead of after the default 1 h buffer / 15 min cycle.
+      - EXECUTIONS_DATA_HARD_DELETE_BUFFER=0
+      - EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1
+      - N8N_PUBLIC_API_DISABLED=true
+      - N8N_COMMUNITY_PACKAGES_ENABLED=false
       - N8N_DIAGNOSTICS_ENABLED=false
       - N8N_PERSONALIZATION_ENABLED=false
       - GENERIC_TIMEZONE=Asia/Karachi
@@ -87,6 +104,7 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
       - ../integrations/n8n/workflows:/workflows:ro
+      - ../integrations/n8n/phase2/workflows:/workflows-phase2:ro
     networks: [internal]
 
 networks:

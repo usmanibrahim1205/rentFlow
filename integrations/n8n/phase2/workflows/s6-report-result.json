@@ -1,0 +1,148 @@
+{
+  "id": "RfS6ReportResult",
+  "name": "RentFlow S6 · report-result",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0139-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0137-0000-4000-8000-000000000000",
+      "name": "Build result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const r = $json.report || {};\n      if (!r.jobId || !r.claimToken || !r.outcome) return { skip: true };\n      const body = {\n        claimToken: r.claimToken,\n        outcome: r.outcome,\n        provider: r.provider || 'n8n',\n        environment: r.environment || 'mock',\n      };\n      for (const key of [\n        'providerMessageId',\n        'errorCode',\n        'errorMessage',\n        'retryAfterMs',\n        'templateId',\n        'templateVersion',\n        'providerHost',\n        'sendAttemptAt',\n      ]) {\n        if (r[key] != null)\n          body[key] = key === 'errorMessage' ? String(r[key]).slice(0, 300) : r[key];\n      }\n      body.executionId = String($execution.id);\n      return { method: 'POST', path: `/jobs/${r.jobId}/result`, scope: 'core', body };"
+      }
+    },
+    {
+      "id": "n-0141-0000-4000-8000-000000000000",
+      "name": "Has result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0140-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.skip === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0142-0000-4000-8000-000000000000",
+      "name": "Report (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [660, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0138-0000-4000-8000-000000000000",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const r = $json;\n      return {\n        reported: r.ok,\n        status: r.ok ? r.data.status : null,\n        duplicate: r.ok ? r.data.duplicate : null,\n        code: r.code,\n      };"
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Build result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build result": {
+      "main": [
+        [
+          {
+            "node": "Has result?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has result?": {
+      "main": [
+        [
+          {
+            "node": "Report (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report (S1)": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

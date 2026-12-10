@@ -1,0 +1,146 @@
+{
+  "id": "RfW9WahaEvents00",
+  "name": "RentFlow W9 · waha-receipts and session status (webhook)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0293-0000-4000-8000-000000000000",
+      "name": "WAHA event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha-events",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "noResponseBody": true,
+          "responseCode": {
+            "values": {
+              "responseCode": 200
+            }
+          }
+        }
+      },
+      "webhookId": "a-0292-0000-4000-8000-000000000000",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredWahaHook01",
+          "name": "WAHA → n8n webhook token"
+        }
+      }
+    },
+    {
+      "id": "n-0294-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "n-0291-0000-4000-8000-000000000000",
+      "name": "Normalise WAHA events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function wahaMessageId(value) {\n  const id = typeof value === 'string' ? value : value && value._serialized;\n  const clean = String(id || '')\n    .replace(/[^\\w@.:+-]/g, '')\n    .slice(0, 200);\n  return clean || null;\n}\nfunction wahaAckStatus(payload) {\n  const p = payload || {};\n  const NAME = {\n    ERROR: 'failed',\n    SERVER: 'sent',\n    DEVICE: 'delivered',\n    READ: 'read',\n    PLAYED: 'read',\n  };\n  const ACK = { '-1': 'failed', 1: 'sent', 2: 'delivered', 3: 'read', 4: 'read' };\n  return NAME[String(p.ackName || '').toUpperCase()] || ACK[String(p.ack)] || null;\n}\nfunction wahaHealth(state) {\n  if (state === 'WORKING') return 'healthy';\n  if (state === 'STARTING') return 'degraded';\n  return 'unavailable';\n}\nfunction wahaEvents(envelope, { executionId = null, expectedSession = null } = {}) {\n  const e = envelope && typeof envelope === 'object' ? envelope : {};\n  const ts = Number(e.timestamp);\n  const at =\n    Number.isFinite(ts) && ts > 0\n      ? new Date(ts > 1e12 ? ts : ts * 1000).toISOString()\n      : new Date().toISOString();\n  if (expectedSession && e.session && String(e.session) !== String(expectedSession)) return [];\n  const eventId = e.id\n    ? String(e.id)\n        .replace(/[^A-Za-z0-9._:-]/g, '')\n        .slice(0, 200)\n    : null;\n  if (e.event === 'message.ack' && e.payload) {\n    if (e.payload.fromMe === false) return [];\n    const status = wahaAckStatus(e.payload);\n    const id = wahaMessageId(e.payload.id);\n    if (!status || !id) return [];\n    return [\n      {\n        method: 'POST',\n        path: '/receipts',\n        scope: 'receipts',\n        body: {\n          provider: 'waha',\n          providerMessageId: id,\n          status,\n          providerEvent: 'message.ack',\n          ...(eventId && { providerEventId: eventId }),\n          occurredAt: at,\n        },\n      },\n    ];\n  }\n  if (e.event === 'session.status' && e.payload) {\n    const s = String(e.payload.status || 'UNKNOWN')\n      .toUpperCase()\n      .replace(/[^A-Z_]/g, '')\n      .slice(0, 40);\n    return [\n      {\n        method: 'POST',\n        path: '/health',\n        scope: 'core',\n        body: {\n          kind: 'provider',\n          name: 'waha',\n          channel: 'whatsapp',\n          state: wahaHealth(s),\n          detail: `session ${s} (webhook)`,\n          checkedAt: at,\n          ...(executionId && { executionId: String(executionId) }),\n        },\n      },\n    ];\n  }\n  return [];\n}\n    // WAHA webhook → RentFlow calls (waha.mjs `wahaEvents`): message.ack of our own messages →\n    // receipts (SERVER → sent, DEVICE → delivered, READ/PLAYED → read, ERROR → failed);\n    // session.status → provider health. Events for another session are ignored. Only ids,\n    // statuses and times leave this node — never a phone number or message text.\n    const session = $('Settings').first().json.waha_session || null;\n    const out = [];\n    for (const item of $('WAHA event').all()) {\n      for (const json of wahaEvents(item.json.body, {\n        executionId: $execution.id,\n        expectedSession: session,\n      })) {\n        out.push({ json });\n      }\n    }\n    return out;"
+      }
+    },
+    {
+      "id": "n-0295-0000-4000-8000-000000000000",
+      "name": "Record (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [660, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WAHA event": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Normalise WAHA events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise WAHA events": {
+      "main": [
+        [
+          {
+            "node": "Record (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

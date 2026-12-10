@@ -1,0 +1,407 @@
+{
+  "id": "RfW2EventSweep00",
+  "name": "RentFlow W2 · event-sweep (missed handoffs + email retries)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0184-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0189-0000-4000-8000-000000000000",
+      "name": "Heartbeat request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, -200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0185-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0186-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/health",
+              "type": "string"
+            },
+            {
+              "id": "a-0187-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ kind: 'workflow', name: 'event-sweep', state: 'healthy', checkedAt: $now.toISO(), executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0188-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0190-0000-4000-8000-000000000000",
+      "name": "Heartbeat (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, -200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0195-0000-4000-8000-000000000000",
+      "name": "Claim events request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0191-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0192-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/events/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0193-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 10 }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0194-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0196-0000-4000-8000-000000000000",
+      "name": "Claim events (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0197-0000-4000-8000-000000000000",
+      "name": "Each event",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0199-0000-4000-8000-000000000000",
+      "name": "Event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0198-0000-4000-8000-000000000000",
+              "name": "source",
+              "value": "sweep",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0200-0000-4000-8000-000000000000",
+      "name": "Route (S2)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS2RouteEvent00",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0205-0000-4000-8000-000000000000",
+      "name": "Claim email request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 250],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0201-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0202-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0203-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 5, channels: ['email'], origin: 'dispatch' }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0204-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0206-0000-4000-8000-000000000000",
+      "name": "Claim email (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 250],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0207-0000-4000-8000-000000000000",
+      "name": "Each email job",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [1100, 250],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0208-0000-4000-8000-000000000000",
+      "name": "Send email (S4)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, 250],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS4SendBrevo000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Claim events request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat request": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim events request": {
+      "main": [
+        [
+          {
+            "node": "Claim events (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim events (S1)": {
+      "main": [
+        [
+          {
+            "node": "Each event",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Claim email request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each event": {
+      "main": [
+        [
+          {
+            "node": "Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event": {
+      "main": [
+        [
+          {
+            "node": "Route (S2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim email request": {
+      "main": [
+        [
+          {
+            "node": "Claim email (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim email (S1)": {
+      "main": [
+        [
+          {
+            "node": "Each email job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each email job": {
+      "main": [
+        [
+          {
+            "node": "Send email (S4)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}
