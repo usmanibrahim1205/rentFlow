@@ -8,11 +8,12 @@ export const rentalApi = {
       ...options,
       query: { startAt, endAt, quantity },
     }),
-  calendar: (slug, month, options) =>
-    api.get(`/catalog/equipment/${encodeURIComponent(slug)}/calendar`, {
-      ...options,
-      query: { month },
-    }),
+  /** Batch A: `kind` is 'equipment' or 'package'; `quantity` units or complete sets. */
+  calendar: (kind, slug, { month, quantity = 1 }, options) =>
+    api.get(
+      `/catalog/${kind === 'package' ? 'packages' : 'equipment'}/${encodeURIComponent(slug)}/calendar`,
+      { ...options, query: { month, quantity } },
+    ),
   packages: (options) => api.get('/catalog/packages', options),
   package: (slug, options) => api.get(`/catalog/packages/${encodeURIComponent(slug)}`, options),
 

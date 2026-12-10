@@ -4,7 +4,7 @@ import { resetCsrfToken } from '../src/lib/api/client.js';
 import { page, signedInVendor, vendorEquipment } from './inventoryFixtures.js';
 import { callsTo, mockApi } from './mockApi.js';
 import { renderApp } from './renderApp.jsx';
-import { makeQuote, NO_ACTIONS, phase5Fields } from './rentalFixtures.js';
+import { allocation, financeView, makeQuote, NO_ACTIONS, phase5Fields } from './rentalFixtures.js';
 
 beforeEach(() => resetCsrfToken());
 
@@ -227,6 +227,312 @@ describe('vendor calendar', () => {
     expect(parseFloat(confirmed.style.left)).toBeCloseTo(100 / 14, 3);
     expect(parseFloat(confirmed.style.width)).toBeCloseTo(200 / 14, 3);
     expect(screen.getByText('In maintenance')).toBeTruthy();
+  });
+});
+
+describe('Phase R3 reservation list', () => {
+  const counts = {
+    pending: 3,
+    pickupsToday: 0,
+    returnsDueToday: 1,
+    overdue: 2,
+    maintenance: 0,
+    outstandingBalances: 0,
+    preparation: 0,
+    pickup: 0,
+    returns: 5,
+    inspection: 0,
+    attention: 0,
+    settlement: 0,
+  };
+
+  it('shows whole-scope KPIs, quick status tabs, queue and reset', async () => {
+    const fetchMock = mockApi({
+      ...signedInVendor,
+      'GET /vendor/dashboard': { body: { now: new Date().toISOString(), counts, queues: {} } },
+      // One row on the page, 186 in total: the KPI must use the total, not the page.
+      'GET /vendor/reservations': {
+        body: page([vendorReservation()], { total: 186, totalPages: 10 }),
+      },
+    });
+    renderApp('/vendor/reservations');
+
+    expect((await screen.findByTestId('kpi-total')).textContent).toBe('186');
+    expect((await screen.findByTestId('kpi-active')).textContent).toBe('5');
+    expect(screen.getByTestId('kpi-pending').textContent).toBe('3');
+    expect(screen.getByTestId('kpi-overdue').textContent).toBe('2');
+    const totalCall = callsTo(fetchMock, 'GET /vendor/reservations').find(
+      (call) => queryOf(call).limit === '1',
+    );
+    expect(queryOf(totalCall)).toMatchObject({ status: 'all', limit: '1' });
+    expect(screen.getByRole('link', { name: /Review 3 requests/ }).getAttribute('href')).toBe(
+      '/vendor/reservations?status=pending_confirmation',
+    );
+
+    const last = () => queryOf(callsTo(fetchMock, 'GET /vendor/reservations').at(-1));
+    const quick = screen.getByRole('group', { name: 'Quick status filter' });
+    expect(within(quick).getByRole('button', { name: 'Open' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    const reset = screen.getByRole('button', { name: 'Reset filters' });
+    expect(reset.disabled).toBe(true);
+
+    fireEvent.click(within(quick).getByRole('button', { name: 'Overdue' }));
+    await waitFor(() => expect(last().status).toBe('overdue'));
+    // The full selector follows the strip, and still offers every status.
+    expect(screen.getByLabelText('Status').value).toBe('overdue');
+    expect(screen.getByLabelText('Status').querySelectorAll('option')).toHaveLength(14);
+
+    fireEvent.change(screen.getByLabelText('Work queue'), { target: { value: 'inspection' } });
+    await waitFor(() => expect(last()).toMatchObject({ queue: 'inspection', status: 'all' }));
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'newest' } });
+    await waitFor(() => expect(last().sort).toBe('newest'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+    await waitFor(() => expect(last()).toEqual({ status: 'open', sort: 'start', page: '1' }));
+    expect(screen.getByText('186 reservations')).toBeTruthy();
+  });
+});
+
+describe('Phase R3 reservation workspace', () => {
+  const tab = (name) => screen.getByRole('tab', { name });
+
+  it('switches tabs and keeps unsaved return input', async () => {
+    const out = (id, code) =>
+      allocation(id, code, {
+        state: 'checked_out',
+        checkedOutAt: '2099-01-01T05:00:00.000Z',
+        outgoingCondition: { grade: 'good', notes: '', accessories: ['Battery'] },
+      });
+    mockApi({
+      ...signedInVendor,
+      [`GET /vendor/reservations/${RID}`]: {
+        body: {
+          reservation: vendorReservation({
+            status: 'active',
+            holdExpiresAt: null,
+            allocations: [out('u1', 'CAM-001'), out('u2', 'CAM-002')],
+            allowedActions: {
+              ...NO_ACTIONS,
+              recordReturn: true,
+              extend: true,
+              recordPayment: true,
+            },
+          }),
+        },
+      },
+      [`GET /vendor/reservations/${RID}/finance`]: { body: financeView() },
+    });
+    renderApp(`/vendor/reservations/${RID}`);
+
+    expect(await screen.findByRole('heading', { name: 'RF-ABC234', level: 1 })).toBeTruthy();
+    expect(tab('Overview').getAttribute('aria-selected')).toBe('true');
+    // Overview: units out and the shortcuts the server allows.
+    expect(screen.getByText('0 of 2 units returned · 2 outstanding')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Record a return/ }));
+    expect(tab('Rental operations').getAttribute('aria-selected')).toBe('true');
+
+    const form = screen.getByRole('form', { name: 'Record return' });
+    expect(within(form).getByText(/Accessories not listed are recorded as missing/)).toBeTruthy();
+    const field = within(form).getByLabelText('Accessories returned with CAM-001');
+    fireEvent.change(field, { target: { value: 'Battery, Strap' } });
+
+    fireEvent.click(tab('Charges & settlement'));
+    expect(await screen.findByRole('form', { name: 'Record payment or adjustment' })).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Record return' })).toBeNull(); // hidden, not gone
+    fireEvent.click(tab('Rental operations'));
+    expect(screen.getByLabelText('Accessories returned with CAM-001').value).toBe('Battery, Strap');
+    expect(screen.getByRole('form', { name: 'Extend rental' })).toBeTruthy();
+
+    // Keyboard: arrows move between tabs.
+    fireEvent.keyDown(tab('Rental operations'), { key: 'ArrowRight' });
+    expect(tab('Charges & settlement').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('offers no lifecycle action the server does not allow', async () => {
+    mockApi({
+      ...signedInVendor,
+      [`GET /vendor/reservations/${RID}`]: {
+        body: {
+          reservation: vendorReservation({
+            status: 'completed',
+            holdExpiresAt: null,
+            allocations: [
+              allocation('u1', 'CAM-001', { state: 'inspected' }),
+              allocation('u2', 'CAM-002', { state: 'inspected' }),
+            ],
+            allowedActions: { ...NO_ACTIONS },
+          }),
+        },
+      },
+      [`GET /vendor/reservations/${RID}/finance`]: { body: financeView() },
+    });
+    renderApp(`/vendor/reservations/${RID}`);
+
+    expect(
+      await screen.findByText('No operational step is waiting on this reservation.'),
+    ).toBeTruthy();
+    for (const name of [
+      'Confirm reservation',
+      'Reject',
+      'Cancel',
+      'Start preparation',
+      'Mark ready for pickup',
+    ]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    fireEvent.click(tab('Rental operations'));
+    expect(screen.queryByRole('form', { name: 'Record return' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Checkout' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Extend rental' })).toBeNull();
+    fireEvent.click(tab('Charges & settlement'));
+    expect(await screen.findByTestId('finance-summary')).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Record payment or adjustment' })).toBeNull();
+  });
+
+  it('marks overdue rentals, keeps estimates out of totals, and shows the full history', async () => {
+    mockApi({
+      ...signedInVendor,
+      [`GET /vendor/reservations/${RID}`]: {
+        body: {
+          reservation: vendorReservation({
+            status: 'overdue',
+            holdExpiresAt: null,
+            allocations: [
+              allocation('u1', 'CAM-001', {
+                state: 'checked_out',
+                checkedOutAt: '2099-01-01T05:00:00.000Z',
+              }),
+            ],
+            statusHistory: [
+              {
+                to: 'pending_confirmation',
+                at: '2099-01-01T01:00:00.000Z',
+                actorType: 'customer',
+                reason: '',
+              },
+              { to: 'confirmed', at: '2099-01-01T02:00:00.000Z', actorType: 'vendor', reason: '' },
+              { to: 'active', at: '2099-01-01T05:00:00.000Z', actorType: 'vendor', reason: '' },
+              {
+                to: 'overdue',
+                at: '2099-01-02T07:00:00.000Z',
+                actorType: 'system',
+                reason: 'Not back',
+              },
+            ],
+            allowedActions: { ...NO_ACTIONS, recordReturn: true, recordPayment: true },
+          }),
+        },
+      },
+      [`GET /vendor/reservations/${RID}/finance`]: {
+        body: financeView({
+          summary: { ...financeView().summary, charges: 53200, paid: 13200, balance: 40000 },
+          lateFees: {
+            finalized: 0,
+            estimated: 900,
+            estimatedUnits: 1,
+            overdueMinutes: 75,
+            policy: null,
+          },
+        }),
+      },
+    });
+    renderApp(`/vendor/reservations/${RID}`);
+
+    expect(await screen.findByText(/Late fees are accruing/)).toBeTruthy();
+    // The overview money card labels the estimate and keeps it apart from the balance.
+    expect(await screen.findByText('Late fees (estimate)')).toBeTruthy();
+    expect(screen.getByText('Outstanding balance').closest('div').textContent).toMatch(/40,000/);
+    // Preview: the newest three; the Activity tab has all four with the current one marked.
+    fireEvent.click(tab('Activity'));
+    const history = screen.getByRole('region', { name: 'Status history' });
+    expect(within(history).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(history).getAllByRole('listitem')[0].textContent).toMatch(/Overdue.*Current/);
+    expect(within(history).getByText('“Not back”')).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Internal notes' })).toBeTruthy();
+  });
+
+  it('prices an extension on the server before confirming it', async () => {
+    const quote = {
+      fromEndAt: '2099-01-02T07:00:00.000Z',
+      toEndAt: '2099-01-03T07:00:00.000Z',
+      additionalHours: 24,
+      lines: [{ equipment: { name: 'Sony A7 IV' }, quantity: 1, unitCharge: 6500, charge: 6500 }],
+      totalCharge: 6500,
+      available: false,
+      quoteVersion: 'b'.repeat(64),
+    };
+    const fetchMock = mockApi({
+      ...signedInVendor,
+      [`GET /vendor/reservations/${RID}`]: {
+        body: {
+          reservation: vendorReservation({
+            status: 'active',
+            holdExpiresAt: null,
+            allowedActions: { ...NO_ACTIONS, extend: true },
+          }),
+        },
+      },
+      [`GET /vendor/reservations/${RID}/finance`]: { body: financeView() },
+      [`POST /vendor/reservations/${RID}/extension-quote`]: { body: { quote } },
+    });
+    renderApp(`/vendor/reservations/${RID}?tab=operations`);
+
+    const form = await screen.findByRole('form', { name: 'Extend rental' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Check price' }));
+    const result = await screen.findByTestId('extension-quote');
+    expect(within(result).getByText(/cannot be accommodated/)).toBeTruthy();
+    expect(within(result).queryByRole('button', { name: 'Confirm extension' })).toBeNull();
+    expect(callsTo(fetchMock, `POST /vendor/reservations/${RID}/extension-quote`)).toHaveLength(1);
+  });
+
+  it('keeps charges out of a pending request and shows the booking price', async () => {
+    mockApi({
+      ...signedInVendor,
+      [`GET /vendor/reservations/${RID}`]: { body: { reservation: vendorReservation() } },
+    });
+    renderApp(`/vendor/reservations/${RID}?tab=charges`);
+    expect(await screen.findByText('No charges recorded')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Original pricing' })).toBeTruthy();
+    expect(screen.getByTestId('total-payable').textContent).toMatch(/53,200/);
+  });
+});
+
+describe('Phase R3 calendar navigation', () => {
+  it('moves a week at a time, returns to today, and marks today', async () => {
+    const equipment = vendorEquipment();
+    const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(
+      new Date(),
+    );
+    const fetchMock = mockApi({
+      ...signedInVendor,
+      'GET /vendor/equipment': { body: page([equipment]) },
+      'GET /vendor/calendar': () => ({
+        body: {
+          equipment: { id: equipment.id, name: equipment.name, slug: equipment.slug },
+          timeZone: 'Asia/Karachi',
+          rangeStart: '2099-01-01T00:00:00.000Z',
+          rangeEnd: '2099-01-15T00:00:00.000Z',
+          units: [{ id: 'u1', assetCode: 'CAM-001', status: 'available', bookings: [] }],
+        },
+      }),
+    });
+    renderApp('/vendor/calendar?from=2099-01-01');
+    const lastFrom = () => queryOf(callsTo(fetchMock, 'GET /vendor/calendar').at(-1)).from;
+
+    expect(await screen.findByText(/No bookings hold these units/)).toBeTruthy();
+    expect(screen.getByTestId('calendar-range').textContent).toMatch(/1 Jan 2099.*14 Jan 2099/);
+    expect(screen.getAllByRole('button', { name: 'Next week' })).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    await waitFor(() => expect(lastFrom()).toBe('2099-01-08'));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+    await waitFor(() => expect(lastFrom()).toBe('2099-01-01'));
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    await waitFor(() => expect(lastFrom()).toBe(todayIso));
+    await waitFor(() =>
+      expect(document.querySelector('[aria-current="date"]')?.textContent).toMatch(/Today/),
+    );
   });
 });
 

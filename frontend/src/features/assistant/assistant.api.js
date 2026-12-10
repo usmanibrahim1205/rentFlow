@@ -13,6 +13,31 @@ export const aiApi = {
     api.post(`/customer/ai/conversations/${id}/messages`, body, { timeoutMs: 120_000, ...options }),
 };
 
+/**
+ * Rental proposals prepared in Ask RentFlow. Confirming is the customer's own
+ * explicit action: the server checks ownership (session), the quoted terms
+ * (`quoteVersion`), availability and price again, then uses the normal
+ * reservation service. The AI model cannot call these.
+ */
+export const proposalApi = {
+  get: (id, options) => api.get(`/customer/ai/proposals/${id}`, options),
+  confirm: (id, quoteVersion) => api.post(`/customer/ai/proposals/${id}/confirm`, { quoteVersion }),
+  revise: (id, body) => api.post(`/customer/ai/proposals/${id}/revise`, body),
+  cancel: (id) => api.post(`/customer/ai/proposals/${id}/cancel`, {}),
+};
+
+/**
+ * Event plans (Batch D). A plan is an estimate priced by the server; every change
+ * (revise) is re-priced and returns a new plan that supersedes the old one, bound
+ * by `planVersion`. Propose turns the current plan into an ordinary rental
+ * proposal, which the customer still confirms on the proposal card.
+ */
+export const eventPlanApi = {
+  get: (id, options) => api.get(`/customer/ai/event-plans/${id}`, options),
+  revise: (id, body) => api.post(`/customer/ai/event-plans/${id}/revise`, body),
+  propose: (id, planVersion) => api.post(`/customer/ai/event-plans/${id}/propose`, { planVersion }),
+};
+
 export const supportApi = {
   create: (body) => api.post('/customer/support/issues', body),
   list: (query, options) => api.get('/customer/support/issues', { ...options, query }),

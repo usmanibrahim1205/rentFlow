@@ -6,6 +6,8 @@ import SubmitButton from '../../components/form/SubmitButton.jsx';
 import PasswordField from '../../components/form/PasswordField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
+import Link from '../../components/ui/Link.jsx';
+import { linkTo } from '../../lib/routing.js';
 import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
 import { homePathFor, useAuth } from './AuthContext.js';
 
@@ -92,6 +94,14 @@ export default function LoginForm({ portal, revealPassword = false }) {
       <SubmitButton pending={pending} pendingLabel="Signing in…">
         Sign in
       </SubmitButton>
+      <p className="text-sm">
+        <Link
+          {...linkTo(portal === 'vendor' ? '/forgot-password?portal=vendor' : '/forgot-password')}
+          className="text-ink-soft underline underline-offset-4 hover:text-ink"
+        >
+          Forgot your password?
+        </Link>
+      </p>
     </form>
   );
 }

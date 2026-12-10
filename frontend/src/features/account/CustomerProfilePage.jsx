@@ -3,7 +3,10 @@ import TextField from '../../components/form/TextField.jsx';
 import Button from '../../components/ui/Button.jsx';
 import PreferencesSection from '../notifications/PreferencesSection.jsx';
 import AccountHeader from './AccountHeader.jsx';
+import EmailSecuritySection from './EmailSecuritySection.jsx';
+import SignInMethodsSection from './SignInMethodsSection.jsx';
 import { useProfileForm } from './useProfileForm.js';
+import WhatsappSection from '../whatsapp/WhatsappSection.jsx';
 
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' });
 
@@ -28,9 +31,33 @@ export default function CustomerProfilePage() {
             {dateFormat.format(new Date(user.createdAt))}
           </dd>
         </dl>
-        <p className="mt-3 text-xs text-muted">
-          Changing your email address or password is not available yet.
-        </p>
+      </section>
+
+      <section aria-labelledby="security-heading" className="border-t border-line py-8">
+        <h2 id="security-heading" className="type-section">
+          Email and password
+        </h2>
+        <div className="mt-4 max-w-xl">
+          <EmailSecuritySection />
+        </div>
+      </section>
+
+      <section aria-labelledby="methods-heading" className="border-t border-line py-8">
+        <h2 id="methods-heading" className="type-section">
+          Sign-in methods
+        </h2>
+        <div className="mt-4 max-w-xl">
+          <SignInMethodsSection />
+        </div>
+      </section>
+
+      <section aria-labelledby="whatsapp-heading" className="border-t border-line py-8">
+        <h2 id="whatsapp-heading" className="type-section">
+          Flo on WhatsApp
+        </h2>
+        <div className="mt-4 max-w-xl">
+          <WhatsappSection />
+        </div>
       </section>
 
       <section aria-labelledby="name-heading" className="border-t border-line py-8">
