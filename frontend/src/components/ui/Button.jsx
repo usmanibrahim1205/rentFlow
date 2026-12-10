@@ -2,7 +2,8 @@ import { LoaderCircle } from 'lucide-react';
 import { buttonClass } from './styles.js';
 
 /**
- * The one button component. Variants: primary (carbon), accent (lime — one per
+ * The one button component. Variants: primary (carbon; vendor Deep Forest), accent
+ * (brand: lime; vendor Deep Forest — one per
  * view), secondary, danger, ghost, link. Sizes: sm (32px), md (40px), lg (48px).
  * `loading` keeps the label (so the width does not jump), disables the button
  * and sets aria-busy; `loadingLabel` optionally replaces the text.

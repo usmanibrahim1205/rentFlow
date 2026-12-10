@@ -4,7 +4,7 @@ import { ToastContext } from './toast.js';
 
 const TONES = {
   // Icons sit on carbon, so they use the on-inverse status colours (all ≥ 6:1).
-  success: { icon: CircleCheck, mark: 'text-lime' },
+  success: { icon: CircleCheck, mark: 'text-brand-mark' },
   error: { icon: CircleAlert, mark: 'text-danger-on-inverse' },
   info: { icon: Info, mark: 'text-info-on-inverse' },
 };
@@ -73,7 +73,7 @@ export default function ToastProvider({ children }) {
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Dismiss notification"
-                className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-on-inverse-muted hover:text-on-inverse focus-visible:outline-lime"
+                className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-on-inverse-muted hover:text-on-inverse focus-visible:outline-focus-inverse"
               >
                 <X aria-hidden="true" className="size-4" />
               </button>
@@ -86,7 +86,10 @@ export default function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end">
+      <div
+        data-toasts
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end"
+      >
         {region('polite')}
         {region('assertive')}
       </div>
