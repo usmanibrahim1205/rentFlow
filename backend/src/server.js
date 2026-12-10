@@ -77,9 +77,10 @@ function describeConfiguration() {
     `frontend=${env.frontendDistDir ? 'served' : 'not served'}`,
     `workers=${env.AUTOMATION_WORKER_ENABLED ? 'on' : 'OFF'}`,
     `delivery=${env.DELIVERY_OWNER}`,
+    `n8nWebhook=${env.N8N_EVENT_WEBHOOK_URL ? 'on' : 'off'}`,
     `email=${env.EMAIL_PROVIDER}`,
     `whatsapp=${env.WHATSAPP_PROVIDER}`,
-    `ai=${env.AI_PROVIDER}`,
+    `ai=${app?.locals.aiConfig?.effective().source ?? env.AI_PROVIDER}`,
     ...(env.PRODUCTION_LOCAL_VERIFICATION ? ['LOCAL-VERIFICATION (loopback only)'] : []),
   ].join(' ');
 }
@@ -104,6 +105,13 @@ async function start() {
   // create collections implicitly.
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 
+  // AI key and model saved in System Settings (encrypted); the environment is the fallback.
+  try {
+    await app.locals.aiConfig.refresh();
+  } catch {
+    console.warn('AI configuration could not be loaded; using the environment configuration.');
+  }
+
   const transactions = await supportsTransactions();
   app.locals.runtime.transactions = transactions;
   if (transactions) {
@@ -126,7 +134,11 @@ async function start() {
   stopExpirySweeper = startExpirySweeper({ intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000 });
   // Overdue rentals and booking risks (same cadence; idempotent across servers).
   // Events, notifications, reminders, waitlist (idempotent across processes).
-  stopAutomationWorker = startAutomationWorker({ env, providers: app.locals.providers });
+  stopAutomationWorker = startAutomationWorker({
+    env,
+    providers: app.locals.providers,
+    notifier: app.locals.eventNotifier,
+  });
   stopOperationsSweeper = startOperationsSweeper({
     intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
   });

@@ -28,6 +28,16 @@ const PUBLIC = [
   /^GET \/api\/v1\/health(\/ready)?$/,
   /^GET \/api\/v1\/auth\/csrf$/,
   /^POST \/api\/v1\/auth\/(register|login|logout)$/,
+  // Milestone A: account recovery and e-mail confirmation work without a session (the
+  // link may be opened on another device). Rate-limited; secrets travel in the body only.
+  /^POST \/api\/v1\/auth\/(email\/verify|password\/forgot|password\/reset(\/check)?)$/,
+  // Batch A: Google sign-in. Which providers are on; starting a sign-in (linking needs a
+  // session and is checked inside the handler); Google's redirect back; and the
+  // first-time sign-up step, authorised by its single-use, cookie-bound ticket.
+  /^GET \/api\/v1\/auth\/providers$/,
+  /^POST \/api\/v1\/auth\/google\/start$/,
+  /^GET \/api\/v1\/auth\/google\/callback$/,
+  /^(GET|POST|DELETE) \/api\/v1\/auth\/google\/signup$/,
   /^GET \/api\/v1\/catalog\//,
   /^POST \/api\/v1\/catalog\/quotes$/,
 ];
@@ -51,7 +61,11 @@ let vendor;
 
 beforeAll(async () => {
   await connectTestDatabase();
-  inventory = recordRoutes(() => createApp(testEnv({ N8N_SERVICE_TOKEN: SERVICE_TOKEN })));
+  // The failed-authentication limiter (tested in n8nPhase1.test.js) is raised so
+  // every endpoint's own 401 is observed here.
+  inventory = recordRoutes(() =>
+    createApp(testEnv({ N8N_SERVICE_TOKEN: SERVICE_TOKEN, N8N_AUTH_FAILURE_LIMIT: '1000' })),
+  );
   app = inventory.app;
   customer = await signedIn(app, 'customer');
   vendor = await signedIn(app, 'vendor');
@@ -74,15 +88,21 @@ describe('route inventory', () => {
       const area =
         isPublic(route) ||
         isService(route) ||
-        /^\/api\/v1\/(customer|vendor|users|notifications)(\/|$)/.test(route.path) ||
-        route.path === '/api/v1/auth/me';
+        /^\/api\/v1\/(customer|vendor|users|notifications|moderation)(\/|$)/.test(route.path) ||
+        route.path === '/api/v1/auth/me' ||
+        route.path === '/api/v1/auth/methods' ||
+        (route.method === 'DELETE' && route.path === '/api/v1/auth/google') ||
+        /^\/api\/v1\/auth\/email\/(verification|change)$/.test(route.path);
       expect(area, `${route.method} ${route.path} is not in a known protection area`).toBe(true);
     }
   });
 
   it('exposes no test-only or development-only endpoint', () => {
-    const suspicious = inventory.routes.filter((r) =>
-      /(test|debug|seed|dev|reset|time-travel|__)/i.test(r.path),
+    // The password-reset endpoints are a production feature (Milestone A), not a reset hook.
+    const suspicious = inventory.routes.filter(
+      (r) =>
+        /(test|debug|seed|dev|reset|time-travel|__)/i.test(r.path) &&
+        !/^\/api\/v1\/auth\/password\/reset(\/check)?$/.test(r.path),
     );
     expect(suspicious).toEqual([]);
   });
