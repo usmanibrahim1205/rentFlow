@@ -151,6 +151,7 @@ describe('package management', () => {
             name: camera.equipment.name,
             brand: 'Sony',
             model: 'ILCE-7M4',
+            category: { name: expect.any(String), slug: expect.any(String) },
             primaryImage: null,
           },
           quantity: 2,

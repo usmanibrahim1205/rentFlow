@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -6,6 +7,7 @@ import { idParams } from '../inventory/inventory.schemas.js';
 import '../inventory/category.model.js';
 import { Equipment } from '../inventory/equipment.model.js';
 import { getOperationalSettings } from '../operations/settings.model.js';
+import { packagesService } from '../packages/packages.js';
 import { checkAvailability, isBookable } from './availability.js';
 import {
   availabilityQuery,
@@ -27,6 +29,20 @@ import { customerReservation, publicQuote, vendorReservation } from './serialize
 import { BUSINESS_TIME_ZONE } from './time.js';
 
 const equipmentSlugParams = z.object({ slug: z.string().trim().toLowerCase().max(80) });
+
+/** Calendar months a customer may ask for: the current business month … 12 months ahead. */
+function assertCalendarMonth(month, now = new Date()) {
+  const current = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIME_ZONE })
+    .format(now)
+    .slice(0, 7);
+  const [y, m] = current.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + 12, 1)).toISOString().slice(0, 7);
+  if (month < current || month > last) {
+    throw ApiError.validation([
+      { location: 'query', path: 'month', message: 'Choose a month from now to 12 months ahead' },
+    ]);
+  }
+}
 
 async function bookableEquipmentBySlug(slug) {
   const equipment = await Equipment.findOne({ slug }).populate('category', 'name slug status');
@@ -70,17 +86,72 @@ export function createPublicReservationRoutes({ reservations }) {
     },
   );
 
+  // Batch A: calendars are public and cheap but not free — bounded per IP and to the
+  // months a booking can actually use (this month … 12 months ahead).
+  const calendarLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res, next) =>
+      next(
+        new ApiError(429, 'RATE_LIMITED', 'Too many availability requests. Please wait a moment.'),
+      ),
+  });
+
   router.get(
     '/equipment/:slug/calendar',
+    calendarLimiter,
     validate({ params: equipmentSlugParams, query: calendarQuery }),
     async (req, res) => {
+      const { month, quantity } = req.validated.query;
+      assertCalendarMonth(month);
       const equipment = await bookableEquipmentBySlug(req.validated.params.slug);
-      const days = await reservations.customerCalendar(equipment, req.validated.query.month);
+      const days = await reservations.customerCalendar(
+        { demand: [{ equipment: equipment._id, perSet: 1 }], bookable: true },
+        month,
+        { quantity },
+      );
       res.json({
         equipment: { slug: equipment.slug, name: equipment.name },
-        month: req.validated.query.month,
+        month,
+        quantity,
         timeZone: BUSINESS_TIME_ZONE,
-        days,
+        days: days.map(({ date, status, availableSets }) => ({
+          date,
+          status,
+          availableUnits: availableSets,
+        })),
+      });
+    },
+  );
+
+  router.get(
+    '/packages/:slug/calendar',
+    calendarLimiter,
+    validate({ params: equipmentSlugParams, query: calendarQuery }),
+    async (req, res) => {
+      const { month, quantity } = req.validated.query;
+      assertCalendarMonth(month);
+      const pkg = await packagesService.getPublic(req.validated.params.slug);
+      const days = await reservations.customerCalendar(
+        {
+          demand: pkg.components.map((c) => ({ equipment: c.equipment._id, perSet: c.quantity })),
+          bookable: true,
+        },
+        month,
+        { quantity },
+      );
+      res.json({
+        package: { slug: pkg.slug, name: pkg.name },
+        month,
+        quantity,
+        timeZone: BUSINESS_TIME_ZONE,
+        days: days.map(({ date, status, availableSets }) => ({
+          date,
+          status,
+          availablePackages: availableSets,
+        })),
       });
     },
   );

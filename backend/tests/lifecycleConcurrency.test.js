@@ -106,12 +106,17 @@ describe('lifecycle concurrency', () => {
         startAt: new Date(end + 2 * HOUR),
         endAt: new Date(end + 8 * HOUR),
       });
-      const [extended, booked] = await Promise.all([
+      // Batch B: the customer's request is submitted first; the shop's approval races the booking.
+      const requested = await expectStatus(
         customer.post(
-          `/customer/reservations/${reservation.reference}/extend`,
+          `/customer/reservations/${reservation.reference}/extension-requests`,
           { endAt: extendTo, quoteVersion: quoted.body.quote.quoteVersion },
           idem(),
         ),
+        201,
+      );
+      const [extended, booked] = await Promise.all([
+        vendor.post(`/vendor/extension-requests/${requested.body.request.id}/approve`, {}),
         book(rival, rivalBody),
       ]);
       const outcomes = [extended.status, booked.status];

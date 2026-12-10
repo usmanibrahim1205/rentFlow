@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 import { imageUpload } from '../../middleware/imageUpload.js';
 import { validate } from '../../middleware/validate.js';
 import { ApiError } from '../../utils/ApiError.js';
@@ -14,16 +15,32 @@ import {
 import { toId } from './common.js';
 import { effectiveStatus } from './lifecycle.js';
 import { createExtensionService } from './extension.service.js';
+import {
+  createExtensionRequestService,
+  customerExtensionRequest,
+  requestQuoteView,
+  vendorExtensionRequest,
+} from './extensionRequest.service.js';
 import { createFinanceService } from './finance.service.js';
+import {
+  createHandoverService,
+  customerCredentialView,
+  recordWrongCode,
+} from './handover.service.js';
 import { maintenanceService } from './maintenance.service.js';
 import {
+  acceptRevisedSchema,
   chargeDecisionSchema,
   checkoutSchema,
   completeSchema,
   evidenceParams,
   evidenceQuery,
   extendSchema,
+  extensionRequestListQuery,
+  extensionRequestParams,
+  extensionRequestSchema,
   extensionSchema,
+  handoverVerifySchema,
   inspectionParams,
   inspectionSchema,
   ledgerEntrySchema,
@@ -33,6 +50,7 @@ import {
   maintenanceOpenSchema,
   prepareUnitSchema,
   reassignSchema,
+  rejectRequestSchema,
   returnSchema,
   settingsSchema,
   unitParams,
@@ -49,6 +67,7 @@ import {
   vendorMaintenance,
 } from './serializers.js';
 import { settingsService } from './settings.service.js';
+import { customerTimeline, vendorTimeline } from './timeline.js';
 
 const MAX_EVIDENCE_PER_UNIT = 20;
 const EVIDENCE_STATES = {
@@ -68,11 +87,35 @@ function idempotencyKey(req) {
   return key.data;
 }
 
+/** Batch B: per-user limiter for handover credential generation and verification. */
+const handoverLimiter = (name, limit, windowMs) =>
+  rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `handover:${name}:${req.user?._id ?? 'anonymous'}`,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a moment.')),
+  });
+
+/** Runs a checkout / return; a wrong manual handover code still counts towards the lock. */
+async function withHandoverAccounting(work) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error?.wrongCodeFor) await recordWrongCode(error.wrongCodeFor);
+    throw error;
+  }
+}
+
 /** Vendor rental operations, maintenance, finance and settings: `/api/v1/vendor/...`. */
 export function createVendorOperationsRoutes({ evidenceStorage, logger = console }) {
   const router = Router();
   const rentals = createRentalService();
   const extensions = createExtensionService();
+  const extensionRequests = createExtensionRequestService();
+  const handovers = createHandoverService();
   const finance = createFinanceService();
   const json = (doc, extra = {}) => ({ reservation: vendorReservation(doc), ...extra });
   const reservationUnit = validate({ params: unitParams });
@@ -137,11 +180,9 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
     '/reservations/:id/checkout',
     validate({ params: idParams, body: checkoutSchema }),
     async (req, res) => {
-      const { reservation, replayed } = await rentals.checkout(
-        req.validated.params.id,
-        req.user,
-        req.body,
-        { idempotencyKey: idempotencyKey(req) },
+      const key = idempotencyKey(req);
+      const { reservation, replayed } = await withHandoverAccounting(() =>
+        rentals.checkout(req.validated.params.id, req.user, req.body, { idempotencyKey: key }),
       );
       res.json(json(reservation, { replayed }));
     },
@@ -177,17 +218,105 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
     },
   );
 
+  // ---- Batch B: operational timeline -------------------------------------------------
+
+  router.get('/reservations/:id/timeline', validate({ params: idParams }), async (req, res) => {
+    res.json({ timeline: await vendorTimeline(req.validated.params.id) });
+  });
+
+  // ---- Batch B: customer extension requests ----------------------------------------
+
+  router.get(
+    '/extension-requests',
+    validate({ query: extensionRequestListQuery }),
+    async (req, res) => {
+      const items = await extensionRequests.listForVendor(req.validated.query);
+      res.json({ items: items.map(vendorExtensionRequest) });
+    },
+  );
+
+  router.get(
+    '/reservations/:id/extension-requests',
+    validate({ params: idParams }),
+    async (req, res) => {
+      const items = await extensionRequests.listForReservation(req.validated.params.id);
+      res.json({ items: items.map(vendorExtensionRequest) });
+    },
+  );
+
+  router.get('/extension-requests/:id', validate({ params: idParams }), async (req, res) => {
+    const view = await extensionRequests.review(req.validated.params.id);
+    res.json({
+      request: vendorExtensionRequest({
+        ...view.request.toObject(),
+        reservation: view.reservation,
+      }),
+      current: view.fresh ? extensionQuoteView(view.fresh) : null,
+      termsChanged: view.termsChanged,
+      conflicts: view.conflicts,
+      inapplicable: view.inapplicable,
+    });
+  });
+
+  router.post(
+    '/extension-requests/:id/approve',
+    validate({ params: idParams }),
+    async (req, res) => {
+      const result = await extensionRequests.approve(req.validated.params.id, req.user);
+      const body = {
+        outcome: result.outcome,
+        request: vendorExtensionRequest(result.request),
+        reservation: vendorReservation(result.reservation),
+        replayed: result.replayed,
+      };
+      if (result.outcome === 'expired') {
+        throw new ApiError(409, 'REQUEST_EXPIRED', result.reason, body);
+      }
+      res.json(body);
+    },
+  );
+
+  router.post(
+    '/extension-requests/:id/reject',
+    validate({ params: idParams, body: rejectRequestSchema }),
+    async (req, res) => {
+      const { request, replayed } = await extensionRequests.reject(
+        req.validated.params.id,
+        req.user,
+        req.body,
+      );
+      res.json({ request: vendorExtensionRequest(request), replayed });
+    },
+  );
+
+  // ---- Batch B: QR / code handover verification (read-only) -------------------------
+
+  router.post(
+    '/handover/verify',
+    handoverLimiter('verify', 30, 60_000),
+    validate({ body: handoverVerifySchema }),
+    async (req, res) => {
+      const result = await handovers.verify(req.body);
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        purpose: result.credential.purpose,
+        method: result.method,
+        expiresAt: result.credential.expiresAt,
+        problems: result.problems,
+        reservation: vendorReservation(result.reservation),
+      });
+    },
+  );
+
   // ---- returns and inspection -------------------------------------------------------
 
   router.post(
     '/reservations/:id/returns',
     validate({ params: idParams, body: returnSchema }),
     async (req, res) => {
-      const { reservation, replayed } = await rentals.recordReturn(
-        req.validated.params.id,
-        req.user,
-        req.body,
-        { idempotencyKey: idempotencyKey(req) },
+      const key = idempotencyKey(req);
+      const { reservation, replayed } = await withHandoverAccounting(() =>
+        rentals.recordReturn(req.validated.params.id, req.user, req.body, { idempotencyKey: key }),
       );
       res.json(json(reservation, { replayed }));
     },
@@ -422,6 +551,8 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
 export function createCustomerOperationsRoutes() {
   const router = Router();
   const extensions = createExtensionService();
+  const extensionRequests = createExtensionRequestService();
+  const handovers = createHandoverService();
   const finance = createFinanceService();
   const scope = (req) => ({ customer: req.user._id, reference: req.validated.params.reference });
 
@@ -447,16 +578,115 @@ export function createCustomerOperationsRoutes() {
     },
   );
 
-  router.post(
-    '/reservations/:reference/extend',
-    validate({ params: referenceParams, body: extendSchema }),
+  // Batch B: chronological rental timeline (recorded events + upcoming steps).
+  router.get(
+    '/reservations/:reference/timeline',
+    validate({ params: referenceParams }),
     async (req, res) => {
-      const { reservation, replayed } = await extensions.extend(scope(req), req.body, {
-        actorType: 'customer',
-        actor: req.user._id,
-        idempotencyKey: idempotencyKey(req),
+      res.json({ timeline: await customerTimeline(req.user, req.validated.params.reference) });
+    },
+  );
+
+  // Batch B: pickup / return handover credentials (QR + manual code).
+  router.get(
+    '/reservations/:reference/handover-credentials',
+    validate({ params: referenceParams }),
+    async (req, res) => {
+      const { purpose, active } = await handovers.status(req.user, req.validated.params.reference);
+      res.json({
+        purpose,
+        active: active ? { purpose: active.purpose, expiresAt: active.expiresAt } : null,
       });
-      res.json({ reservation: customerReservation(reservation), replayed });
+    },
+  );
+
+  router.post(
+    '/reservations/:reference/handover-credentials',
+    handoverLimiter('issue', 20, 10 * 60_000),
+    validate({ params: referenceParams }),
+    async (req, res) => {
+      const issued = await handovers.issue(req.user, req.validated.params.reference);
+      // The secret parts exist only in this response: never cache it.
+      res.set('Cache-Control', 'no-store');
+      res.status(201).json({ credential: customerCredentialView(issued) });
+    },
+  );
+
+  // Batch B: customers no longer extend directly; they send a request the shop decides on.
+  router.post('/reservations/:reference/extend', () => {
+    throw new ApiError(
+      410,
+      'EXTENSION_REQUEST_REQUIRED',
+      'Extensions are now requested and approved by the rental team. Send an extension request instead.',
+    );
+  });
+
+  router.get(
+    '/reservations/:reference/extension-requests',
+    validate({ params: referenceParams }),
+    async (req, res) => {
+      const items = await extensionRequests.listForCustomer(
+        req.user,
+        req.validated.params.reference,
+      );
+      res.json({ items: items.map(customerExtensionRequest) });
+    },
+  );
+
+  router.post(
+    '/reservations/:reference/extension-requests',
+    validate({ params: referenceParams, body: extensionRequestSchema }),
+    async (req, res) => {
+      const { request, replayed } = await extensionRequests.submit(
+        req.user,
+        req.validated.params.reference,
+        req.body,
+        { idempotencyKey: idempotencyKey(req) },
+      );
+      res
+        .status(replayed ? 200 : 201)
+        .json({ request: customerExtensionRequest(request), replayed });
+    },
+  );
+
+  router.post(
+    '/reservations/:reference/extension-requests/:requestId/withdraw',
+    validate({ params: extensionRequestParams }),
+    async (req, res) => {
+      const { reference, requestId } = req.validated.params;
+      const { request, replayed } = await extensionRequests.withdraw(
+        req.user,
+        reference,
+        requestId,
+      );
+      res.json({ request: customerExtensionRequest(request), replayed });
+    },
+  );
+
+  router.post(
+    '/reservations/:reference/extension-requests/:requestId/accept',
+    validate({ params: extensionRequestParams, body: acceptRevisedSchema }),
+    async (req, res) => {
+      const { reference, requestId } = req.validated.params;
+      const result = await extensionRequests.accept(req.user, reference, requestId, req.body);
+      const body = {
+        outcome: result.outcome,
+        request: customerExtensionRequest(result.request),
+        reservation: customerReservation(result.reservation),
+        replayed: result.replayed,
+      };
+      if (result.outcome === 'revised') {
+        throw new ApiError(
+          409,
+          'QUOTE_CHANGED',
+          'The terms changed again. Please review the updated terms.',
+          { ...body, quote: requestQuoteView(result.request.revisedQuote) },
+        );
+      }
+      if (result.outcome === 'expired') {
+        throw new ApiError(409, 'REQUEST_EXPIRED', result.reason, body);
+      }
+      res.json(body);
     },
   );
 

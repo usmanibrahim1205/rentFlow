@@ -98,9 +98,29 @@ existing back-to-back bookings are **not invalidated**; the operations sweep fla
 
 ## Extensions
 
-`POST …/extension-quote` then `POST …/extend { endAt, quoteVersion }` (Idempotency-Key),
-available to customers (`/customer/reservations/:reference/...`) for **active** and
-**partially returned** rentals and to vendors also for **overdue** ones.
+`POST …/extension-quote` then `POST …/extend { endAt, quoteVersion }` (Idempotency-Key) for
+vendors (**active**, **partially returned** and **overdue** rentals).
+
+**Batch B — customers request, the shop decides.** The customer endpoint
+`POST /customer/reservations/:reference/extend` now answers `410 EXTENSION_REQUEST_REQUIRED`.
+Customers get a quote (`…/extension-quote`) and send
+`POST …/extension-requests { endAt, quoteVersion, note? }` (Idempotency-Key). The request is an
+`ExtensionRequest` record and changes nothing on the rental:
+
+- one open request per rental (`pending` or `awaiting_customer`; unique partial index);
+- the customer may withdraw while it is open;
+- the vendor reviews it (`GET /vendor/extension-requests/:id`: fresh quote, colliding bookings,
+  whether it can still apply) and approves or rejects it (reason required, shown to the
+  customer);
+- approval re-quotes and re-checks inside the transaction using the **same** extension engine as
+  vendor extensions (`applyExtensionInTx`): unchanged terms → applied atomically, request
+  `approved` in the same transaction; changed terms (time passed, now overdue, units returned) →
+  `awaiting_customer` with a revised quote, applied only when the customer accepts that exact
+  quote version (re-checked again);
+- a request that can no longer apply (rental completed, requested time passed) is closed as
+  `expired` with a reason;
+- no new fees or deposit changes: the price is the existing extension formula, and the old return
+  reminder is invalidated by the existing `endAt` check at delivery.
 
 - Price per unit still out = `price(new total hours) − price(current total hours)` using the
   original price snapshot of the line; never negative (no refunds). Returned units are not
@@ -153,7 +173,7 @@ extension.
   - existing ledger entries are never changed;
   - extensions recorded before Phase 10B show `rentFrom` equal to their old end (rent started
     there under the previous rule).
-- **Authorization:** customers still cannot extend overdue rentals online.
+- **Authorization:** customers still cannot request an extension of an overdue rental online.
 
 **Worked examples.** A 4-hour rental at Rs 800/hour (the daily rate never cheaper here), grace
 30 min, Rs 100 per started hour per unit. The vendor approves an extension to 6 hours after
@@ -334,3 +354,38 @@ change is kept in `history`. Existing reservations keep their snapshot.
 
 Notifications (email, WhatsApp, etc.), waitlists, AI features, online payments or payment
 gateways, stored card data, and multi-vendor support.
+
+## Pickup and return codes (Batch B)
+
+At `ready_for_pickup` (pickup) and while equipment is out (return), the customer can show a
+short-lived code: `POST /customer/reservations/:reference/handover-credentials` returns a QR
+token `RFH1.<credential id>.<secret>` and an 8-character manual code (`XXXX-XXXX`), valid for
+15 minutes. Only SHA-256 hashes are stored; issuing a new code supersedes the previous one; five
+wrong manual codes lock the credential. The QR contains no personal, rental or payment data.
+
+Staff verify the code (`POST /vendor/handover/verify`, read-only: rental, purpose, expiry and any
+reason it cannot proceed yet) and then submit the **existing** checkout or return form with
+`handover: { token } | { code }`. The credential is consumed by a conditional update inside that
+same transaction, so the handover and the code's use commit or roll back together, a code works
+once, and only for its own rental and purpose. A code never bypasses the checkout or return
+rules (preparation, pickup window, acknowledgement); handing over without a code still works.
+
+## Rental timeline (Batch B)
+
+`GET /customer/reservations/:reference/timeline` and `GET /vendor/reservations/:id/timeline` are a
+read-only projection over the rental's own records (status history, checkout, per-operation
+returns, extension requests and extensions, ledger, issued documents, inspections for staff).
+Event ids derive from the source records (no duplicates), the order is time → source order → id,
+`upcoming` steps are listed separately and never marked as recorded, and a rental created before
+status history existed is flagged `historyIncomplete` instead of being reconstructed.
+
+## Invoices and receipts (Batch B)
+
+Documents follow the ledger and are issued once per source (`sourceKey` unique): the rental
+invoice (`INV`) when the rental charge is posted at checkout, a supplementary invoice (`SUP`) per
+charged extension, billing adjustments (`ADJ`) for charges or credits after pickup, a receipt
+(`RCT`) per recorded payment or deposit collection, and a deposit refund receipt (`DRF`) only for
+an actual `deposit_refund` entry. Numbers are `TYPE-YEAR-000001` (per type and year, allocated
+inside the issuing transaction). Each document stores an immutable snapshot with a SHA-256
+content hash; PDFs are rendered on request from it. No tax, discounts or commission; every
+document says it is not a tax invoice.
