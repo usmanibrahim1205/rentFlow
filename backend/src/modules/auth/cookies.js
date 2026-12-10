@@ -10,6 +10,9 @@ export function cookieNames(env) {
   return {
     session: `${prefix}rf_session`,
     csrf: `${prefix}rf_csrf`,
+    // Batch A: Google sign-in attempt binding and pending Google registration (short-lived).
+    googleAttempt: `${prefix}rf_oauth`,
+    googleSignup: `${prefix}rf_gsignup`,
   };
 }
 
