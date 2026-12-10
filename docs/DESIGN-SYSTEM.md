@@ -28,6 +28,11 @@ compact, action-oriented **vendor portal**.
 
 ## 2. Colour tokens
 
+> **Vendor portal:** the Electric Lime palette below is **superseded for the vendor portal** by
+> the Forest Editorial palette in §19. It remains the storefront palette, and the token defaults.
+> Where later sections say _lime_, _carbon_ or _lime-soft_ for a vendor screen, read the brand
+> roles of §19 (`brand`, `brand-mark`, `brand-soft`, Dark Pine).
+
 Utilities are generated from the tokens (`bg-canvas`, `text-muted`, `border-line-strong` …).
 Never use raw hex values or Tailwind's default palette in components.
 
@@ -166,7 +171,7 @@ One component per job. Before adding UI, use or extend these.
 | Table                 | `ui/DataTable`                                                                          | Caption required, numeric columns, `hideBelow`, scroll region                                              |
 | Pagination            | `ui/Pagination`                                                                         |                                                                                                            |
 | Page / section header | `ui/PageHeader` · `ui/SectionHeader`                                                    | `PageHeader size="headline"` for customer pages                                                            |
-| Figures               | `ui/Metric`                                                                             | Inside a `<dl>`; optional link and tone                                                                    |
+| Figures               | `ui/Metric`                                                                             | Inside a `<dl>`; optional icon, link and tone (tile, §18)                                                  |
 | Loading               | `feedback/LoadingState`, `Skeleton`                                                     | `inline` for sections                                                                                      |
 | Empty                 | `ui/EmptyState`                                                                         | Title, reason, at most one action                                                                          |
 | Errors                | `ui/LoadError` (retry), `feedback/ErrorState` (page), `ui/ActionError` (blocked action) |                                                                                                            |
@@ -226,7 +231,7 @@ CSS only — no animation library.
 Allowed: feedback, state transitions, overlay entrances, disclosure, progress. Not allowed:
 parallax, scroll-triggered reveals, animated backgrounds, staggered page entrances.
 
-## 8. Customer portal direction (9B–9C)
+## 8. Customer portal direction (9B–9C) — superseded by §20
 
 - Editorial top bar: wordmark (Space Grotesk), Equipment, Packages, Ask RentFlow, then
   notifications, rental cart (count) and account menu; on phones a menu drawer.
@@ -255,6 +260,10 @@ authoritative quote says "Available … for these dates"; pending reservations a
 requests, never as confirmed.
 
 ## 9. Vendor portal direction (9D–9E)
+
+> **Superseded in part by §14–§17 (R-series redesign).** The vendor portal now uses one level of
+> `Card`s, `KpiCard` rows and decorative `IconTile`s; where this section or §11–§13 disagree with
+> §14–§17 on visual treatment, §14–§17 win. Workflow, wording and accessibility rules here still apply.
 
 - Dark monochrome sidebar (`bg-inverse`, `data-surface="inverse"`) with grouped navigation,
   lime active marker; light canvas workspace; a top bar with breadcrumb/page context,
@@ -322,7 +331,10 @@ Estimated late fees appear only as a labelled estimate and are never added to to
 
 ### Shell
 
-`components/layout/vendor/VendorShell.jsx` contains no customer header or footer.
+`components/layout/vendor/VendorShell.jsx` contains no customer header or footer. The sidebar and
+top bar below are the 9D baseline; their current form (72px icon rail that opens to 240px, 60px
+header) is in §14 “Shell”. The 9D “no revenue” dashboard and the reservation-detail order are
+replaced by the §14 Overview and the §15 record workspace.
 
 | Area                  | What it holds                                                                                                                                                                                                   |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -630,3 +642,748 @@ From top to bottom:
 See [FRONTEND-ACCESSIBILITY.md](FRONTEND-ACCESSIBILITY.md),
 [FRONTEND-PERFORMANCE.md](FRONTEND-PERFORMANCE.md) and
 [FRONTEND-ACCEPTANCE.md](FRONTEND-ACCEPTANCE.md).
+
+## 14. Vendor portal redesign — foundation and overview (Phase R1)
+
+Approved direction: **Industrial Minimalism + Electric Lime** — _colour palette superseded for the
+vendor portal by Forest Editorial (§19); layout, type, radii and motion below still apply_ (reference mockup kept locally in
+`mocks/`, git-ignored). Applies to the vendor portal only; the customer storefront is unchanged.
+
+### Scope tokens
+
+`VendorShell` sets `data-portal="vendor"` on its root. That scope (in `styles/index.css`)
+switches the subtree to **Geist** (`--font-vendor`, self-hosted via
+`@fontsource-variable/geist`) and to the vendor radii — `rounded-xl` 12px cards, `rounded-md`
+8px buttons/inputs/menus, `rounded-sm` 5px badges. Every existing vendor page inherits these
+without markup changes. New tokens: `--shadow-card`, `--shadow-card-hover`,
+`--color-chart-muted`, `animate-fade-in`, and the `scrollbar-subtle` utility (thin dark-rail
+scrollbar that keeps native scrolling).
+
+Principle 2 ("flat, with rules") is relaxed for the vendor portal: dashboard groups sit on
+one level of **Card** (white, hairline border, 12px radius, near-invisible shadow). Never nest
+a card in a card — group rows inside a card with `divide-y divide-line`.
+
+### Components (all in `components/ui/`)
+
+| Component            | Purpose                                                                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Card`, `CardHeader` | Vendor surface + title row (16px semibold heading, 13px description, actions, optional badge).                                                         |
+| `CountBadge`         | Count chip beside a heading, toned by the most severe item; the count is also screen-reader text.                                                      |
+| `KpiCard`            | Icon tile, label, 26–30px tabular value, one supporting line, optional visual; whole card is one link named "label: value". Skeleton keeps its height. |
+| `IconTile`           | Lucide icon on a soft square (neutral / lime / semantic tones). Decorative.                                                                            |
+| `Sparkline`          | Plain-SVG trend line (no chart library on first paint). Renders nothing for an all-zero series — no fake trends.                                       |
+| `ProgressRing`       | Utilization ring, lime arc on mist. Decorative; the card prints the percentage.                                                                        |
+| `ActionRow`          | One actionable list line: leading mark, title, explanation, trailing figure, chevron. The whole row is the link.                                       |
+| `InlineSelect`       | Native `<select>` dressed as a 36px toolbar control with a leading icon (date range, sort).                                                            |
+| `EmptyState compact` | In-card empty state variant. Corners round only under `data-portal="vendor"`; the storefront keeps square corners.                                     |
+| `ApiStatus panel`    | Sidebar connectivity block (one line; collapses to a dot with a tooltip on the icon rail).                                                             |
+
+Existing primitives (`Button`/`buttonClass`, `StatusBadge`, `Tooltip`, `DropdownMenu`, `Dialog`,
+`DataTable`, `Skeleton`, `LoadError`, `SectionHeader`) are reused as they are; they pick up the
+vendor radii and font from the scope.
+
+### Shell
+
+- **Sidebar:** always a 72px carbon icon rail. On hover (after a 140ms intent delay, so passing the
+  pointer across does not flash it) or keyboard focus, it slides open to 240px **over** the page
+  (no layout shift) over 420ms on a decelerating curve, then fades and slides in the wordmark, group labels, item labels and API status text;
+  it closes when the pointer leaves. Icons never move. Active item: lime with carbon text and
+  icon (14:1). Labels stay in the DOM, so links keep their accessible names when collapsed. All
+  Phase 9D destinations and groups are unchanged; below `lg` the drawer is used instead. With
+  reduced motion the rail opens and closes at once (durations and the intent/label delays drop).
+- **Header:** 60px, white with a hairline bottom border — breadcrumb (`nav[aria-label=Breadcrumb]`,
+  current page `aria-current="page"`), notification bell, divider, account menu (initials avatar,
+  name, chevron; Profile / Notifications / Customer storefront / Sign out with icons).
+
+### Overview (`/vendor`)
+
+| Area                      | Source                                                                           | Notes                                                                                                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header                    | —                                                                                | Business date, time-of-day greeting with first name, period selector (7d / 30d default / month / 90d). Lime "Review N requests" only when requests are waiting; otherwise "Open calendar".                 |
+| Net revenue KPI           | `GET /vendor/analytics/overview` → `kpis.netChargesAssessed`                     | Comparison vs the previous period of equal length; sparkline from `financial.trend`.                                                                                                                       |
+| Active rentals KPI        | `GET /vendor/dashboard` → `counts.returns`, `returnsDueToday`                    | Units out with customers (incl. overdue).                                                                                                                                                                  |
+| Awaiting confirmation KPI | `counts.pending`                                                                 | —                                                                                                                                                                                                          |
+| Utilization KPI           | `utilization.total`                                                              | Checked-out ÷ in-service hours, with the hours shown.                                                                                                                                                      |
+| Revenue performance       | `financial.trend` (net charges per day; per week beyond 31 days)                 | Lazy-loaded Recharts chunk; latest bucket in lime; visually hidden data table.                                                                                                                             |
+| Today's operations        | `counts.pickupsToday`, `returnsDueToday`, `overdue`, `inspection`, `maintenance` | Each row links to its queue.                                                                                                                                                                               |
+| Requires attention        | All eight dashboard alert counts                                                 | Severity: danger (overdue, automation errors), warning (at risk, missed pickup, failed notification, high-priority maintenance), info (support, balances). Icon + screen-reader label, never colour alone. |
+| Today's schedule          | `GET /vendor/reservations?from=today&to=today&status=all&limit=100`              | Filtered with the same rules as `pickupsToday` / `returnsDueToday`, so the list and the counts agree.                                                                                                      |
+| Work queues               | `queues.*` previews + automation counts                                          | Kept from Phase 9D below the fold.                                                                                                                                                                         |
+
+Each data source loads and fails on its own: an analytics failure shows "—" and an inline
+error in the revenue card while operational figures stay usable.
+
+**Mockup elements not implemented:** a "New reservation" button (no vendor-side reservation
+creation workflow exists); "Rental revenue" with "vs last month" (the only revenue figure with a
+period comparison is net charges assessed, compared to the previous period of equal length);
+"N of M units rented" (utilization is hour-based in the analytics API, not a unit snapshot);
+sparklines for rentals and reservations (no historical series in the API); inspection entries
+with a time in the schedule (inspections have no scheduled time); a separate 6-month chart
+range (analytics presets cover up to 90 days; the header period drives the chart).
+
+## 15. Vendor portal redesign — reservations, details and calendar (Phase R3)
+
+Builds on §14 (same tokens, Card, KpiCard, IconTile, InlineSelect, page header type scale). No new
+visual identity; the shell is unchanged.
+
+### New shared components (`components/ui/`)
+
+| Component                 | Purpose                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FilterTabs`              | Underline quick-filter strip for the most-used values of one filter. Toggle buttons with `aria-pressed` in a labelled group (not ARIA tabs). Always pair with a full selector. |
+| `InlineDate`              | Native date input dressed as a 36px toolbar control with a visible prefix ("From:"), matching `InlineSelect`.                                                                  |
+| `InlineSelect prefix`     | Optional visible lead-in ("Status:", "Sort by:") inside the control; the accessible name is still `label`.                                                                     |
+| `DataTable variant=card`  | Edge-to-edge table inside a Card: tinted header strip, 16px side gutters, row hover. Default `rule` variant is unchanged.                                                      |
+| `TabPanel hidden`         | Keeps an inactive panel mounted but hidden so unsaved form input survives a tab switch. Only the selected tab has `aria-controls` (inactive panels may be unmounted).          |
+| `PanelStyle` (operations) | Context that renders lifecycle `Panel`s as vendor Cards (`value="card"`). Default `rule` (top hairline) applies outside a provider; only vendor screens use `Panel`.           |
+
+### Patterns
+
+- **List page:** page title (26–28px) + one-line purpose + actions (secondary "View calendar"; lime
+  "Review N requests" only when requests wait). KPI row of four `KpiCard`s whose figures cover their
+  whole scope — never counted from the visible page (list total from `limit=1`, queue counts from the
+  dashboard API). Toolbar Card: search + Reset (disabled when nothing to reset) + result count; then
+  prefixed selectors. Results Card: `FilterTabs` strip, card-variant table, pagination in a footer.
+- **Record workspace:** a persistent summary Card (identifier, status badge, key facts as a
+  `dl` strip, allowed status transitions on the right, warnings as soft notices) above ARIA `Tabs`
+  held in the URL (`?tab=`). Panels with forms stay mounted when hidden; read-only panels mount on
+  demand. Overview shortcuts ("Next steps") switch tab and scroll to the form; they list only what
+  `allowedActions` allows.
+- **Money:** charges, payments and the refundable deposit are separate categories, each with its
+  own icon tile; the agreed booking total is labelled "fixed at booking"; estimates are labelled
+  "(estimate)" and never sit inside a total.
+- **Timeline:** newest first; the current status has a lime dot and a "Current" badge; each entry
+  shows only recorded data (status, actor, time, reason).
+- **Inset sub-forms** inside a Card use `rounded-lg bg-sunken/60` (no border) instead of a nested
+  card; repeated per-unit rows use one bordered list with `divide-y`.
+- **Timeline grid (calendar):** white Card with a scroll region (`max-h-[70vh] overflow-auto`), sticky
+  date header and sticky unit column, today column tinted lime-soft with `aria-current="date"`, bars
+  positioned from exact times. Every bar kind has colour + icon + border treatment + legend entry +
+  screen-reader text; out-of-service units are hatched.
+
+### Mockup deviations (Phase R3)
+
+- No "New reservation" button (no vendor-side creation), no row kebab menus, no sortable column
+  headers (the API sorts by pickup time or newest only), no rows-per-page selector, no KPI sparklines
+  or "this month" comparisons (no historical series).
+- Calendar: no Month/List views, a single set of week navigation controls, and no maintenance bars
+  (the calendar API reports unit status, not maintenance periods — out-of-service units are hatched).
+- Reservation details: no equipment thumbnails (the vendor reservation API returns no images); an icon
+  tile stands in. Unit return progress is computed from allocation states, so "returned" is never
+  shown while units are still out.
+
+## 16. Vendor portal redesign — inventory (Phase R4)
+
+Builds on §14–15 (same tokens, Card, KpiCard, IconTile, FilterTabs, InlineSelect, DataTable
+`variant="card"`, Tabs/TabPanel). Covers Equipment, Equipment details, unit pages and forms,
+Categories, Rental packages and Stock summary.
+
+### New shared pieces
+
+`WorkspaceHeader` and `Notice` were introduced here and later promoted to `components/ui/` (see §17).
+
+| Piece                                         | Purpose                                                                                                                                                        |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/DistributionDonut`             | Plain-SVG share-of-total donut with a text legend (label, optional hint, count) and the total in the centre. Zero total draws only the track. Decorative ring. |
+| `inventory/ui.jsx` `EquipmentImage`           | The equipment's own photo in a fixed-ratio frame, or a neutral `ImageOff` placeholder — never a stand-in product image.                                        |
+| `inventory/ui.jsx` `ViewToggle`               | Grid / List segmented control (two `aria-pressed` buttons). The view is kept in the URL (`?view=list`) but never sent to the API.                              |
+| `inventory/ui.jsx` `KeyValueList`             | Key–value `dl` with hairline dividers (specifications, pricing facts, catalogue address).                                                                      |
+| `inventory/EquipmentCard`                     | Product card: 16:10 photo, status badge overlay, name link, brand · model, category chip, daily rate, units in service / in maintenance, Edit + Add unit.      |
+| `EquipmentForm` `FormSection` + `FormActions` | Each form section is one Card-styled `fieldset` (legend first child, floated so it is a grid item); actions sit in a matching bar.                             |
+
+### Patterns
+
+- **Stock wording.** The API's unit status `available` is shown as **In service** (rentable in
+  principle). Custody (on the shelf / with a customer / awaiting inspection) is a separate badge and
+  is counted only from unit records. Every stock figure says it is not availability for particular
+  dates; date availability is decided per booking.
+- **Product grid:** 4 columns at 2xl, 3 at lg, 2 at sm. Photo and name both link to details (the photo
+  link is `aria-hidden` and untabbable so the name is announced once). Grid is the default; the list
+  view is the card-variant DataTable with the same columns of information.
+- **Record workspace (equipment):** persistent summary Card (small photo, name, status, brand · model ·
+  category, Edit, Archive/Restore) above URL tabs (`?tab=units|pricing|media`). Read-only panels mount
+  on demand; the media panel stays mounted while hidden so upload messages survive tab switches.
+- **Pricing:** daily rate is the prominent figure (carbon-bordered tile); the refundable security
+  deposit has its own card and is always labelled as not revenue.
+- **Category cards:** 3 columns at xl; decorative monochrome icon chosen from the name/identifier
+  (generic `Shapes` fallback); description clamped to two lines; counts on FilterTabs are derived from
+  the full (unpaginated) category list, so they are exact.
+- **Package cards:** composition line "N equipment models · M units"; one row per model with a
+  thumbnail and a `× qty` chip; more than four rows collapse behind a `Show N more` button
+  (`aria-expanded` / `aria-controls`). Thumbnails come from the active-equipment list already loaded
+  for the form; anything else shows the placeholder.
+
+### Mockup deviations (Phase R4)
+
+- Equipment details: no "Unit actions" card (prepare, inspect and replace are reservation workflows,
+  not unit-page actions; maintenance is linked instead), no per-row kebab menus (View and Edit links
+  instead), no icons per specification (specifications are free-form key/value pairs).
+- Pricing: no weekly/monthly rates, per-reservation deposit option, discount rules or price-breakdown
+  example — the pricing model has a daily rate, an optional hourly rate and a per-unit deposit only.
+  Pricing is edited on the Edit equipment form; the tab is read-only.
+- Media: no drag-and-drop ordering or image editing; "Make primary" is the only ordering control.
+- Stock summary: no trends or utilization (the summary API reports current counts only). Units with
+  customers are not counted here (not in the summary API); they appear in the Overview work queues.
+
+## 17. Vendor portal redesign — service, insight and system screens (Phase R5)
+
+Builds on §14–16 (same tokens, Card, KpiCard, IconTile, FilterTabs, InlineSelect, InlineDate,
+DataTable `variant="card"`, Tabs/TabPanel). Covers Maintenance (records and equipment health),
+Support (queue and request), Analytics, Automation, Settings, Notifications, Profile, vendor sign-in
+and the vendor 404. Every vendor route now uses the R-series visual language.
+
+### Shared pieces (new or promoted)
+
+| Piece                           | Purpose                                                                                                                                                                             |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/WorkspaceHeader` | Promoted from `inventory/ui.jsx` (still re-exported there): back link, 26–28px title, one-line purpose, actions; `children` sits under the purpose line (status chips, meta).       |
+| `components/ui/Notice`          | Promoted from `inventory/ui.jsx`. Adds `success` and `danger` tones, an optional `title`, and passes props through (`role="status"` for outcome messages).                          |
+| `components/ui/SettingGroup`    | One settings `fieldset` inside a Card: icon + title + explanation in the (floated) legend on the left, fields on the right; stacks below `md`; hairline between consecutive groups. |
+| `ChartFigure` (analytics)       | Now framed as one vendor Card (16px title, 13px description). Chart and its accessible data table are unchanged.                                                                    |
+
+### Patterns
+
+- **Queue page** (Maintenance records, Support, Automation delivery jobs): header with one lime
+  creation action at most (Maintenance "Report a fault"); KPI row whose figures are list totals
+  from `limit=1` requests per status (never the visible page); a results Card whose top strip holds
+  `FilterTabs` on the left and the full `InlineSelect` + result count on the right; card-variant
+  table or `divide-y` list; pagination in the card footer; compact `EmptyState` with a reason.
+- **Record drawer** (maintenance record): status badge + age ("4 days open", warning from 7 days),
+  the fault as the lead line, a three-step **progress bar** built only from recorded timestamps
+  (Reported → Work started → Completed, with screen-reader "(done)/(not yet)"), facts as
+  `KeyValueList`, notes as a dotted timeline, then a "Next step" section that names what each
+  allowed action does. Completion stays an inset sub-form (`bg-sunken/60`) with the warning as a
+  Notice.
+- **Analytics groups:** each figure set is one Card (`FigureGroup`) — heading, a scope line ("in
+  this period" / "right now"), Metric tiles (§18). Exact money lists (`FigureList`) are Cards
+  with a category icon and the total on a tint of the category tone (§18). Tables sit in a `TableCard` (visible heading; the table
+  caption still names it). The Overview tab adds the charges-vs-cash chart from the same
+  `financial.trend` data. The AI area is visually apart: an info icon tile, "Intelligence" heading,
+  Insights and Questions as two Cards.
+- **Settings form:** `SettingGroup`s in one Card, a footer bar with the policy Notice, an
+  **"Unsaved changes"** status and a **Discard changes** button (disabled while clean) beside Save.
+  Policy history is a side Card timeline; the newest version has a lime dot and a "Latest change"
+  badge. "Configured elsewhere" uses `ActionRow`s.
+- **Conversation (support request):** one Card — the customer's message with an avatar tile, the
+  assistant summary as an info-tinted inset, shop replies with a lime reply tile, and the reply
+  form as an inset at the bottom. Details, status actions (with a one-line hint for the next
+  status) and the status history are side Cards.
+- **Notifications (vendor):** All / Unread link strip in the card header with "N unread on this
+  page"; unread rows have a lime dot with a carbon ring and a faint lime-soft row tint. The customer
+  account layout of the same page is unchanged.
+- **Integration status (automation):** one small Card per provider, then a "Delivery queue" Card
+  whose Metrics link to the filtered job list.
+- **Vendor sign-in:** carries `data-portal="vendor"` (Geist, vendor radii); a white 12px-radius form
+  card on carbon, with a short three-point description beside it from `lg`.
+
+### Not implemented (data or workflow not available)
+
+- No sparklines or trends on maintenance or support KPIs (no historical series in those APIs).
+- Support KPIs are not links (the queue filter is component state, not in the URL).
+- No maintenance cost totals (the list API does not aggregate costs; summing a page would mislead).
+- Notifications show unread counts for the visible page only (the list API has no unread total on
+  the page; the bell keeps the global count).
+
+## 18. Visual communication pass (Phase R6)
+
+Refines §14–§17 without new layouts. Figures that sat on identical hairline rules now each say
+what they are with an icon and, only where it carries meaning, a semantic tone. The label text
+always carries the meaning; icons are decorative (`aria-hidden`).
+
+### Tone rules
+
+| Tone      | Means                                                          | Examples                                                        |
+| --------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| `default` | Neutral information, or a risk figure that is currently zero   | Reservations created; Overdue when it is 0                      |
+| `lime`    | The headline figure of a group (at most one per group)         | Net charges assessed, fleet Utilization, the agreed total       |
+| `info`    | Money held for someone else, or work waiting in a normal state | Deposits held (refundable), Pending jobs, Awaiting confirmation |
+| `success` | Something completed or received                                | Net cash collected, Delivered jobs, Fulfilled waitlist entries  |
+| `warning` | Needs attention soon — only when the figure is above zero      | Outstanding receivables, Missed pickups, Maintenance downtime   |
+| `danger`  | Something has gone wrong — only when the figure is above zero  | Overdue, Failed jobs, High-priority reviews                     |
+
+Risk tones are conditional (`value > 0`), so a quiet day stays neutral. No colour is assigned for
+decoration, and categories are never told apart by hue alone.
+
+### Shared pieces (updated)
+
+- **`components/ui/Metric`** is now a soft tinted tile — an inset inside one Card, not a nested
+  card; grids use `gap-3`. Optional `icon` (an `xs` `IconTile` beside the label); `tone` tints the
+  tile and colours the value. With `to` the whole tile is the link (stretched from the value link,
+  so the `dl` stays valid), with an arrow mark and a 2px ink ring on keyboard focus.
+- **`components/ui/IconTile`** has a new `xs` size (24px) for inline marks.
+- **`components/ui/KpiCard`**: a semantic `iconTone` (success / info / warning / danger) adds a 3px
+  accent bar on the left edge; warning and danger also colour the value. Linked cards show an arrow
+  that darkens on hover.
+- **`inventory/ui.jsx` `KeyValueList`**: per item `icon` (muted; marks the kind of fact) and `tone`
+  (tints the row — the refundable deposit sits on info).
+- **Analytics `Delta`** shows an arrow for the direction of change. With `good="up"` or
+  `good="down"` the change is coloured success / warning; without it the change stays neutral —
+  colour never implies a judgement the data does not make.
+- **Analytics `FigureList`**: category icon tile beside the title; the total row sits on a tint of
+  the category tone instead of a carbon rule.
+- **Reservation `Fact` / `MoneyLine`**: icons for customer, period, duration, charges, payments,
+  balance and deposit; the agreed total is the one fact on a lime tint.
+- **`FinancePanel` `Row`**: a `strong` (headline) row sits on a tint — the balance on danger or
+  success by its value, the deposit held on info, others on `sunken`.
+- **Unit details `Detail`**: an icon per fact; operational status and custody icons take the
+  state's tone (in service success, maintenance warning, with a customer info, awaiting inspection
+  warning).
+
+Detail drawers with dense reference rows (automation job, equipment-health facts) keep plain
+hairline lists on purpose.
+
+## 19. Vendor colour identity — Forest Editorial (Phase R4 colour migration)
+
+**Approved vendor palette.** Supersedes Industrial Minimalism + Electric Lime **for the vendor
+portal only**. This is a colour migration, not a redesign: layouts, Geist typography, spacing,
+radii, navigation, motion and information hierarchy from §14–§18 are unchanged. The customer
+storefront keeps the §2 palette until its own redesign.
+
+### Palette
+
+| Name             | Hex       | Purpose                                      | Contrast                              |
+| ---------------- | --------- | -------------------------------------------- | ------------------------------------- |
+| Deep Forest      | `#17382D` | Primary brand colour and primary actions     | 11.5:1 with ivory text                |
+| Dark Pine        | `#10271F` | Sidebar and dark surfaces                    | 14.2:1 with ivory text                |
+| Muted Sage       | `#82966D` | Secondary accents, decorative highlights     | 3.1:1 on porcelain — never small text |
+| Warm Ivory       | `#F5F3EA` | Page background (`canvas`)                   | —                                     |
+| Porcelain        | `#FDFCF8` | Cards and elevated surfaces (`surface`)      | —                                     |
+| Charcoal         | `#222722` | Primary text (`ink`)                         | 13.7:1 on ivory, 14.8:1 on porcelain  |
+| Muted Olive Grey | `#68756D` | Icons, secondary text on porcelain (`slate`) | 4.7:1 on porcelain, 4.3:1 on ivory    |
+| Soft Linen       | `#E2E4D9` | Borders and separators (`line`, `mist`)      | decorative                            |
+
+Raw names are also tokens (`forest`, `pine`, `sage`, `sage-light`, `ivory`, `porcelain`,
+`charcoal`, `olive`, `linen`) for decorative one-offs; screens use the role tokens.
+
+### How it is applied
+
+New role tokens in `@theme` (`brand`, `brand-hover`, `brand-soft`, `on-brand`, `brand-mark`,
+`primary`, `primary-hover`, `on-primary`, `focus-inverse`, `selection`) default to the
+storefront values, so shared components render identically there. The selector
+`:root:has([data-portal='vendor']), [data-portal='vendor']` in `styles/index.css` remaps the
+colour tokens while a vendor screen is mounted — including root-level toasts, the body
+background and the dialog backdrop. Shared components were switched from literal `lime` /
+`ink` fills to these roles; nothing in the customer portal changes.
+
+| Role token                                                       | Storefront (§2)                   | Vendor (Forest Editorial)                                                                 |
+| ---------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `canvas` / `surface` / `sunken`                                  | `#F7F7F5` / white / `#EFEFEC`     | Warm Ivory / Porcelain / `#ECEADF`                                                        |
+| `ink` / `ink-soft` / `muted`                                     | `#141414` / `#3D3D3B` / `#636360` | Charcoal / `#4A544D` (7.1:1) / `#5E6A62` (5.1:1 on ivory, ≥ 4.5:1 on sunken and selected) |
+| `slate`                                                          | `#737373`                         | Muted Olive Grey                                                                          |
+| `line` / `line-strong`                                           | `#E5E5E2` / `#8A8A87`             | Soft Linen / `#858F83` (3.3:1 on porcelain)                                               |
+| `inverse` / `inverse-raised` / `line-inverse`                    | carbon / graphite / `#3A3A3A`     | Dark Pine / `#1B3A2E` / `#2C4A3D`                                                         |
+| `on-inverse` / `on-inverse-muted`                                | `#F7F7F5` / `#A3A3A3`             | Warm Ivory / `#A9B8A6` (7.6:1 on pine, 6.0:1 on raised)                                   |
+| `carbon` (dark text on tints, tooltips, toasts, checkbox accent) | `#141414`                         | Dark Pine                                                                                 |
+| `primary` / `primary-hover` / `on-primary`                       | ink / graphite / canvas           | Deep Forest / Dark Pine / Warm Ivory                                                      |
+| `brand` / `brand-hover` / `on-brand`                             | lime / `#BDE63A` / carbon         | Deep Forest / Dark Pine / Warm Ivory                                                      |
+| `brand-soft`                                                     | `#EEFBD0`                         | `#E4EADB` (sage tint; Dark Pine text 12.8:1)                                              |
+| `brand-mark` (accent on dark surfaces)                           | lime                              | `#B5C79E` light sage (8.7:1 on pine)                                                      |
+| `focus` / `focus-inverse`                                        | carbon / lime                     | Deep Forest (11.5:1 on ivory) / light sage                                                |
+| `hover` / `selected` / `selection`                               | `#F0F0ED` / `#E9E9E5` / lime      | `#EFEDE3` / `#E6E8DC` / `#D5DFC6`                                                         |
+| `chart-1` / `chart-4`                                            | carbon / slate                    | Deep Forest / Muted Olive Grey                                                            |
+| `chart-grid` / `chart-muted` / `chart-highlight`                 | mist / `#CFCFCB` / lime           | Soft Linen / `#CFD5C6` / Deep Forest (8.5:1 on muted bars)                                |
+| Shadows, dialog backdrop                                         | `rgb(20 20 20 / …)`               | `rgb(16 39 31 / …)` (pine-tinted)                                                         |
+| `lime`, `lime-soft`, `lime-hover` (safety net)                   | unchanged                         | light sage / sage tint / `#A6BA8D`                                                        |
+
+### Component guidance
+
+- **Buttons:** `primary` and `accent` are both Deep Forest with ivory text on light surfaces
+  (hover: Dark Pine). Secondary, ghost, link and danger keep their structure on porcelain.
+- **Sidebar:** Dark Pine; hover `inverse-raised`; the active item is a light-sage fill with Dark
+  Pine text (8.7:1). In the light phone drawer the active item is Deep Forest with ivory text.
+  The `r.` mark and wordmark full stop use `brand-mark`. Route-progress bar: Deep Forest.
+- **Tabs, filter tabs, segmented controls, selected thumbnails/cards:** `border-primary` /
+  `bg-primary text-on-primary` (Deep Forest).
+- **Brand tints** (headline metric tiles, "Pickup" chips, today in the calendar, unread rows,
+  `IconTile tone="lime"`, `StatusBadge tone="accent"`): `brand-soft` with Dark Pine text. The
+  tone is still named `lime` in component props for API stability; it renders sage.
+- **Dots and markers** (current timeline step, unread notification, first escalation step):
+  `bg-brand` (Deep Forest) with an ivory or pine inner mark.
+- **Calendar "With customer" bars:** sage left rule (`border-sage`) on `brand-soft`, so they stay
+  distinct from Confirmed (solid charcoal) and the semantic tones.
+- **Charts:** Deep Forest first, info blue second, amber third, olive grey fourth; the single
+  highlighted mark is Deep Forest against `chart-muted` bars. Never colour every series green.
+- **Tooltips and toasts:** Dark Pine; toast success icon light sage, error / info icons keep the
+  on-inverse semantic colours (`#F87171` 5.7:1, `#93C5FD` 8.7:1 on pine).
+
+### Semantic colours
+
+`success`, `warning`, `danger` and `info` (fills, `-ink` text and `-soft` tints) are **unchanged**
+and keep their meaning. Deep Forest is the brand, not "success": success stays `#15803D` and is
+always paired with a label or icon, so the two greens never carry meaning by hue alone. The §18
+tone rules still apply (`lime` tone → sage tint for the headline figure).
+
+### Accessibility notes
+
+- All body text pairs meet WCAG AA (≥ 4.5:1); control boundaries and focus rings meet 3:1.
+- Muted Olive Grey `#68756D` is 4.3:1 on Warm Ivory, so small tertiary text uses the derived
+  `muted` `#5E6A62`; the exact palette value is kept for icons and text on porcelain (`slate`).
+- Muted Sage `#82966D` is decorative only (3.1:1 on porcelain); it is never used for text.
+- Deep Forest on Dark Pine is only 1.2:1, so selected states on the sidebar use light sage, not
+  forest.
+- Disabled controls keep the existing 50% opacity treatment.
+
+---
+
+## 20. Customer storefront — Forest Editorial (Phase C1)
+
+**Customer portal only.** Supersedes §8 (storefront direction) and the storefront rows of §2 for
+every page inside the customer shell. The vendor portal (§14–§19) is untouched: its scope, faces,
+radii and components are unchanged, and no vendor file was edited for this phase.
+
+The storefront is a premium equipment-rental marketplace, not a dashboard: cinematic photography,
+serif editorial headings, warm ivory surfaces, restrained corners, whitespace and quiet motion. The
+approved mockup is the reference for composition and atmosphere.
+
+### Scope and tokens
+
+`CustomerShell` sets `data-portal="customer"`. The selector
+`:root:has([data-portal='customer']), [data-portal='customer']` in `styles/index.css` remaps:
+
+- **Colour roles** to the Forest Editorial palette (same values as §19: Deep Forest, Dark Pine,
+  Muted Sage, Warm Ivory, Porcelain, Charcoal, Muted Olive Grey, Soft Linen). Pages not yet
+  redesigned inherit it automatically (primary actions, focus rings, tints, toasts, backdrop).
+- **Faces:** `--font-sans` → Manrope, `--font-display` → Instrument Serif, and
+  `--display-weight: 400` so `type-display` / `type-headline` render the serif at its one weight.
+  `font-synthesis-weight: none` stops any leftover `font-semibold` serif heading from being
+  faux-bolded.
+- **Radii:** xs 2px, sm 4px, md 5px (buttons, controls), lg 8px (cards), xl 10px. Never pills
+  for containers; full rounding only for dots, avatars and step icons.
+
+Supporting storefront tones (`sf-*` in `@theme`, storefront components only):
+
+| Token                                          | Hex       | Use                                       | Contrast            |
+| ---------------------------------------------- | --------- | ----------------------------------------- | ------------------- |
+| `sf-hero`                                      | `#0B261C` | Hero backdrop (matched to the photograph) | —                   |
+| `sf-well`                                      | `#ECE8DC` | Photo wells, image fallbacks              | —                   |
+| `sf-sand`                                      | `#EBDDD0` | Category cover well                       | —                   |
+| `sf-hover`                                     | `#EBE8DC` | Quiet hover on ivory header controls      | —                   |
+| `sf-tint`                                      | `#E8ECDF` | Sage tint behind forest icons             | forest 10.7:1       |
+| `sf-fallback-ink`                              | `#55615A` | Text on `sf-well`                         | 5.3:1               |
+| `sf-sage-on-dark`                              | `#C9D6BB` | Eyebrows and icons on forest              | 10.6:1 on `sf-hero` |
+| `sf-on-dark`                                   | `#D3DCCD` | Lead copy on forest                       | 11.4:1              |
+| `sf-on-dark-soft`                              | `#C4CFC0` | Footer copy on Dark Pine                  | 9.8:1               |
+| `sf-on-dark-muted`                             | `#A9B8A6` | Footer fine print on Dark Pine            | 7.6:1               |
+| `sf-ivory-dim`                                 | `#E6ECD9` | Italic hero line                          | 13.3:1              |
+| `sf-line-hover`, `sf-skeleton`, `sf-sage-pale` |           | Card hover border, skeletons, glow        | decorative          |
+
+Semantic `success` / `warning` / `danger` / `info` keep their meaning and values; in-stock is
+`success-ink` text with a round success dot (6.9:1 on porcelain), never colour alone. Muted Sage
+stays decorative (2.9:1 on ivory): the wordmark's full stop and the large step numerals, both
+`aria-hidden`.
+
+### Typography
+
+| Role                   | Utility        | Face / size                                 | Use                               |
+| ---------------------- | -------------- | ------------------------------------------- | --------------------------------- |
+| Hero                   | `sf-display`   | Instrument Serif, 48 → 92px, lh 0.96        | One per page (hero `h1`)          |
+| Section headline       | `sf-headline`  | Instrument Serif, 34 → 52px, lh 1.02        | Section `h2`s                     |
+| Editorial title        | `sf-title`     | Instrument Serif, 26 → 34px                 | Package names, AI panel heading   |
+| Eyebrow                | `sf-eyebrow`   | Manrope 700, 11px, 0.22em tracking, caps    | Above headlines, with a 32px rule |
+| Lead                   | `sf-lead`      | Manrope, 16 → 19px, lh 1.6                  | Hero and band introductions       |
+| Body / product / price | Tailwind sizes | Manrope 400–800, prices bold + tabular-nums | Everything read or operated       |
+
+Italic serif marks the second beat of a two-part line ("Create more. _Own less._", "Your vision.
+_Our expertise._"). Serif is never used for prices, forms, buttons or navigation.
+
+Fonts are self-hosted with Fontsource (`@fontsource/instrument-serif` 400 + italic,
+`@fontsource-variable/manrope`), imported in `routes/__root.jsx`; `@font-face` only downloads
+where a face is used, so the vendor portal never fetches them.
+
+### Visual assets (`frontend/src/assets/storefront/`)
+
+Approved art-direction files (originals in the untracked root `assets/`), converted with sharp to
+`<name>-<width>.<format>` and served through `components/storefront/assets.js`
+(`import.meta.glob`, hashed by Vite). `EditorialImage` renders `<picture>` (AVIF → WebP) with
+intrinsic size, `sizes`, lazy loading except the hero (`fetchpriority="high"`).
+
+| Image                                                                  | Widths          | Formats    | Role                              |
+| ---------------------------------------------------------------------- | --------------- | ---------- | --------------------------------- |
+| `hero-cinema-camera`                                                   | 960, 1440, 1774 | AVIF, WebP | Hero environment (49 KB AVIF max) |
+| `ai-forest-atmosphere`                                                 | 960, 1672       | AVIF, WebP | RentFlow AI band backdrop         |
+| `category-cinema-cameras`, `-lenses`, `-lighting`, `-audio`, `-drones` | 480, 800        | WebP       | Category covers                   |
+| `package-event-lighting-kit`, `package-interview-kit`                  | 640, 1100       | WebP       | Package covers                    |
+| `texture-ivory-grain`                                                  | 900             | WebP       | `.sf-grain` multiply layer        |
+
+Rules:
+
+- Editorial images set a mood; they are **never** presented as the item rented. Product cards,
+  the catalogue and package compositions use real catalogue photos only; package sections carry
+  the note "Photography is illustrative. Each package lists exactly what it includes…".
+- `categoryCover(category)` matches slug + name (lenses, drones, audio, lighting, cameras) and
+  deliberately returns `null` for support, media/power, batteries, grips and rigs. Unmatched
+  categories use a real photo from that category already on the page, else `ImageFallback`.
+- `packageCover(pkg)` matches interview/podcast and event/stage/lighting kits; any other package
+  shows its real component photos on Dark Pine, else the dark fallback. New categories and
+  packages therefore render without design work.
+
+### Components (`components/storefront/`, customer only)
+
+| Piece                             | Notes                                                                                                                                                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `styles.js`                       | `CONTAINER` (80rem, gutters 20/32/40px); `sfButton(variant, size)`: `primary` (forest), `light` (ivory on dark), `outline`, `outline-light`; md 44px, lg 48px.                                                                                        |
+| `Section.jsx`                     | `Container`, `Reveal` (scroll reveal wrapper), `SectionHeading` (eyebrow + rule, serif `h2`, optional action), `TextLink` (withdrawing underline + arrow).                                                                                            |
+| `ProductCard.jsx`                 | Porcelain card, real 4:3 photo (`ProductPhoto`, fallback on missing or failed image), "Brand · Category", bold daily rate "/ day", hourly rate when listed, `StockIndicator`. Name link stretched over the card. Reusable for the catalogue redesign. |
+| `CategoryCover.jsx`               | Cover photo (4:3, rounded-lg), name + arrow, live item count and description.                                                                                                                                                                         |
+| `PackagePreview.jsx`              | Cover beside serif name, description, composition (`4×` quantities, "+ N more"), rate / day, "+ deposit refundable deposit", "View package" affordance.                                                                                               |
+| `ImageFallback.jsx`               | Linen + grain (or forest) with a line icon and optional "Photo coming soon".                                                                                                                                                                          |
+| `States.jsx`                      | `SkeletonGrid` (shape-matched, `aria-busy`), `QuietNote` (info line for empty states and honest footnotes), `LoadFailure` (alert + "Try again").                                                                                                      |
+| `Wordmark.jsx`                    | Manrope ExtraBold "rentflow." in forest (ivory on Dark Pine), sage stop.                                                                                                                                                                              |
+| `useReveal.js`                    | One shared IntersectionObserver; see Motion.                                                                                                                                                                                                          |
+| `EditorialImage.jsx`, `assets.js` | See Visual assets.                                                                                                                                                                                                                                    |
+
+`features/catalog/StockIndicator.jsx` (customer only) now uses a round dot; wording unchanged.
+`AssistantEntry` gained a `bare` variant and passes extra props (ARIA) through.
+
+### Shell (`components/layout/customer/`)
+
+- **Header:** sticky ivory bar, 64px; wordmark, primary navigation (Equipment, Packages, Ask
+  RentFlow — Vendor portal for staff) with an underline that draws in from the left (active =
+  forest + underline), notifications, rental cart with the real count (forest badge), account
+  menu or Sign in + Create account. A hairline and soft shadow appear once the page scrolls
+  (CSS scroll-driven animation; no JS). The route-loading rule is sage.
+- **Mobile navigation (`MobileNav.jsx`, below 1024px):** full-screen ivory sheet on native
+  `<dialog>` (focus trap, Escape, focus returns to the menu button). Serif 32px destinations with
+  arrows, then the account list, then full-width Create account / Sign in, then the PKT note.
+  Items rise in with a 55ms stagger.
+- **Footer (`CustomerFooter.jsx`):** Dark Pine with a faint sage glow; wordmark and "Create more.
+  Own less."; groups Explore / Your rental / Account built only from existing routes and the
+  visitor's state; "© year RentFlow", Pakistan Standard Time (PKT) and Staff sign in for signed-out
+  visitors. The API/database indicator is not shown on the storefront; `ApiStatus` and `/health`
+  remain in the vendor rail. Pages that are not full-bleed get 96px above the footer.
+
+### Homepage composition (`portals/customer/home/`)
+
+1. **Hero** — full-bleed photograph from 1024px with a left-to-right forest overlay for contrast;
+   below 1024px the text sits on matched forest and the same photograph (one eager image) follows,
+   masked in from the top and positioned on the camera. Eyebrow, two-line serif headline, lead,
+   Explore equipment (ivory) and Browse packages (outline), then three benefits (flexible periods,
+   transparent pricing, refundable deposits) over a hairline.
+2. **Find the right kit.** — 2 / 3 / 5-column category covers.
+3. **Your next creative setup.** — four real listings (photographed first) from one bounded
+   request of eight, with the note that stock is not date availability.
+4. **Kits that work together.** — up to four package previews in two columns; hidden when there
+   are none or the request fails.
+5. **RentFlow AI** — atmosphere backdrop with a slow drift, serif headline, honest description,
+   Ask RentFlow, and a solid ivory panel ("What are you creating?") of the three real entry points
+   (icon, label, description via `aria-describedby`). Signed-out note, disabled-provider status and
+   staff hiding are unchanged. No chat simulation or prompt field.
+6. **From idea to reality.** — on the ivory grain: three steps with their own icon, serif numeral
+   and process tag; wording states availability checks, the request, the team's confirmation,
+   nothing charged online, and the deposit settled after the return inspection.
+
+### Motion
+
+CSS only (no animation library); `useReveal` is the only script.
+
+| Pattern            | Implementation                                   | Timing                       |
+| ------------------ | ------------------------------------------------ | ---------------------------- |
+| Hero entrance      | `.sf-hero-media` settles from scale 1.08         | 2.6s, expo-out               |
+| Headline reveal    | `.sf-line` masks, lines slide up                 | 1.15s, staggered 180 / 320ms |
+| Hero copy, actions | `.sf-rise` with `--d`                            | 0.95s, 520–820ms             |
+| Section entrances  | `Reveal` + `.sf-reveal-item` with `--i`          | 0.8–1s, 70ms stagger, once   |
+| Image hover        | `.sf-zoom` push-in to 1.045                      | 1.1s                         |
+| Links and buttons  | `.sf-arrow` nudge 4px, `.sf-underline` withdraws | 0.45–0.5s                    |
+| Header             | `.sf-header` scroll-driven hairline              | first 96px of scroll         |
+| AI atmosphere      | `.sf-drift`, paused until the band is revealed   | 26s alternate                |
+
+Easing `cubic-bezier(0.22, 1, 0.36, 1)` throughout. No parallax, scroll hijacking or bouncing.
+Content is never hidden without JavaScript: `data-reveal="pending"` is only set when
+IntersectionObserver exists and reduced motion is off. Under `prefers-reduced-motion` all
+storefront animations are removed and hover zooms disabled.
+
+### Responsive behaviour
+
+- Breakpoints: phones (< 640), large phones / small tablets (640–1023, menu sheet, stacked hero),
+  laptop (≥ 1024, full header and full-bleed hero), wide (≥ 1280, 80rem frame).
+- From 1024px the hero fits the first screen with the header: height `--hero-h`
+  (`clamp(32rem, 100svh − var(--sf-header-h), 60rem)`), and its padding, gaps and display size
+  scale with viewport height (see §21). Image `object-position` per breakpoint keeps the camera
+  whole.
+- Grids: categories rail → 5, products 2 → 4, packages 1 → 2 (1024px), steps 1 → 3 (see §22).
+- Touch targets ≥ 44px for header controls, menu rows (64px), footer links (36px rows).
+- Every image has a fixed aspect ratio or intrinsic size (no layout shift); only the hero loads
+  eagerly.
+
+### Mockup deviations (Phase C1)
+
+- Benefits carry a one-line explanation under each label so the claims are precise ("by the
+  hour where listed", "settled after return and inspection").
+- Category tiles add the live item count (and description when set); product cards add the
+  hourly rate when the listing has one; package previews list their composition — data the
+  mockup leaves out but the brief requires.
+- AI entry points add a one-line description; the mockup's lime edge is a soft sage glow behind
+  the panel.
+- Step copy keeps the full process wording rather than the mockup's shortened lines.
+- Footer has no Help center, Rental policy or Contact us links (no such pages exist) and no
+  "All rights reserved" claim.
+
+## 21. Hero fit, floating RentFlow AI chat and AI configuration (Phase C2)
+
+### Hero fits the first screen
+
+- `--sf-header-h` (4rem, customer scope) is the single source of the header height: the
+  header uses `h-(--sf-header-h)` and the hero subtracts it.
+- `.sf-hero` (in `styles/index.css`) holds viewport-aware tokens used from 1024px:
+  `--hero-h` `clamp(32rem, 100svh − header, 60rem)`, `--hero-pad-top` / `--hero-pad-bottom` /
+  `--hero-pad-benefits`, `--hero-gap` / `--hero-gap-lg`, and `--hero-display`
+  `min(clamp(3rem, 1.85rem + 4.6vw, 5.75rem), 11.5svh)` so the headline shrinks on short
+  laptop screens instead of pushing the benefits below the fold.
+- Verified: header + headline + description + both actions + benefit row fit at 1280×600,
+  1366×657, 1440×900, 1536×730 and 1920×960. Under 1024px the hero stacks and scrolls; text is
+  never clipped. Composition, imagery and type are unchanged.
+
+### Floating chat (`features/assistant/chat/`)
+
+- `AssistantChatProvider` wraps the customer shell; `AssistantChat` renders the launcher and
+  the panel. The chat reuses `aiApi` and `StructuredAnswer` from the assistant page — there is
+  no second AI client.
+- **Launcher**: forest `rounded-lg`, 56px high, Sparkles icon + "Ask RentFlow" (icon only under
+  640px), fixed bottom-right with `env(safe-area-inset-*)` insets. Hidden for vendors and on
+  `/assistant`, `/login`, `/register`. The customer footer adds bottom padding on phones so the
+  launcher never covers footer links.
+- **Panel**: `role="dialog"` "Ask RentFlow", pine header band with the `r.` mark, "RentFlow
+  AI" eyebrow, New conversation, Open full view (continues the same conversation on
+  `/assistant`) and Minimize. 25.5rem wide on desktop, up to 42rem tall (never under the
+  header); full screen on phones with page scroll locked. Manrope throughout.
+- **Messages**: customer bubbles in forest on the right; assistant answers on porcelain with
+  the `r.` avatar, keeping action buttons, equipment cards and provider labels. Typing dots,
+  friendly errors with Retry / Dismiss, an "unavailable" state when AI is off, a sign-in prompt
+  (Sign in / Create account, returning to the page) for visitors.
+- **State**: kept across minimize, reopen and navigation; the conversation id (never message
+  text) is kept per user in `sessionStorage`. Signing out closes the chat.
+- **Entry points**: the header, mobile menu and footer "Ask RentFlow" links, the homepage AI
+  band and entries, and the support page open the chat in place via `useOpenAssistant()` when
+  it is available; they stay real `/assistant` links, so modified clicks, deep links and the
+  no-JS path still work. Starters and home entries only prefill the composer.
+- **Motion**: the panel scales/fades from the launcher corner (`@starting-style`; slides up on
+  phones), messages rise in (`rf-chat-in`, 0.45s), the launcher icon swaps to a chevron. All
+  removed under `prefers-reduced-motion`. No gradients or glass effects.
+- **Accessibility**: Escape minimizes and returns focus to the launcher; the closed panel is
+  `inert`; new answers are announced politely; composer is a labelled auto-growing textarea
+  (Enter sends, Shift+Enter breaks a line).
+
+### AI configuration (vendor → Settings → AI providers and usage)
+
+- `AiConfigPanel` follows §17 settings patterns: a "Provider" group (provider, what is in use,
+  model, masked saved key `••••1234`, last test) and an "API key" group (password field with
+  Show/Hide, model field with the recommended id), then a security note, a result message,
+  "Remove saved key" (confirm), "Test connection" and "Save configuration".
+- The key field is cleared after saving; the page only ever shows the last four characters.
+  Rejected keys show a plain explanation and the previous configuration stays in use.
+
+## 22. Mobile and tablet refinement (Phase C3)
+
+The storefront is composed per device class, not scaled down from the desktop. Everything here
+applies **below `lg` (1024px)** or to touch input only; from `lg` the approved desktop values
+(§20–21) are unchanged. The vendor portal is untouched: every rule is scoped to
+`[data-portal='customer']`.
+
+### Device classes
+
+| Class              | Width    | Composition                                                                                       |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------- |
+| Compact phone      | 320–399  | 20px gutters, stacked full-width hero actions, two-up product grid, 12px card padding             |
+| Phone              | 400–639  | hero actions side by side from 420px, wider card padding                                          |
+| Small tablet       | 640–767  | 32px gutters, `sm` spacing rhythm, package cards split image / details                            |
+| Tablet             | 768–1023 | equipment detail two-up (photo + rent column), catalogue three-up, AI band two-up, steps three-up |
+| Laptop / landscape | ≥ 1024   | desktop layout (§20)                                                                              |
+
+### Type scale below `lg`
+
+The serif roles read `--sf-*-size` variables that the customer scope re-fits below `lg`
+(`styles/index.css`):
+
+| Role                      | Phone (375) | Tablet (768) | Desktop (unchanged)            |
+| ------------------------- | ----------- | ------------ | ------------------------------ |
+| `sf-display` (hero)       | 44px        | 56px         | `clamp(3rem, …, 5.75rem)`      |
+| `sf-headline` (sections)  | 30px        | 37px         | `clamp(2.125rem, …, 3.25rem)`  |
+| `sf-title` (cards)        | 23px        | 26px         | `clamp(1.625rem, …, 2.125rem)` |
+| `type-headline` (page h1) | 30px        | 37px         | `clamp(2.125rem, …, 3.25rem)`  |
+| `sf-lead`                 | 15px        | 16px         | `clamp(1rem, …, 1.1875rem)`    |
+| Account page h1           | 28px        | 34px         | 34px                           |
+
+- Eyebrows keep 11px bold caps but track at 0.18em (0.22em on desktop) so they never wrap.
+- Product names 14px on phones (15px from `sm`); card meta 12px on phones (11px from `sm`).
+- Chat messages 15px on phones (14px in the floating desktop panel).
+- **Form text is 16px below `lg` and on any coarse pointer**, so focusing a field never zooms the
+  page on iOS. The rule is unlayered so it beats the controls' `text-sm`.
+
+### Frame and safe areas
+
+- The customer route sets its own viewport tag (`routes/_customer/route.jsx`):
+  `viewport-fit=cover` so safe-area insets reach the page, and
+  `interactive-widget=resizes-content` so Android shrinks the layout for the keyboard.
+- Header 56px below `lg` (`--sf-header-h: 3.5rem`), 64px from `lg`; every height calculation
+  reads the variable.
+- Gutters: `sf-gutter` (storefront sections: 20 / 32 / 40px) and `sf-main-gutter` (page frame:
+  16 / 24 / 32px) both take `max(gutter, env(safe-area-inset-*))`, so a landscape notch never
+  clips content.
+- Fixed elements clear the home indicator: chat launcher, chat composer, menu sheet, bottom
+  sheets and the footer's bottom bar all add `env(safe-area-inset-bottom)`.
+
+### Patterns
+
+- **Swipe rail** (`sf-rail`, used as `max-lg:sf-rail`): a scroll-snap row that bleeds to the
+  screen edge and keeps the gutter as its scroll padding; the next item peeks in so it reads as
+  scrollable. Homepage categories use it below `lg` (44% → 32% → 26% → 22% wide cards), the five-up
+  grid from `lg`. Category descriptions are hidden on phones: photo, name and count carry it.
+- **Two-up product grids from 320px**: homepage showcase and catalogue. Narrow cards move the
+  hourly rate to its own quiet line instead of wrapping mid-phrase.
+- **Bottom sheets**: every `<Dialog>` in the storefront (filters, confirmations, forms) becomes a
+  bottom sheet below 640px — grab handle, 16px top radius, content-height up to
+  `100dvh − 2.5rem`, footer actions full width, close button 44px on touch. Implemented in CSS
+  against `.rf-dialog` / `data-placement`, so the vendor portal's dialogs are unchanged.
+- **Page lock**: a modal storefront dialog (menu, sheet) sets `overflow: hidden` on the root, so
+  the page never scrolls under a backdrop.
+- **Catalogue toolbar** on phones: search with its button on row one; Filters and Sort share row
+  two, half each.
+- **Compact lists instead of stacked photo cards**: package detail lists its equipment as
+  thumbnail rows below 480px, so the rent panel is a short scroll away; photo cards two-up from
+  480px.
+- **Compact timeline**: "How renting works" is a numbered icon column with text beside it on
+  phones; three columns from `md`.
+- **Tablet detail**: equipment detail is photo + rent column from 768px. The period picker is a
+  container (`@container`): between `md` and `lg` it pairs Pickup / Return only when its own box is
+  ≥ 28rem, so a narrow column stacks them.
+- **Footer**: the brand spans the width, link groups two-up below it; 40px link rows on phones.
+
+### Touch
+
+- Targets ≥ 40px on touch widths, 44px for primary controls: header controls, menu rows (60px),
+  filter rows (44px), account tabs (44px), cart quantity and remove (44px), calendar month
+  buttons (40px), assistant chips (40px), support filters (40px), footer links (40px).
+- Hover-only effects (image push-in, arrow nudge) are wrapped in `@media (hover: hover)`; touch
+  devices get `.sf-press`, a quick scale-to-0.985 on press, on cards and tiles.
+- `touch-action: manipulation` and no tap highlight on storefront controls.
+
+### Floating chat on phones
+
+- Full screen, sized to the **visual** viewport (`--rf-vv-h`, `--rf-vv-top` from
+  `window.visualViewport`): when the iOS keyboard opens the composer rides up with it. The page
+  behind is locked; the conversation scrolls inside itself (`overscroll-contain`).
+- Launcher 52px, 16px from the corner (plus safe area); hidden while the chat is open. Toasts rise
+  above it on phones (`[data-toasts]`), and the footer's bottom bar pads for it.
+- Header buttons 40px on phones. Recommendations inside the chat are always one column, since the
+  panel is never wider than 25.5rem; the full assistant page keeps two.
+
+### Motion on small screens
+
+- Below 768px reveals travel 12px (not 22px), stagger at 45ms and finish in ~0.6s; the hero
+  settles in 1.6s and its entrance delays are shortened.
+- The AI band's endless light drift is switched off below 768px (a large repainting image is not
+  worth the battery while scrolling).
+- Reduced motion removes all of it, including the sheet slide.
+
+### Measured result (375 × 812)
+
+| Screen         | Before | After                        |
+| -------------- | ------ | ---------------------------- |
+| Homepage       | 8247px | 5364px                       |
+| Hero           | 885px  | 766px (actions at 364–470px) |
+| Categories     | 1038px | 356px                        |
+| Showcase       | 1922px | 835px                        |
+| Footer         | 829px  | 556px                        |
+| Catalogue      | 2872px | 2358px                       |
+| Equipment page | 3217px | 2811px                       |
+| Package page   | 2505px | 1679px                       |

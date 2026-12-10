@@ -17,10 +17,10 @@ const SIZES = {
 };
 
 const VARIANTS = {
-  // Carbon: the default call to action.
-  primary: 'bg-ink text-canvas hover:bg-graphite',
-  // Lime: the single brand accent — at most one per view (dark text on lime, 14:1).
-  accent: 'bg-lime text-carbon hover:bg-lime-hover',
+  // Primary: the default call to action (storefront carbon, vendor Deep Forest).
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover',
+  // Brand accent — at most one per view (storefront lime/carbon 14:1, vendor forest/ivory 11.5:1).
+  accent: 'bg-brand text-on-brand hover:bg-brand-hover',
   secondary: 'border border-line-strong bg-surface text-ink hover:border-ink hover:bg-hover',
   danger: 'border border-danger/60 bg-surface text-danger-ink hover:bg-danger hover:text-white',
   ghost: 'text-ink-soft hover:bg-hover hover:text-ink',

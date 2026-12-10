@@ -1,17 +1,24 @@
-import { ChevronDown, Menu, ShoppingBag } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, ShoppingBag } from 'lucide-react';
 import { Outlet, useMatches, useNavigate, useRouterState } from '@tanstack/react-router';
 import Link from '../../ui/Link.jsx';
 import { linkTo, navLinkProps } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
 import { useRentalCart } from '../../../features/rental/RentalCartContext.js';
-import Wordmark from '../../brand/Wordmark.jsx';
-import Dialog from '../../ui/Dialog.jsx';
 import DropdownMenu from '../../ui/DropdownMenu.jsx';
-import IconButton from '../../ui/IconButton.jsx';
+import Wordmark from '../../storefront/Wordmark.jsx';
+import { CONTAINER, sfButton } from '../../storefront/styles.js';
 import CustomerFooter from './CustomerFooter.jsx';
+import MobileNav from './MobileNav.jsx';
 import { useDocumentTitle } from '../../../lib/documentTitle.js';
+import AssistantChat from '../../../features/assistant/chat/AssistantChat.jsx';
+import { useOpenAssistant } from '../../../features/assistant/chat/AssistantChatContext.js';
+import AssistantChatProvider from '../../../features/assistant/chat/AssistantChatProvider.jsx';
+import BrowsingSync from '../../../features/browsing/BrowsingSync.jsx';
+
+// Pages where the floating chat stays out of the way: the full assistant page
+// (same conversation, larger) and the sign-in and registration forms.
+const CHAT_HIDDEN_ON = new Set(['/assistant', '/login', '/register']);
 
 /** Primary destinations — existing routes only. Vendors see their portal instead of Ask. */
 function primaryNav(user) {
@@ -26,23 +33,24 @@ function primaryNav(user) {
 
 const ACCOUNT_LINKS = [
   { to: '/account/reservations', label: 'My reservations' },
+  { to: '/account/wishlist', label: 'Wishlist' },
   { to: '/account/notifications', label: 'Notifications' },
-  { to: '/account/waitlist', label: 'Waitlist' },
+  { to: '/account/waitlist', label: 'Availability alerts' },
   { to: '/account/support', label: 'Support' },
   { to: '/account', label: 'Profile' },
 ];
 
+const VENDOR_ACCOUNT_LINKS = [{ to: '/vendor/account', label: 'Profile' }];
+
+// Compact pills (approved C4 navigation): the focus ring hugs the pill instead
+// of outlining the full header height.
 const navLinkClass = ({ isActive }) =>
-  [
-    'relative inline-flex h-16 items-center text-sm transition-colors duration-(--duration-fast)',
-    'after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors',
-    isActive
-      ? 'font-medium text-on-inverse after:bg-lime'
-      : 'text-on-inverse-muted after:bg-transparent hover:text-on-inverse',
-  ].join(' ');
+  `inline-flex h-9 items-center rounded-md px-3.5 text-sm font-semibold transition-colors duration-200 ${
+    isActive ? 'bg-sf-lime-soft text-forest' : 'text-ink-soft hover:bg-sf-hover hover:text-ink'
+  }`;
 
 /** Rental cart link with the actual item count (equipment + packages). */
-function CartLink({ onNavigate }) {
+function CartLink() {
   const { count } = useRentalCart();
   const label = count > 0 ? `Rental cart, ${count} item${count === 1 ? '' : 's'}` : 'Rental cart';
   return (
@@ -50,20 +58,19 @@ function CartLink({ onNavigate }) {
       to="/rental"
       aria-label={label}
       title={label}
-      onClick={onNavigate}
       {...navLinkProps(
         ({ isActive }) =>
-          `relative inline-flex min-h-10 items-center gap-2 rounded-md px-2.5 text-sm transition-colors hover:bg-inverse-raised ${
-            isActive ? 'text-on-inverse' : 'text-on-inverse-muted hover:text-on-inverse'
+          `relative inline-flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:bg-sf-hover ${
+            isActive ? 'text-forest' : 'text-ink-soft hover:text-ink'
           }`,
       )}
     >
-      <ShoppingBag aria-hidden="true" className="size-5" strokeWidth={1.75} />
+      <ShoppingBag aria-hidden="true" className="size-5" strokeWidth={1.6} />
       <span className="hidden lg:inline">Rental</span>
       {count > 0 && (
         <span
           data-testid="cart-count"
-          className="min-w-5 rounded-xs bg-lime px-1 text-center text-xs leading-5 font-semibold text-carbon tabular-nums"
+          className="min-w-5 rounded-full bg-forest px-1.5 text-center text-[0.6875rem] leading-5 font-bold text-ivory tabular-nums"
         >
           {count > 99 ? '99+' : count}
         </span>
@@ -85,195 +92,124 @@ function useSignOut() {
 }
 
 /** Desktop account control: menu when signed in, sign-in actions otherwise. */
-function AccountControl() {
+function AccountControl({ onSignOut }) {
   const { status, user } = useAuth();
-  const signOut = useSignOut();
-  if (status === 'loading') return <span className="w-24" aria-hidden="true" />;
+  if (status === 'loading') return <span className="w-44" aria-hidden="true" />;
   if (status !== 'authenticated') {
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2">
         <Link
           to="/login"
-          className="inline-flex min-h-10 items-center rounded-md px-3 text-sm text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse"
+          className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-ink-soft transition-colors hover:bg-sf-hover hover:text-ink"
         >
           Sign in
         </Link>
-        <Link
-          to="/register"
-          className="inline-flex min-h-9 items-center rounded-md bg-lime px-3 text-sm font-medium text-carbon hover:bg-lime-hover"
-        >
+        <Link to="/register" className={`${sfButton('primary')} min-h-10 px-4`}>
           Create account
         </Link>
       </div>
     );
   }
-  const items =
-    user.role === 'vendor'
-      ? [
-          { label: 'Vendor portal', to: '/vendor' },
-          { label: 'Profile', to: '/vendor/account' },
-        ]
-      : ACCOUNT_LINKS.map((l) => ({ label: l.label, to: l.to }));
-  items.push({ label: 'Sign out', onSelect: signOut });
+  const items = (user.role === 'vendor' ? [{ label: 'Vendor portal', to: '/vendor' }] : [])
+    .concat(user.role === 'vendor' ? VENDOR_ACCOUNT_LINKS : ACCOUNT_LINKS)
+    .map((l) => ({ label: l.label, to: l.to }));
+  items.push({ label: 'Sign out', onSelect: onSignOut });
   return (
     <DropdownMenu
       label={user.fullName}
       trigger={
         <>
+          <span
+            aria-hidden="true"
+            className="inline-flex size-7 items-center justify-center rounded-full bg-forest text-xs font-bold text-ivory"
+          >
+            {user.fullName?.trim()?.[0]?.toUpperCase() ?? '·'}
+          </span>
           <span className="max-w-40 truncate">{user.fullName}</span>
-          <ChevronDown aria-hidden="true" className="size-4" />
+          <ChevronDown aria-hidden="true" className="size-4 text-muted" />
         </>
       }
-      triggerClassName="inline-flex min-h-10 items-center gap-1.5 rounded-md px-3 text-sm text-on-inverse hover:bg-inverse-raised"
+      triggerClassName="inline-flex min-h-11 items-center gap-2 rounded-md pr-2.5 pl-1.5 text-sm font-semibold text-ink transition-colors hover:bg-sf-hover"
       items={items}
     />
   );
 }
 
-/** Phone navigation: a drawer with the same destinations as the desktop header. */
-function MobileMenu() {
-  const [open, setOpen] = useState(false);
-  const { status, user } = useAuth();
-  const signOut = useSignOut();
-  const close = () => setOpen(false);
-  const linkClass = ({ isActive }) =>
-    `flex min-h-12 items-center border-b border-line text-base ${
-      isActive ? 'font-semibold text-ink' : 'text-ink-soft hover:text-ink'
-    }`;
-
+/**
+ * Customer portal frame (Phase C1 — Forest Editorial storefront): ivory header
+ * with the wordmark, primary navigation, notifications, rental cart and
+ * account; a full-screen menu below `lg`; the Dark Pine footer.
+ * `data-portal="customer"` scopes the storefront tokens, faces and radii
+ * (styles/index.css) away from the vendor portal. Pages render inside the
+ * storefront width unless their route sets `staticData: { fullBleed: true }`.
+ */
+export default function CustomerShell() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   return (
-    <>
-      <IconButton
-        icon={Menu}
-        label="Open menu"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-        className="text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse"
-      />
-      <Dialog open={open} onClose={close} title="Menu" placement="right">
-        {/* Rendered only while open, so the links never duplicate the header's. */}
-        {open && (
-          <nav aria-label="Mobile">
-            <ul>
-              {primaryNav(user).map((item) => (
-                <li key={item.to}>
-                  <Link {...linkTo(item.to)} {...navLinkProps(linkClass)} onClick={close}>
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <Link to="/rental" {...navLinkProps(linkClass)} onClick={close}>
-                  Rental cart
-                </Link>
-              </li>
-            </ul>
-            {status === 'authenticated' ? (
-              <>
-                <p className="mt-6 type-overline text-muted">{user.fullName}</p>
-                <ul className="mt-1">
-                  {(user.role === 'vendor'
-                    ? [{ to: '/vendor/account', label: 'Profile' }]
-                    : ACCOUNT_LINKS
-                  ).map((item) => (
-                    <li key={item.to}>
-                      <Link
-                        {...linkTo(item.to)}
-                        {...navLinkProps(linkClass, { end: true })}
-                        onClick={close}
-                      >
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="mt-4 min-h-10 text-sm font-medium text-ink underline underline-offset-4"
-                  onClick={() => {
-                    close();
-                    signOut();
-                  }}
-                >
-                  Sign out
-                </button>
-              </>
-            ) : status === 'unauthenticated' ? (
-              <div className="mt-6 grid gap-2">
-                <Link
-                  to="/login"
-                  onClick={close}
-                  className="inline-flex min-h-12 items-center justify-center rounded-md border border-line-strong text-sm font-medium"
-                >
-                  Sign in
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={close}
-                  className="inline-flex min-h-12 items-center justify-center rounded-md bg-ink text-sm font-medium text-canvas"
-                >
-                  Create account
-                </Link>
-              </div>
-            ) : null}
-          </nav>
-        )}
-      </Dialog>
-    </>
+    <AssistantChatProvider hidden={CHAT_HIDDEN_ON.has(pathname.replace(/\/+$/, '') || '/')}>
+      <ShellFrame />
+    </AssistantChatProvider>
   );
 }
 
-/**
- * Customer portal frame (Phase 9B): carbon header with primary navigation,
- * cart, notifications and account; a phone drawer below `md`; the shared
- * footer. Pages render inside the storefront content width unless their
- * route sets `staticData: { fullBleed: true }` (the homepage).
- */
-export default function CustomerShell() {
+function ShellFrame() {
   useDocumentTitle();
+  const openAssistant = useOpenAssistant();
   const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const { user } = useAuth();
+  const signOut = useSignOut();
   const fullBleed = useMatches({
     select: (matches) => matches.some((m) => m.staticData?.fullBleed),
   });
+  const primary = primaryNav(user);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div data-portal="customer" className="flex min-h-dvh flex-col bg-ivory text-ink">
+      <BrowsingSync />
       <a
         href="#main"
-        className="sr-only z-50 bg-lime px-4 py-2 text-sm font-medium text-carbon focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="sr-only z-50 rounded-md bg-forest px-4 py-2 text-sm font-semibold text-ivory focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <header data-surface="inverse" className="sticky top-0 z-30 bg-inverse">
-        <div className="mx-auto flex h-16 max-w-storefront items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <header className="sf-header sticky top-0 z-30 bg-ivory">
+        <div className={`${CONTAINER} flex h-(--sf-header-h) items-center justify-between gap-4`}>
           <div className="flex min-w-0 items-center gap-10">
             <Link to="/" aria-label="rentflow home" className="shrink-0 rounded-xs">
-              <Wordmark tone="inverse" className="text-[1.375rem]" />
+              <Wordmark className="text-[1.5rem] leading-none lg:text-[1.625rem]" />
             </Link>
-            <nav aria-label="Primary" className="hidden gap-7 md:flex">
-              {primaryNav(user).map((item) => (
-                <Link key={item.to} {...linkTo(item.to)} {...navLinkProps(navLinkClass)}>
+            <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
+              {primary.map((item) => (
+                <Link
+                  key={item.to}
+                  {...linkTo(item.to)}
+                  {...navLinkProps(navLinkClass)}
+                  onClick={item.to === '/assistant' ? (e) => openAssistant(e) : undefined}
+                >
                   {item.label}
                 </Link>
               ))}
             </nav>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <NotificationBell tone="inverse" />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <NotificationBell />
             {user?.role !== 'vendor' && <CartLink />}
-            <div className="hidden md:block">
-              <AccountControl />
+            <div className="hidden lg:block">
+              <AccountControl onSignOut={signOut} />
             </div>
-            <div className="md:hidden">
-              <MobileMenu />
+            <div className="lg:hidden">
+              <MobileNav
+                primary={primary}
+                accountLinks={user?.role === 'vendor' ? VENDOR_ACCOUNT_LINKS : ACCOUNT_LINKS}
+                onSignOut={signOut}
+              />
             </div>
           </div>
         </div>
         {/* Route-loading rule */}
         <div
           aria-hidden="true"
-          className={`h-0.5 bg-lime transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-x-0 bottom-0 h-0.5 bg-sage transition-opacity duration-300 ${busy ? 'opacity-100' : 'opacity-0'}`}
         />
       </header>
 
@@ -284,14 +220,15 @@ export default function CustomerShell() {
         tabIndex={-1}
         className={
           fullBleed
-            ? 'min-h-[calc(100dvh-4rem)] flex-1 outline-none'
-            : 'mx-auto min-h-[calc(100dvh-4rem)] w-full max-w-storefront flex-1 px-4 outline-none sm:px-6 lg:px-8'
+            ? 'min-h-[calc(100dvh-var(--sf-header-h))] flex-1 outline-none'
+            : 'sf-main-gutter mx-auto min-h-[calc(100dvh-var(--sf-header-h))] w-full max-w-storefront flex-1 outline-none'
         }
       >
         <Outlet />
       </main>
 
-      <CustomerFooter />
+      <CustomerFooter flush={fullBleed} />
+      <AssistantChat />
     </div>
   );
 }
