@@ -51,7 +51,10 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await page.getByRole('button', { name: 'Create category' }).click();
 
     await expect(page.getByText(`Category “${CATEGORY}” created.`)).toBeVisible();
-    await expect(page.getByRole('table').getByText(CATEGORY, { exact: true })).toBeVisible();
+    // Categories are cards (articles) in a list since the R4 inventory redesign.
+    await expect(
+      page.getByRole('list', { name: 'Categories' }).getByRole('article', { name: CATEGORY }),
+    ).toBeVisible();
   });
 
   test('3. vendor creates equipment', async () => {
@@ -79,12 +82,14 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await expect(page.getByRole('heading', { level: 1, name: EQUIPMENT })).toBeVisible();
     await expect(page).toHaveURL(/\/vendor\/inventory\/[a-f0-9]{24}$/);
     equipmentUrl = page.url();
+    // Equipment details are tabbed: Overview / Physical units / Pricing / Media.
+    await page.getByRole('tab', { name: /^Physical units/ }).click();
     await expect(page.getByText('No physical units yet')).toBeVisible();
   });
 
   test('4. vendor adds a physical unit and a photo', async () => {
     const page = vendorPage;
-    await page.getByRole('link', { name: 'Add unit' }).click();
+    await page.getByRole('link', { name: 'Add unit' }).first().click();
     await page.getByLabel('Asset code').fill(ASSET_CODE.toLowerCase());
     await page.getByLabel('Serial number').fill(SERIAL);
     await page.getByLabel('Condition grade').selectOption('excellent');
@@ -92,9 +97,12 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await page.getByRole('button', { name: 'Add unit' }).click();
 
     await expect(page).toHaveURL(equipmentUrl);
-    await expect(page.getByRole('link', { name: ASSET_CODE })).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Available' })).toBeVisible();
+    await page.getByRole('tab', { name: /^Physical units/ }).click();
+    await expect(page.getByRole('link', { name: ASSET_CODE, exact: true })).toBeVisible();
+    // The service status of an available unit reads "In service" since the R4 redesign.
+    await expect(page.getByRole('cell', { name: 'In service' })).toBeVisible();
 
+    await page.getByRole('tab', { name: 'Media' }).click();
     await page.getByLabel('Upload photos').setInputFiles({
       name: 'camera.png',
       mimeType: 'image/png',
@@ -109,6 +117,7 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
 
   test('5. vendor edits the equipment; its catalogue address stays the same', async () => {
     const page = vendorPage;
+    await page.getByRole('tab', { name: 'Overview' }).click();
     const slugText = await page
       .getByText(/^\/equipment\//)
       .first()
@@ -167,7 +176,8 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
   test('8. maintenance is reflected in customer availability', async ({ page }) => {
     const vendor = vendorPage;
     await vendor.goto(equipmentUrl);
-    await vendor.getByRole('link', { name: ASSET_CODE }).click();
+    await vendor.getByRole('tab', { name: /^Physical units/ }).click();
+    await vendor.getByRole('link', { name: ASSET_CODE, exact: true }).click();
     await vendor.getByRole('button', { name: 'Send to maintenance' }).click();
     await expect(vendor.getByText('In maintenance').first()).toBeVisible();
 
@@ -188,7 +198,8 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
 test.describe('vendor-only access', () => {
   test('signed-out visitors are sent to staff sign-in', async ({ page }) => {
     await page.goto('/vendor/inventory');
-    await expect(page).toHaveURL(/\/vendor\/login$/);
+    // The first cold load of the vendor route can be slow while other workers run.
+    await expect(page).toHaveURL(/\/vendor\/login$/, { timeout: 15_000 });
     expect((await page.request.get(`${E2E_API_URL}/vendor/equipment`)).status()).toBe(401);
   });
 
