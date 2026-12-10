@@ -1,4 +1,3 @@
-import { runTransaction } from '../../config/transactions.js';
 import { op } from '../../utils/query.js';
 import { NotificationJob } from './automation.models.js';
 import { Reservation } from '../reservations/reservation.model.js';
@@ -122,63 +121,6 @@ async function overdueReminders(now, r) {
   return count;
 }
 
-/**
- * Missed pickup: still not checked out `missedPickupMinutes` after the start.
- * The reservation gets a "needs attention" flag and vendors are alerted —
- * nothing is cancelled and no no-show fee is charged.
- */
-async function missedPickups(now, r) {
-  if (!r.missedPickupAlerts) return 0;
-  const after = r.missedPickupMinutes * MINUTE;
-  const docs = await Reservation.find(
-    {
-      status: op({ $in: PRE_CHECKOUT }),
-      startAt: op({
-        $lte: new Date(now.getTime() - after),
-        $gt: new Date(now.getTime() - after - 24 * HOUR),
-      }),
-    },
-    { reference: 1, customer: 1, startAt: 1, attention: 1 },
-  ).lean();
-  let count = 0;
-  for (const doc of docs) {
-    const dedupeKey = `missed_pickup:${doc._id}:${doc.startAt.toISOString()}`;
-    count += await runTransaction(async (session) => {
-      const flagged = await Reservation.updateOne(
-        {
-          _id: doc._id,
-          status: op({ $in: PRE_CHECKOUT }),
-          attention: op({ $not: { $elemMatch: { type: 'missed_pickup', resolvedAt: null } } }),
-        },
-        {
-          $push: {
-            attention: {
-              type: 'missed_pickup',
-              unit: null,
-              message: `Not picked up ${r.missedPickupMinutes} min after the booked start`,
-              detectedAt: now,
-            },
-          },
-          $inc: { __v: 1 },
-        },
-        { session },
-      );
-      if (flagged.modifiedCount === 0) return 0;
-      await recordEvent(session, {
-        type: 'rental.missed_pickup',
-        reservation: doc._id,
-        customer: doc.customer,
-        entity: { kind: 'reservation', id: doc._id },
-        actorType: 'system',
-        data: { reference: doc.reference },
-        dedupeKey,
-      });
-      return 1;
-    });
-  }
-  return count;
-}
-
 /** Customer balance reminders (completed with money owed) and vendor settlement alerts. */
 async function settlementReminders(now, r) {
   if (!r.settlementReminders) return 0;
@@ -247,7 +189,6 @@ export async function runReminders({ now = new Date() } = {}) {
     pickup: await pickupReminders(now, reminders),
     return: await returnReminders(now, reminders),
     overdue: await overdueReminders(now, reminders),
-    missedPickup: await missedPickups(now, reminders),
     settlement: await settlementReminders(now, reminders),
     deliveryFailures: await deliveryFailureAlert(now),
   };

@@ -22,7 +22,7 @@ import {
 } from '../src/modules/automation/worker.js';
 import { User } from '../src/modules/users/user.model.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
-import { connectTestDatabase, dropTestDatabase } from './helpers.js';
+import { confirmTestPhone, connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
 import { createAutomationApp, drain, scriptedProvider } from './automationHelpers.js';
 import { at, book, selection, stockedEquipment } from './reservationHelpers.js';
@@ -69,8 +69,9 @@ describe('durable business events', () => {
   });
 
   it('leaves no orphan event when the business operation fails or rolls back', async () => {
-    const before = await BusinessEvent.countDocuments();
     const stock = await stockedEquipment(vendor, { units: 1 });
+    // Counted after stocking: adding units records inventory.available (Batch A).
+    const before = await BusinessEvent.countDocuments();
     const body = selection({ items: [{ equipment: stock.equipment.slug, quantity: 1 }] });
     // Stale quotation → the creation transaction aborts.
     const res = await customer.post(
@@ -212,6 +213,7 @@ describe('notification preferences and WhatsApp consent', () => {
       }),
       200,
     );
+    await confirmTestPhone('+923001234567');
     const { doc } = await reservationFor(api);
     await processEvents({ env: ctx.env });
     const jobs = await NotificationJob.find({ reservation: doc._id }).lean();

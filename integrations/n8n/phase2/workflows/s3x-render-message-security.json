@@ -1,0 +1,136 @@
+{
+  "id": "RfS3RenderSec000",
+  "name": "RentFlow S3 · render-message — account-security copy (no execution data)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0359-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0360-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0361-0000-4000-8000-000000000000",
+      "name": "Template",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_templates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "template",
+              "condition": "eq",
+              "keyValue": "={{ $('Input').item.json.template }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0358-0000-4000-8000-000000000000",
+      "name": "Render",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function brevoEmailContent({ title, greeting, lines, link, footer, action }) {\n  const esc = (v) =>\n    String(v == null ? '' : v)\n      .replace(/&/g, '&amp;')\n      .replace(/</g, '&lt;')\n      .replace(/>/g, '&gt;')\n      .replace(/\"/g, '&quot;')\n      .replace(/'/g, '&#39;');\n  const body = (lines || []).filter(Boolean).map(String);\n  const subject = String(title || 'RentFlow').slice(0, 200);\n  const htmlContent = [\n    '<!doctype html><html><body style=\"font-family:Arial,sans-serif;color:#1f2933;line-height:1.5\">',\n    `<p>${esc(greeting || 'Hello,')}</p>`,\n    ...body.map((line) => `<p>${esc(line)}</p>`),\n    link ? `<p><a href=\"${esc(link)}\">${esc(action || 'Open in RentFlow')}</a></p>` : '',\n    `<p style=\"color:#6b7280;font-size:12px\">${esc(\n      `RentFlow — equipment rentals. ${footer || 'Times are Pakistan Standard Time (PKT).'}`,\n    )}</p>`,\n    '</body></html>',\n  ].join('');\n  const textContent = [\n    greeting || 'Hello,',\n    '',\n    ...body,\n    '',\n    ...(link ? [`${action || 'View'}: ${link}`, ''] : []),\n    '— RentFlow',\n  ].join('\\n');\n  return { subject, htmlContent, textContent };\n}\n    // Renders a functional template: PKT times, PKR amounts, neutralised user content.\n    const job = $('Input').item.json;\n    const row = $json;\n    const appBase = String($('Settings').item.json.app_base_url || '');\n    if (!row || !row.template || row.template !== job.template) {\n      return { ...job, render: { ok: false, reason: 'TEMPLATE_MISSING' } };\n    }\n    let def;\n    try {\n      def = JSON.parse(row.definition);\n    } catch {\n      return { ...job, render: { ok: false, reason: 'TEMPLATE_INVALID' } };\n    }\n    const ugc = new Set(def.userContent || []);\n    const vars = job.vars || {};\n    const pkt = new Intl.DateTimeFormat('en-GB', {\n      timeZone: 'Asia/Karachi',\n      weekday: 'short',\n      day: 'numeric',\n      month: 'short',\n      year: 'numeric',\n      hour: '2-digit',\n      minute: '2-digit',\n      hourCycle: 'h23',\n    });\n    const pkr = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });\n    // eslint-disable-next-line no-control-regex -- strips line breaks and control characters on purpose\n    const CONTROL = /[\\u0000-\\u001f\\u007f]+/g;\n    const neutral = (value) =>\n      String(value ?? '')\n        .replace(CONTROL, ' ') // no line breaks or control characters\n        .replace(/[*_~`]/g, '') // no WhatsApp formatting injected by users\n        .replace(/\\{\\{|\\}\\}|\\{%|%\\}/g, '') // no template-language markers (Brevo)\n        .replace(/https?:\\/\\/\\S+/gi, '[link removed]') // no links typed by users\n        .slice(0, 200)\n        .trim();\n    const value = (spec) => {\n      const [fn, name] = spec.includes(':') ? spec.split(':') : [null, spec];\n      const raw = vars[name];\n      if (fn === 'when') return raw ? `${pkt.format(new Date(raw))} PKT` : '—';\n      if (fn === 'rs') return `Rs ${pkr.format(Number(raw) || 0)}`;\n      if (raw == null) return '';\n      return ugc.has(name) ? neutral(raw) : String(raw).slice(0, 200);\n    };\n    const fill = (text) =>\n      String(text).replace(/\\{([a-z]+:)?[A-Za-z]+\\}/g, (m) => value(m.slice(1, -1)));\n    const pick = (entry) => {\n      if (entry == null) return '';\n      if (typeof entry === 'string') return fill(entry);\n      const truthy = entry.if ? Boolean(vars[entry.if]) : Number(vars[entry.gt0]) > 0;\n      return truthy ? fill(entry.then) : entry.else ? fill(entry.else) : '';\n    };\n    if (def.passthrough) {\n      // Batch E: Flo replies are written and bounded by RentFlow (shared AI engine, grounded,\n      // links to the website only). Only a conversation WhatsApp job may use them; the text is\n      // passed through without templating (control characters except line breaks removed).\n      if (job.channel !== 'whatsapp' || job.conversation !== true)\n        return { ...job, render: { ok: false, reason: 'TEMPLATE_NOT_ALLOWED' } };\n      const text = String(vars[def.passthrough] ?? '')\n        // eslint-disable-next-line no-control-regex -- strips control characters on purpose\n        .replace(/[\\u0000-\\u0009\\u000b-\\u001f\\u007f]+/g, ' ')\n        .slice(0, Number(def.maxChars) || 1600)\n        .trim();\n      if (!text) return { ...job, render: { ok: false, reason: 'EMPTY_REPLY' } };\n      return {\n        ...job,\n        render: {\n          ok: true,\n          templateId: job.template,\n          templateVersion: String(row.version),\n          whatsappText: text,\n        },\n      };\n    }\n    const title = pick(def.title);\n    const lines = def.lines.map(pick).filter(Boolean);\n    const link = fill(def.link || '/');\n    const url =\n      /^\\/(?!\\/)[\\w\\-/.?=&%#]*$/.test(link) && appBase\n        ? appBase.replace(/\\/$/, '') + link\n        : appBase;\n    const greeting =\n      job.recipient && job.recipient.firstName\n        ? `Hello ${neutral(job.recipient.firstName)},`\n        : 'Hello,';\n    const rendered = { ok: true, templateId: job.template, templateVersion: String(row.version) };\n    if (job.channel === 'whatsapp') {\n      rendered.whatsappText = [`*${title}*`, ...lines, url].join('\\n');\n    } else {\n      // Phase 4: subject + HTML + text (the same structure as RentFlow's own e-mail), so the\n      // real Brevo API needs no provider-side templates. Every value is HTML-escaped.\n      rendered.email = brevoEmailContent({\n        title,\n        greeting,\n        lines,\n        link: url,\n        action: def.action,\n        footer: 'Times are Pakistan Standard Time (PKT).',\n      });\n    }\n    return { ...job, render: rendered };"
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template": {
+      "main": [
+        [
+          {
+            "node": "Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

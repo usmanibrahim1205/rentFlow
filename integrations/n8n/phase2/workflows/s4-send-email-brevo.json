@@ -1,0 +1,614 @@
+{
+  "id": "RfS4SendBrevo000",
+  "name": "RentFlow S4 · send-email-brevo (simulated or live)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0081-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0082-0000-4000-8000-000000000000",
+      "name": "Render (S3)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [220, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS3RenderMsg000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0083-0000-4000-8000-000000000000",
+      "name": "Rendered",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [330, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": []
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0084-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0072-0000-4000-8000-000000000000",
+      "name": "Provider guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function brevoGuard(settings) {\n  const s = settings || {};\n  const mode = String(s.email_provider_mode || s.provider_mode || 'simulated');\n  const base = String(s.brevo_base_url || '').replace(/\\/+$/, '');\n  const sender = String(s.sender_email || '').trim();\n  if (mode === 'simulated') {\n    const loopback = /^http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:\\d+)?$/.test(base);\n    return loopback\n      ? {\n          ok: true,\n          mode,\n          base,\n          environment: 'mock',\n          providerHost: base.replace(/^https?:\\/\\//, ''),\n        }\n      : { ok: false, reason: 'Simulated e-mail may only reach the local simulator' };\n  }\n  if (mode === 'live') {\n    if (base !== 'https://api.brevo.com')\n      return { ok: false, reason: 'Live e-mail may only call https://api.brevo.com' };\n    if (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(sender) || /\\.(invalid|test|example)$/i.test(sender))\n      return { ok: false, reason: 'Live e-mail needs a verified Brevo sender address' };\n    return { ok: true, mode, base, environment: 'live', providerHost: 'api.brevo.com' };\n  }\n  return { ok: false, reason: `Unknown e-mail provider mode \"${mode}\"` };\n}\n    // Stops before the checkpoint (certainly not sent; RentFlow retries later) unless the\n    // provider endpoint matches the mode and the job is a rendered, dispatched e-mail.\n    const job = $('Rendered').item.json;\n    const s = $json;\n    const g = brevoGuard(s);\n    const stop = (errorCode, errorMessage) => ({\n      action: 'abort',\n      report: {\n        jobId: job.jobId,\n        claimToken: job.claimToken,\n        outcome: 'retryable',\n        provider: 'brevo',\n        errorCode,\n        errorMessage,\n        retryAfterMs: 900000,\n        templateId: job.template,\n        templateVersion: job.templateVersion || null,\n      },\n    });\n    if (!g.ok) return stop('PROVIDER_GUARD', g.reason);\n    if (!job.render || !job.render.ok)\n      return stop(\n        job.render ? job.render.reason : 'RENDER_FAILED',\n        'Template could not be rendered',\n      );\n    if (job.channel !== 'email' || !job.checkpointRequired)\n      return stop('UNSUPPORTED_JOB', 'Only dispatched e-mail jobs are sent by S4');\n    return {\n      action: 'continue',\n      mode: g.mode,\n      base: g.base,\n      sender: { email: s.sender_email, name: s.sender_name },\n      environment: g.environment,\n      providerHost: g.providerHost,\n    };"
+      }
+    },
+    {
+      "id": "n-0086-0000-4000-8000-000000000000",
+      "name": "Continue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0085-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "continue",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0077-0000-4000-8000-000000000000",
+      "name": "Checkpoint request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0073-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0074-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "={{ `/jobs/${$('Rendered').item.json.jobId}/sending` }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0075-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ claimToken: $('Rendered').item.json.claimToken, provider: 'brevo', mode: $('Provider guard').item.json.mode, executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0076-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0087-0000-4000-8000-000000000000",
+      "name": "Checkpoint (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0078-0000-4000-8000-000000000000",
+      "name": "Checkpoint decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function brevoRequestBody({ sender, recipient, content, idempotencyKey, jobId, template }) {\n  const name = recipient && recipient.firstName ? String(recipient.firstName).slice(0, 70) : null;\n  return {\n    sender: { email: sender.email, name: String(sender.name || 'RentFlow').slice(0, 70) },\n    to: [{ email: recipient.address, ...(name && { name }) }],\n    subject: content.subject,\n    htmlContent: content.htmlContent,\n    textContent: content.textContent,\n    tags: ['rentflow', String(template || 'unknown').slice(0, 60)],\n    headers: {\n      ...(idempotencyKey && { IdempotencyKey: idempotencyKey }),\n      'X-Mailin-custom': `rentflow_job:${jobId}`,\n    },\n  };\n}\n    const job = $('Rendered').item.json;\n    const ctx = $('Provider guard').item.json;\n    const res = $json;\n    if (!res.ok || !res.data || res.data.proceed !== true) {\n      // RentFlow already finalised the job (suppressed/deferred/uncertain), or the claim is stale.\n      return { action: 'stop', reason: res.ok ? res.data.reason : res.code };\n    }\n    if (res.data.mode && res.data.mode !== ctx.mode) {\n      // RentFlow must have approved exactly this mode (defence in depth).\n      return { action: 'stop', reason: 'MODE_MISMATCH' };\n    }\n    return {\n      action: 'send',\n      attempt: 1,\n      live: ctx.mode === 'live',\n      jobId: job.jobId,\n      claimToken: job.claimToken,\n      template: job.template,\n      templateVersion: job.render.templateVersion,\n      windowClosesAt: res.data.safetyWindowClosesAt,\n      environment: ctx.environment,\n      providerHost: ctx.providerHost,\n      url: `${ctx.base}/v3/smtp/email`,\n      brevoBody: brevoRequestBody({\n        sender: ctx.sender,\n        recipient: job.recipient,\n        content: job.render.email,\n        idempotencyKey: res.data.idempotencyKey,\n        jobId: job.jobId,\n        template: job.template,\n      }),\n    };"
+      }
+    },
+    {
+      "id": "n-0089-0000-4000-8000-000000000000",
+      "name": "Proceed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1760, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0088-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0090-0000-4000-8000-000000000000",
+      "name": "Send attempt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1870, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": []
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0079-0000-4000-8000-000000000000",
+      "name": "Brevo send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "sendInBlueApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.brevoBody) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "RfCredBrevoApi01",
+          "name": "Brevo API (transactional e-mail)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0080-0000-4000-8000-000000000000",
+      "name": "Classify Brevo answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2200, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function brevoMessageId(value) {\n  const id = String(value == null ? '' : value)\n    .trim()\n    .replace(/^<+/, '')\n    .replace(/>+$/, '')\n    .trim();\n  return id ? id.slice(0, 200) : null;\n}\nfunction classifyBrevoAnswer({\n  status,\n  body,\n  headers,\n  attempt = 1,\n  windowClosesAt = null,\n  live = false,\n  now = Date.now(),\n}) {\n  const b = body && typeof body === 'object' ? body : {};\n  const h = headers || {};\n  const code = String(b.code || '').slice(0, 60);\n  const message = String(b.message || '');\n  const done = (outcome, extra = {}) => ({ final: true, report: { outcome, ...extra } });\n  const windowLeftMs = windowClosesAt ? new Date(windowClosesAt).getTime() - now : 0;\n\n  // Accepted (201; 202 = scheduled). A message id proves acceptance, not delivery.\n  if (status >= 200 && status < 300) {\n    const id = brevoMessageId(b.messageId || (Array.isArray(b.messageIds) ? b.messageIds[0] : ''));\n    return done('delivered', {\n      providerMessageId: id,\n      ...(!id && {\n        errorCode: 'BREVO_NO_MESSAGE_ID',\n        errorMessage: 'Accepted without a message id',\n      }),\n    });\n  }\n  if (status === 400 && (code === 'duplicate_parameter' || code === 'duplicate_request')) {\n    if (live)\n      // Undocumented for IdempotencyKey: it may or may not mean \"already sent\".\n      return done('uncertain', {\n        errorCode: 'BREVO_DUPLICATE',\n        errorMessage: 'Brevo reported a duplicate request; delivery state unknown',\n      });\n    // Simulator (Phase 2 contract): a repeat of an accepted key.\n    return done('delivered', {\n      providerMessageId: null,\n      errorCode: 'BREVO_DUPLICATE_KEY',\n      errorMessage: 'Brevo refused a repeat of an accepted request',\n    });\n  }\n  if (status === 401) {\n    const ip = /\\bip\\b|ip address|unrecogni[sz]ed ip|authori[sz]ed ips?/i.test(message);\n    return {\n      ...done('deferred', {\n        errorCode: 'HTTP_401',\n        errorMessage: ip\n          ? 'Brevo refused the request: this IP address is not authorised (Brevo → Security → Authorized IPs)'\n          : 'Brevo rejected the API key (invalid, revoked or missing)',\n        retryAfterMs: 900000,\n      }),\n      providerDown: true,\n      providerDetail: ip ? 'IP_NOT_AUTHORIZED' : 'AUTH_FAILED',\n    };\n  }\n  if (status === 402 || status === 403) {\n    return {\n      ...done('deferred', {\n        errorCode: `HTTP_${status}`,\n        errorMessage:\n          status === 402\n            ? 'Brevo account needs activation or credits'\n            : 'The Brevo API key lacks permission to send transactional e-mail',\n        retryAfterMs: 900000,\n      }),\n      providerDown: true,\n      providerDetail: status === 402 ? 'NO_CREDITS' : 'PERMISSION_DENIED',\n    };\n  }\n  if (status === 429) {\n    const reset = Number(h['x-sib-ratelimit-reset']);\n    const after = Number(h['retry-after']);\n    const wait =\n      Number.isFinite(reset) && reset > 0\n        ? reset\n        : Number.isFinite(after) && after > 0\n          ? after\n          : 60;\n    const roomForRetry = live ? true : windowLeftMs > (wait + 60) * 1000;\n    if (wait <= 20 && attempt < 3 && roomForRetry) return { final: false, waitSeconds: wait };\n    return done('retryable', {\n      errorCode: 'RATE_LIMITED',\n      errorMessage: 'Brevo rate limit',\n      retryAfterMs: Math.min(Math.ceil(wait), 3600) * 1000,\n    });\n  }\n  if (status >= 400 && status < 500)\n    return done('permanent', {\n      errorCode: `HTTP_${status}`,\n      errorMessage: `Brevo rejected the request (${code || 'rejected'})`.slice(0, 120),\n    });\n  // 5xx, timeout or network error: Brevo may or may not have accepted it.\n  const ambiguous = {\n    errorCode: status ? `HTTP_${status}` : 'TIMEOUT_OR_NETWORK',\n    errorMessage: 'No definite answer from Brevo',\n  };\n  if (live) return done('uncertain', ambiguous);\n  if (attempt < 3 && windowLeftMs > 5 * 60 * 1000)\n    return { final: false, waitSeconds: 2 ** attempt };\n  return done('uncertain', ambiguous);\n}\n    const req = $('Send attempt').item.json;\n    const c = classifyBrevoAnswer({\n      status: Number($json.statusCode || 0),\n      body: $json.body,\n      headers: $json.headers,\n      attempt: req.attempt,\n      windowClosesAt: req.windowClosesAt,\n      live: req.live === true,\n    });\n    if (!c.final)\n      return { ...req, final: false, waitSeconds: c.waitSeconds, attempt: req.attempt + 1 };\n    return {\n      final: true,\n      providerDown: c.providerDown === true,\n      report: {\n        jobId: req.jobId,\n        claimToken: req.claimToken,\n        provider: 'brevo',\n        templateId: req.template,\n        templateVersion: req.templateVersion,\n        environment: req.environment,\n        providerHost: req.providerHost,\n        ...c.report,\n      },\n    };"
+      }
+    },
+    {
+      "id": "n-0092-0000-4000-8000-000000000000",
+      "name": "Retry same request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2420, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0091-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.final }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0094-0000-4000-8000-000000000000",
+      "name": "Back off",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2640, -150],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.waitSeconds }}",
+        "unit": "seconds"
+      },
+      "webhookId": "c-0093-0000-4000-8000-000000000000"
+    },
+    {
+      "id": "n-0096-0000-4000-8000-000000000000",
+      "name": "Outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, 100],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0095-0000-4000-8000-000000000000",
+              "name": "report",
+              "value": "={{ $json.report }}",
+              "type": "object"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0098-0000-4000-8000-000000000000",
+      "name": "Aborted",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 250],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0097-0000-4000-8000-000000000000",
+              "name": "report",
+              "value": "={{ $json.report }}",
+              "type": "object"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0099-0000-4000-8000-000000000000",
+      "name": "Report result (S6)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2860, 100],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS6ReportResult",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Render (S3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render (S3)": {
+      "main": [
+        [
+          {
+            "node": "Rendered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rendered": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Provider guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Provider guard": {
+      "main": [
+        [
+          {
+            "node": "Continue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue?": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aborted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aborted": {
+      "main": [
+        [
+          {
+            "node": "Report result (S6)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint request": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint (S1)": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint decision": {
+      "main": [
+        [
+          {
+            "node": "Proceed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proceed?": {
+      "main": [
+        [
+          {
+            "node": "Send attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send attempt": {
+      "main": [
+        [
+          {
+            "node": "Brevo send",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brevo send": {
+      "main": [
+        [
+          {
+            "node": "Classify Brevo answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Brevo answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Brevo answer": {
+      "main": [
+        [
+          {
+            "node": "Retry same request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry same request?": {
+      "main": [
+        [
+          {
+            "node": "Back off",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back off": {
+      "main": [
+        [
+          {
+            "node": "Send attempt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome": {
+      "main": [
+        [
+          {
+            "node": "Report result (S6)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

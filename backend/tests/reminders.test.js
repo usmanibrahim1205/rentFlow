@@ -6,7 +6,7 @@ import {
 } from '../src/modules/automation/automation.models.js';
 import { runReminders } from '../src/modules/automation/reminders.js';
 import { processEvents, suppressionReason } from '../src/modules/automation/worker.js';
-import { markOverdueRentals } from '../src/modules/operations/overdue.js';
+import { markOverdueRentals, runOperationsSweep } from '../src/modules/operations/overdue.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
@@ -127,12 +127,17 @@ describe('return reminders', () => {
       customer.post(`/customer/reservations/${reservation.reference}/extension-quote`, { endAt }),
       200,
     );
-    await expectStatus(
+    // Batch B: requested by the customer, approved by the shop.
+    const requested = await expectStatus(
       customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
+        `/customer/reservations/${reservation.reference}/extension-requests`,
         { endAt, quoteVersion: quote.body.quote.quoteVersion },
         idem(),
       ),
+      201,
+    );
+    await expectStatus(
+      vendor.post(`/vendor/extension-requests/${requested.body.request.id}/approve`, {}),
       200,
     );
     expect(await suppressionReason(job)).toMatch(/extension/);
@@ -202,6 +207,8 @@ describe('overdue reminders', () => {
   });
 });
 
+// Automation Phase 1: missed pickups are business state, flagged by RentFlow's
+// operations sweep — not by the reminder scheduler that n8n will drive.
 describe('missed pickups', () => {
   it('flags the reservation and alerts vendors without cancelling anything', async () => {
     const { id } = await confirmedRental(vendor, customer);
@@ -209,7 +216,9 @@ describe('missed pickups', () => {
       startAt: new Date(Date.now() - 70 * MINUTE),
       endAt: new Date(Date.now() + 10 * HOUR),
     });
-    await Promise.all([runReminders(), runReminders()]);
+    await Promise.all([runOperationsSweep(), runOperationsSweep()]);
+    // The reminder scheduler no longer flags missed pickups.
+    expect(await runReminders()).not.toHaveProperty('missedPickup');
     const doc = await Reservation.findById(id).lean();
     expect(doc.status).toBe('confirmed');
     expect(doc.attention.filter((f) => f.type === 'missed_pickup' && !f.resolvedAt)).toHaveLength(
@@ -229,7 +238,7 @@ describe('missed pickups', () => {
       startAt: new Date(Date.now() - 30 * MINUTE),
       endAt: new Date(Date.now() + 10 * HOUR),
     });
-    await runReminders();
+    await runOperationsSweep();
     expect(await eventsOf(early.id, 'rental.missed_pickup')).toHaveLength(0);
   });
 });

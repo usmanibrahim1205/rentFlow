@@ -1,0 +1,326 @@
+{
+  "version": "2026-12-11.1",
+  "description": "Functional message templates for automation Phase 2 (simulated providers only; final wording and branding are a later phase). Wording mirrors backend/src/modules/automation/templates.js so customer-facing meaning is unchanged. Syntax: {var} plain value, {when:var} Pakistan Standard Time, {rs:var} PKR amount. A line may be an object {if, then, else} (truthy) or {gt0, then, else} (number > 0). Variables listed in `userContent` were typed by people and are neutralised before use. Email is sent as a Brevo template id + params; the ids below are PLACEHOLDERS for the simulator (no Brevo account exists yet).",
+  "userContent": ["reason", "equipment", "message", "equipmentName", "fault", "contextLabel"],
+  "templates": {
+    "reservation_received": {
+      "version": "1",
+      "brevoTemplateId": 9001,
+      "link": "/account/reservations/{reference}",
+      "title": "Request {reference} received",
+      "lines": [
+        "We received your reservation request {reference} for {equipment}.",
+        "Rental period: {when:startAt} → {when:endAt}.",
+        {
+          "if": "holdExpiresAt",
+          "then": "This is not yet a confirmed booking. The equipment is held until {when:holdExpiresAt}; if the rental team has not confirmed it by then, it is released.",
+          "else": "This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it."
+        }
+      ]
+    },
+    "reservation_confirmed": {
+      "version": "1",
+      "brevoTemplateId": 9002,
+      "link": "/account/reservations/{reference}",
+      "title": "Reservation {reference} confirmed",
+      "lines": [
+        "Your reservation {reference} is confirmed: {equipment}.",
+        "Pickup: {when:startAt}. Return by: {when:endAt}."
+      ]
+    },
+    "reservation_rejected": {
+      "version": "1",
+      "brevoTemplateId": 9003,
+      "link": "/account/reservations/{reference}",
+      "title": "Reservation {reference} not accepted",
+      "lines": [
+        "Sorry — the rental team could not accept reservation {reference}.",
+        {
+          "if": "reason",
+          "then": "Reason: {reason}",
+          "else": "The equipment has been released."
+        }
+      ]
+    },
+    "reservation_cancelled": {
+      "version": "1",
+      "brevoTemplateId": 9004,
+      "link": "/account/reservations/{reference}",
+      "title": "Reservation {reference} cancelled",
+      "lines": [
+        "Reservation {reference} ({when:startAt}) has been cancelled.",
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        }
+      ]
+    },
+    "hold_expired": {
+      "version": "1",
+      "brevoTemplateId": 9005,
+      "link": "/account/reservations/{reference}",
+      "title": "Request {reference} expired",
+      "lines": [
+        "Your request {reference} was not confirmed in time, so the equipment was released.",
+        "You are welcome to submit a new request."
+      ]
+    },
+    "pickup_reminder": {
+      "version": "1",
+      "brevoTemplateId": 9006,
+      "link": "/account/reservations/{reference}",
+      "title": "Pickup reminder: {reference}",
+      "lines": [
+        "Your rental {reference} ({equipment}) starts {when:startAt}.",
+        "Please bring your ID. Payment and the refundable deposit are settled at the shop."
+      ]
+    },
+    "ready_for_pickup": {
+      "version": "1",
+      "brevoTemplateId": 9007,
+      "link": "/account/reservations/{reference}",
+      "title": "{reference} is ready for pickup",
+      "lines": ["Your equipment for {reference} is prepared and ready from {when:startAt}."]
+    },
+    "checkout_confirmation": {
+      "version": "1",
+      "brevoTemplateId": 9008,
+      "link": "/account/reservations/{reference}",
+      "title": "Picked up: {reference}",
+      "lines": [
+        "You picked up {equipment} for {reference}.",
+        "Please return everything by {when:endAt}."
+      ]
+    },
+    "return_reminder": {
+      "version": "1",
+      "brevoTemplateId": 9009,
+      "link": "/account/reservations/{reference}",
+      "title": "Return reminder: {reference}",
+      "lines": [
+        "Your rental {reference} is due back {when:endAt}.",
+        "Need more time? You can request an extension from your account before then."
+      ]
+    },
+    "extension_confirmation": {
+      "version": "1",
+      "brevoTemplateId": 9010,
+      "link": "/account/reservations/{reference}",
+      "title": "{reference} extended",
+      "lines": [
+        "Your rental {reference} now ends {when:endAt}.",
+        {
+          "gt0": "charge",
+          "then": "Additional charge: {rs:charge}.",
+          "else": "No additional rental charge."
+        },
+        {
+          "gt0": "lateFeesPosted",
+          "then": "Late fees for the time it was overdue: {rs:lateFeesPosted}."
+        }
+      ]
+    },
+    "overdue_reminder": {
+      "version": "1",
+      "brevoTemplateId": 9011,
+      "link": "/account/reservations/{reference}",
+      "title": "{reference} is overdue",
+      "lines": [
+        "Your rental {reference} was due back {when:endAt}.",
+        "Please return the equipment as soon as possible — late fees apply after the grace period."
+      ]
+    },
+    "return_acknowledgement": {
+      "version": "1",
+      "brevoTemplateId": 9012,
+      "link": "/account/reservations/{reference}",
+      "title": {
+        "if": "allReturned",
+        "then": "Returned: {reference}",
+        "else": "Partial return: {reference}"
+      },
+      "lines": [
+        {
+          "if": "allReturned",
+          "then": "Thanks — everything for {reference} is back. We will check the equipment and settle any deposit.",
+          "else": "We received {unitsReturned} item(s) for {reference}. {unitsOut} item(s) are still with you."
+        },
+        {
+          "gt0": "lateFees",
+          "then": "Late fees recorded: {rs:lateFees}."
+        }
+      ]
+    },
+    "charges_approved": {
+      "version": "1",
+      "brevoTemplateId": 9013,
+      "link": "/account/reservations/{reference}",
+      "title": "Additional charges for {reference}",
+      "lines": [
+        "After inspection, additional charges of {rs:amount} were applied to {reference}.",
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        },
+        "Details are in your account."
+      ]
+    },
+    "payment_received": {
+      "version": "1",
+      "brevoTemplateId": 9014,
+      "link": "/account/reservations/{reference}",
+      "title": "Payment received for {reference}",
+      "lines": ["We recorded a payment of {rs:amount} for {reference}. Thank you."]
+    },
+    "payment_reminder": {
+      "version": "1",
+      "brevoTemplateId": 9015,
+      "link": "/account/reservations/{reference}",
+      "title": "Balance due for {reference}",
+      "lines": [
+        "A balance of {rs:balance} is still owed for {reference}.",
+        "Please settle it at the shop. Details are in your account."
+      ]
+    },
+    "deposit_settled": {
+      "version": "1",
+      "brevoTemplateId": 9016,
+      "link": "/account/reservations/{reference}",
+      "title": "Deposit settled for {reference}",
+      "lines": [
+        "Your security deposit for {reference} has been settled.",
+        {
+          "gt0": "refunded",
+          "then": "Returned to you: {rs:refunded}."
+        },
+        {
+          "gt0": "deducted",
+          "then": "Used for charges: {rs:deducted}."
+        }
+      ]
+    },
+    "rental_completed": {
+      "version": "1",
+      "brevoTemplateId": 9017,
+      "link": "/account/reservations/{reference}",
+      "title": "Rental {reference} completed",
+      "lines": [
+        {
+          "gt0": "outstanding",
+          "then": "Rental {reference} is closed with {rs:outstanding} still owed.",
+          "else": "Rental {reference} is complete. Thank you for renting with us!"
+        }
+      ]
+    },
+    "waitlist_available": {
+      "version": "1",
+      "brevoTemplateId": 9018,
+      "link": "/account/waitlist",
+      "title": "Equipment you waited for is available",
+      "lines": [
+        "{equipment} is currently available for {when:startAt} → {when:endAt}.",
+        "This is not a reservation: availability is confirmed only when you submit a reservation request."
+      ]
+    },
+    "account_email_verification": {
+      "version": "1",
+      "brevoTemplateId": 9019,
+      "security": true,
+      "action": "Confirm email address",
+      "link": "{path}",
+      "title": "Confirm your email address",
+      "lines": [
+        "Confirm that this email address belongs to your RentFlow account.",
+        "The link can be used once and expires in {expiresIn}.",
+        "If you did not create a RentFlow account or ask to change your email address, ignore this message."
+      ]
+    },
+    "account_password_reset": {
+      "version": "1",
+      "brevoTemplateId": 9020,
+      "security": true,
+      "action": "Choose a new password",
+      "link": "{path}",
+      "title": "Reset your RentFlow password",
+      "lines": [
+        "We received a request to reset the password of your RentFlow account.",
+        "The link can be used once and expires in {expiresIn}. Resetting signs you out everywhere.",
+        "If you did not ask for this, ignore this message — your password stays the same."
+      ]
+    },
+    "account_phone_verification": {
+      "version": "1",
+      "brevoTemplateId": 9021,
+      "security": true,
+      "action": "Open RentFlow",
+      "link": "/account",
+      "title": "RentFlow verification code",
+      "lines": [
+        "Your RentFlow verification code is {code}.",
+        "It expires in {expiresIn}. Never share it: RentFlow staff will never ask for it.",
+        "If you did not request it, ignore this message."
+      ]
+    },
+    "extension_revised": {
+      "version": "1",
+      "brevoTemplateId": 9022,
+      "link": "/account/reservations/{reference}",
+      "title": "New terms for your extension: {reference}",
+      "lines": [
+        "The rental team approved extending {reference} to {when:requestedEndAt}, but the terms changed since you asked (new total {rs:charge}).",
+        "Your rental has not been extended yet. Please review and accept the new terms in your account."
+      ]
+    },
+    "extension_rejected": {
+      "version": "1",
+      "brevoTemplateId": 9023,
+      "link": "/account/reservations/{reference}",
+      "title": "Extension not approved: {reference}",
+      "lines": [
+        "The rental team could not extend {reference}.",
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        },
+        "Please return everything by {when:endAt}."
+      ]
+    },
+    "document_issued": {
+      "version": "1",
+      "brevoTemplateId": 9024,
+      "link": "/account/reservations/{reference}",
+      "title": "{documentLabel} {number} for {reference}",
+      "lines": [
+        {
+          "gt0": "amount",
+          "then": "Your document {number} for {reference} is ready ({rs:amount}).",
+          "else": "Your document {number} for {reference} is ready."
+        },
+        "Download it from your rental page."
+      ]
+    },
+    "message_unread": {
+      "version": "1",
+      "brevoTemplateId": 9025,
+      "link": "/account/messages/{conversationId}",
+      "title": "You have a new message from the shop",
+      "lines": [
+        {
+          "if": "contextLabel",
+          "then": "The rental team sent you a message about {contextLabel}.",
+          "else": "The rental team sent you a message."
+        },
+        "Sign in to RentFlow to read and reply."
+      ]
+    },
+    "flo_reply": {
+      "version": "1",
+      "brevoTemplateId": null,
+      "passthrough": "text",
+      "maxChars": 1600,
+      "title": "Flo reply",
+      "lines": [],
+      "link": "/"
+    }
+  }
+}

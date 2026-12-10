@@ -1,0 +1,600 @@
+{
+  "id": "RfS2RouteEvent00",
+  "name": "RentFlow S2 · route-event",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0058-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0059-0000-4000-8000-000000000000",
+      "name": "Routing rule",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_routing_rules",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event_type",
+              "condition": "eq",
+              "keyValue": "={{ $json.type }}"
+            },
+            {
+              "keyName": "enabled",
+              "condition": "isTrue"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0060-0000-4000-8000-000000000000",
+      "name": "Template",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_templates",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "template",
+              "condition": "eq",
+              "keyValue": "={{ $json.template }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0036-0000-4000-8000-000000000000",
+      "name": "Decide route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const event = $('Input').item.json;\n      const rule = $('Routing rule').item.json;\n      const template = $json;\n      const fail = (reason) => ({\n        action: 'misconfigured',\n        reason,\n        eventId: event.eventId,\n        type: event.type,\n      });\n      if (!/^[a-f0-9]{24}$/.test(String(event.eventId || '')) || !event.claimToken)\n        return fail('INVALID_EVENT_ITEM');\n      if (!rule || !rule.template) return fail('ROUTING_RULE_MISSING');\n      if (!template || template.template !== rule.template) return fail('TEMPLATE_MISSING');\n      const channels = String(rule.channels || '')\n        .split(',')\n        .map((c) => c.trim())\n        .filter(Boolean);\n      if (channels.some((c) => !['email', 'whatsapp'].includes(c)))\n        return fail('ROUTING_RULE_INVALID');\n      return {\n        action: 'dispatch',\n        eventId: event.eventId,\n        method: 'POST',\n        path: `/events/${event.eventId}/dispatch`,\n        scope: 'core',\n        body: {\n          claimToken: event.claimToken,\n          template: rule.template,\n          templateVersion: String(template.version),\n          channels,\n        },\n      };"
+      }
+    },
+    {
+      "id": "n-0062-0000-4000-8000-000000000000",
+      "name": "Route found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0061-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "dispatch",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0063-0000-4000-8000-000000000000",
+      "name": "Dispatch (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0041-0000-4000-8000-000000000000",
+      "name": "Report misconfiguration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0037-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0038-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/workflow-errors",
+              "type": "string"
+            },
+            {
+              "id": "a-0039-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ workflow: 'route-event', executionId: String($execution.id), node: 'Decide route', severity: 'error', message: `Event ${$json.eventId} (${$json.type}) not dispatched: ${$json.reason}. It stays claimable and is retried until RentFlow's handoff limit, then marked failed.`, occurredAt: $now.toISO() }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0040-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0064-0000-4000-8000-000000000000",
+      "name": "Report (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, 200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0042-0000-4000-8000-000000000000",
+      "name": "Dispatch outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const res = $json;\n      const eventId = $('Decide route').item.json.eventId;\n      if (!res.ok) {\n        return {\n          eventId,\n          dispatched: false,\n          conflict: res.kind === 'conflict',\n          code: res.code,\n          claimEmail: false,\n          report: res.kind !== 'conflict',\n        };\n      }\n      const messages = res.data.messages || [];\n      const emailWaiting = messages.some(\n        (m) => m.channel === 'email' && ['pending', 'retry'].includes(m.status),\n      );\n      return {\n        eventId,\n        dispatched: true,\n        duplicate: res.data.duplicate,\n        messages: messages.length,\n        skipped: (res.data.skipped || []).map((s) => `${s.channel}:${s.reason}`),\n        claimEmail: emailWaiting,\n        report: false,\n      };"
+      }
+    },
+    {
+      "id": "n-0044-0000-4000-8000-000000000000",
+      "name": "Email waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0043-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.claimEmail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0046-0000-4000-8000-000000000000",
+      "name": "Unexpected answer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0045-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.report }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0051-0000-4000-8000-000000000000",
+      "name": "Report dispatch failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1760, 200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0047-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0048-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/workflow-errors",
+              "type": "string"
+            },
+            {
+              "id": "a-0049-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ workflow: 'route-event', executionId: String($execution.id), node: 'Dispatch', severity: 'error', message: `Dispatch of event ${$json.eventId} refused: ${$json.code}`, occurredAt: $now.toISO() }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0050-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0065-0000-4000-8000-000000000000",
+      "name": "Report failure (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1980, 200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0056-0000-4000-8000-000000000000",
+      "name": "Claim email jobs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1760, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0052-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0053-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0054-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 5, channels: ['email'], eventId: $json.eventId, origin: 'dispatch' }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0055-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0066-0000-4000-8000-000000000000",
+      "name": "Claim (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1980, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0057-0000-4000-8000-000000000000",
+      "name": "Claimed jobs",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [2200, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0067-0000-4000-8000-000000000000",
+      "name": "Send email (S4)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2420, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS4SendBrevo000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Routing rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Routing rule": {
+      "main": [
+        [
+          {
+            "node": "Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template": {
+      "main": [
+        [
+          {
+            "node": "Decide route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide route": {
+      "main": [
+        [
+          {
+            "node": "Route found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route found?": {
+      "main": [
+        [
+          {
+            "node": "Dispatch (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report misconfiguration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report misconfiguration": {
+      "main": [
+        [
+          {
+            "node": "Report (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch (S1)": {
+      "main": [
+        [
+          {
+            "node": "Dispatch outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch outcome": {
+      "main": [
+        [
+          {
+            "node": "Email waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email waiting?": {
+      "main": [
+        [
+          {
+            "node": "Claim email jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unexpected answer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unexpected answer?": {
+      "main": [
+        [
+          {
+            "node": "Report dispatch failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report dispatch failure": {
+      "main": [
+        [
+          {
+            "node": "Report failure (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim email jobs": {
+      "main": [
+        [
+          {
+            "node": "Claim (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim (S1)": {
+      "main": [
+        [
+          {
+            "node": "Claimed jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed jobs": {
+      "main": [
+        [
+          {
+            "node": "Send email (S4)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

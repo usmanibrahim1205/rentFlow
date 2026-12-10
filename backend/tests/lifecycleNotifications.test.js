@@ -19,7 +19,7 @@ import { expireStaleHolds } from '../src/modules/reservations/expiry.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { User } from '../src/modules/users/user.model.js';
 import { createAutomationApp, drain } from './automationHelpers.js';
-import { connectTestDatabase, dropTestDatabase } from './helpers.js';
+import { confirmTestPhone, connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
 import {
   checkedOutRental,
@@ -54,6 +54,7 @@ beforeAll(async () => {
     }),
     200,
   );
+  await confirmTestPhone('+923001234567');
 });
 afterAll(async () => {
   await dropTestDatabase();
