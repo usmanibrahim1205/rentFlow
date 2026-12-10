@@ -1,0 +1,106 @@
+{
+  "id": "RfW8BrevoEvents0",
+  "name": "RentFlow W8 · brevo-receipts (webhook)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0289-0000-4000-8000-000000000000",
+      "name": "Brevo event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "brevo-events",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "noResponseBody": true,
+          "responseCode": {
+            "values": {
+              "responseCode": 200
+            }
+          }
+        }
+      },
+      "webhookId": "a-0288-0000-4000-8000-000000000000",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredBrevoHook1",
+          "name": "Brevo → n8n webhook token"
+        }
+      }
+    },
+    {
+      "id": "n-0287-0000-4000-8000-000000000000",
+      "name": "Normalise Brevo events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function brevoMessageId(value) {\n  const id = String(value == null ? '' : value)\n    .trim()\n    .replace(/^<+/, '')\n    .replace(/>+$/, '')\n    .trim();\n  return id ? id.slice(0, 200) : null;\n}\nfunction brevoReceipts(payload) {\n  const MAP = {\n    request: 'accepted',\n    sent: 'accepted',\n    delivered: 'delivered',\n    deferred: 'deferred',\n    soft_bounce: 'soft_bounce',\n    hard_bounce: 'hard_bounce',\n    invalid_email: 'invalid',\n    blocked: 'blocked',\n    spam: 'spam',\n    complaint: 'spam',\n    unsubscribed: 'unsubscribed',\n    error: 'failed',\n  };\n  const out = [];\n  for (const e of Array.isArray(payload) ? payload : [payload]) {\n    if (!e || typeof e !== 'object') continue;\n    const event = String(e.event || '').toLowerCase();\n    const status = MAP[event];\n    const messageId = brevoMessageId(e['message-id'] || e.messageId);\n    if (!status || !messageId) continue;\n    const ms = Number(e.ts_epoch);\n    const seconds = Number(e.ts_event || e.ts);\n    const at =\n      Number.isFinite(ms) && ms > 1e12\n        ? new Date(ms)\n        : Number.isFinite(seconds) && seconds > 0\n          ? new Date(seconds * 1000)\n          : null;\n    if (!at || Number.isNaN(at.getTime())) continue; // no trustworthy time → not applied\n    const eventKey = [event, messageId, at.getTime()].join(':');\n    out.push({\n      provider: 'brevo',\n      providerMessageId: messageId,\n      status,\n      providerEvent: event.slice(0, 60),\n      providerEventId: eventKey.replace(/[^A-Za-z0-9._:-]/g, '').slice(0, 200),\n      occurredAt: at.toISOString(),\n    });\n  }\n  return out;\n}\n    // Brevo transactional webhook → RentFlow receipts (brevo.mjs `brevoReceipts`): message id,\n    // mapped status, event name, event key and time only — no address, subject, IP or reason.\n    const out = [];\n    for (const item of $input.all()) {\n      for (const body of brevoReceipts(item.json.body)) {\n        out.push({ json: { method: 'POST', path: '/receipts', scope: 'receipts', body } });\n      }\n    }\n    return out;"
+      }
+    },
+    {
+      "id": "n-0290-0000-4000-8000-000000000000",
+      "name": "Record receipt (S1, receipts scope)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Brevo event": {
+      "main": [
+        [
+          {
+            "node": "Normalise Brevo events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise Brevo events": {
+      "main": [
+        [
+          {
+            "node": "Record receipt (S1, receipts scope)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

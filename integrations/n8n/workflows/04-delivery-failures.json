@@ -1,5 +1,5 @@
 {
-  "name": "RentFlow – delivery recovery and failure reporting",
+  "name": "LEGACY (Phase 10B, do not activate) – RentFlow – delivery recovery and failure reporting",
   "nodes": [
     {
       "parameters": {
@@ -16,7 +16,8 @@
       "name": "Every 15 minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [0, 0],
+      "disabled": true
     },
     {
       "parameters": {
@@ -134,7 +135,10 @@
   "meta": {
     "templateCredsSetupCompleted": false,
     "rentflow": {
-      "notes": "Recovers abandoned claims and makes RentFlow alert vendors when deliveries failed or are uncertain."
+      "notes": "Recovers abandoned claims and makes RentFlow alert vendors when deliveries failed or are uncertain.",
+      "legacy": true,
+      "replacedBy": "integrations/n8n/phase2 (see docs/AUTOMATION-N8N-PHASE2.md)",
+      "incompatibleWith": "Phase 2 workflows; N8N_BLOCK_ENV_ACCESS_IN_NODE=true"
     }
   },
   "pinData": {},

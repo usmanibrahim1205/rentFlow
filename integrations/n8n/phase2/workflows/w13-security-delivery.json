@@ -1,0 +1,442 @@
+{
+  "id": "RfW13Security000",
+  "name": "RentFlow W13 · security-delivery (verification links and codes)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0300-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0302-0000-4000-8000-000000000000",
+      "name": "RentFlow wake-up (signed, no data)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 200],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rentflow-security",
+        "authentication": "jwtAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "noResponseBody": true,
+          "responseCode": {
+            "values": {
+              "responseCode": 202
+            }
+          }
+        }
+      },
+      "webhookId": "a-0301-0000-4000-8000-000000000000",
+      "credentials": {
+        "jwtAuth": {
+          "id": "RfCredEvtJwt0001",
+          "name": "RentFlow → n8n event push – JWT verification (HS256)"
+        }
+      }
+    },
+    {
+      "id": "n-0299-0000-4000-8000-000000000000",
+      "name": "Check wake-up",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 200],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // The wake-up carries no data; it can only make n8n look for work earlier. Still, accept\n      // only a fresh RentFlow-signed security wake-up (the signature was verified natively).\n      const p = $json.jwtPayload || {};\n      const b = $json.body || {};\n      const now = Math.floor(Date.now() / 1000);\n      const lifetime = Number(p.exp) - Number(p.iat);\n      const ok =\n        p.iss === 'rentflow' &&\n        p.aud === 'rentflow-n8n-event-intake' &&\n        p.etype === 'security.wake' &&\n        lifetime > 0 &&\n        lifetime <= 60 &&\n        Number(p.exp) > now &&\n        Object.keys(b).join(',') === 'wake' &&\n        b.wake === true;\n      return { wake: ok };"
+      }
+    },
+    {
+      "id": "n-0304-0000-4000-8000-000000000000",
+      "name": "Valid wake-up?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0303-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.wake === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0309-0000-4000-8000-000000000000",
+      "name": "Heartbeat request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, -200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0305-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0306-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/health",
+              "type": "string"
+            },
+            {
+              "id": "a-0307-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ kind: 'workflow', name: 'security-delivery', state: 'healthy', checkedAt: $now.toISO(), executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0308-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0310-0000-4000-8000-000000000000",
+      "name": "Heartbeat (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, -200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0315-0000-4000-8000-000000000000",
+      "name": "Claim security request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0311-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0312-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0313-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 5, origin: 'security' }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0314-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0316-0000-4000-8000-000000000000",
+      "name": "Claim security (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0317-0000-4000-8000-000000000000",
+      "name": "Each security job",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [1100, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0320-0000-4000-8000-000000000000",
+      "name": "Channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1320, 0],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-0318-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-0319-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "whatsapp",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0321-0000-4000-8000-000000000000",
+      "name": "Send email (S4X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1540, -100],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS4BrevoSec0000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0322-0000-4000-8000-000000000000",
+      "name": "Send WhatsApp (S5X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1540, 100],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS5WahaSec00000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Claim security request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RentFlow wake-up (signed, no data)": {
+      "main": [
+        [
+          {
+            "node": "Check wake-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check wake-up": {
+      "main": [
+        [
+          {
+            "node": "Valid wake-up?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid wake-up?": {
+      "main": [
+        [
+          {
+            "node": "Claim security request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim security request": {
+      "main": [
+        [
+          {
+            "node": "Claim security (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim security (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Each security job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each security job": {
+      "main": [
+        [
+          {
+            "node": "Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel": {
+      "main": [
+        [
+          {
+            "node": "Send email (S4X)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send WhatsApp (S5X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

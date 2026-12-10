@@ -27,6 +27,20 @@ const ROUTES = {
   'rental.unit_returned': { customer: 'return_acknowledgement' },
   'rental.returned': { customer: 'return_acknowledgement' },
   'rental.completed': { customer: 'rental_completed' },
+  // Batch B. Approval is `rental.extended` (extension_confirmation, unchanged).
+  'extension.requested': { vendor: 'vendor_extension_request' },
+  'extension.revised': { customer: 'extension_revised' },
+  'extension.rejected': { customer: 'extension_rejected' },
+  // In-app and e-mail only: WhatsApp document delivery is a later batch.
+  'document.issued': { customer: 'document_issued', channels: ['email'] },
+  // Batch C. Review events are in-app only. An unread shop message may also reach the
+  // customer by e-mail, once per read episode, after a delay, and only if still unread
+  // when it is sent (suppressionReason); never WhatsApp, never the message text.
+  'review.created': { vendor: 'vendor_new_review' },
+  'review.responded': { customer: 'review_response', inAppOnly: true },
+  'message.inquiry': { vendor: 'vendor_new_inquiry' },
+  'message.unread': { customer: 'message_unread', channels: ['email'], delayMinutes: 15 },
+  'message.vendor_unread': { vendor: 'vendor_message_unread' },
   'inspection.failed': { vendor: 'vendor_inspection_failed' },
   'maintenance.opened': { vendor: 'vendor_maintenance' },
   'payment.recorded': { customer: 'payment_received' },
@@ -46,8 +60,10 @@ const ROUTES = {
   'support.issue_created': { vendor: 'vendor_support_issue' },
   'support.issue_responded': { customer: 'support_response', inAppOnly: true },
   'support.issue_status_changed': { customer: 'support_status', inAppOnly: true },
+  // Recorded for audit only (Batch B): extension.withdrawn, handover.verified.
   // Recorded for audit / waitlist triggers only: rental.preparing,
-  // reservation.reassigned, inspection.passed, maintenance.completed.
+  // reservation.reassigned, inspection.passed, maintenance.completed,
+  // inventory.available (Batch A availability alerts).
 };
 
 /** Events after which availability may have improved (waitlist evaluation). */
@@ -58,7 +74,23 @@ export const AVAILABILITY_EVENTS = new Set([
   'reservation.reassigned',
   'inspection.passed',
   'maintenance.completed',
+  'inventory.available',
 ]);
+
+/**
+ * Event types that can produce an external (email / WhatsApp) customer message,
+ * and the templates n8n may use for each. RentFlow refuses a /dispatch whose
+ * template does not belong to the event (automation Phase 1).
+ */
+export function externalTemplatesFor(type) {
+  const route = ROUTES[type];
+  return route?.customer && !route.inAppOnly ? [route.customer] : [];
+}
+export const hasExternalRoute = (type) => externalTemplatesFor(type).length > 0;
+/** External channels an event may use (Batch B: documents are e-mail only). */
+export const externalChannelsFor = (type) => ROUTES[type]?.channels ?? ['email', 'whatsapp'];
+/** Batch C: how long an external message for this event waits before its first attempt. */
+export const externalDelayMsFor = (type) => (ROUTES[type]?.delayMinutes ?? 0) * 60_000;
 
 const equipmentSummary = (items) =>
   items.map((item) => `${item.quantity} × ${item.equipmentName}`).join(', ');
@@ -66,7 +98,7 @@ const equipmentSummary = (items) =>
 export const stableKey = (...parts) =>
   createHash('sha256').update(parts.map(String).join('|')).digest('hex').slice(0, 40);
 
-async function variablesFor(event) {
+export async function variablesFor(event) {
   const vars = { ...(event.data ?? {}) };
   if (event.reservation) {
     const doc = await Reservation.findById(event.reservation, {
@@ -123,6 +155,8 @@ export function customerChannels(user, template, { emailEnabled, whatsappEnabled
       user.status === 'active' &&
       prefs.whatsappOptIn === true &&
       Boolean(user.phone) &&
+      // Milestone C: only a number confirmed with a WhatsApp code receives messages.
+      Boolean(user.phoneVerifiedAt) &&
       (!reminder || prefs.whatsappReminders !== false),
   };
 }
@@ -145,7 +179,7 @@ async function insertIgnoringDuplicates(Model, docs) {
  * Plans everything for one event. Safe to call repeatedly for the same event
  * (crash recovery, two workers): unique keys make it a no-op the second time.
  */
-export async function planEvent(event, { env }) {
+export async function planEvent(event, { env, owner = env.DELIVERY_OWNER, external = true }) {
   const route = ROUTES[event.type];
   if (!route) return { notifications: 0, jobs: 0 };
   const { vars, customerId } = await variablesFor(event);
@@ -166,6 +200,15 @@ export async function planEvent(event, { env }) {
         emailEnabled: env.EMAIL_PROVIDER !== 'disabled',
         whatsappEnabled: env.WHATSAPP_PROVIDER !== 'disabled',
       });
+      // Batch A: an availability alert narrows the external channels to those the
+      // customer chose for it (consent above still applies; in-app is always on).
+      if (event.entity?.kind === 'waitlist' && event.entity.id) {
+        const entry = await WaitlistEntry.findById(event.entity.id, { channels: 1 }).lean();
+        if (entry?.channels) {
+          channels.email = channels.email && entry.channels.email !== false;
+          channels.whatsapp = channels.whatsapp && entry.channels.whatsapp === true;
+        }
+      }
       const content = render(route.customer, vars, { recipientName: user.fullName, appBaseUrl });
       if (channels.inApp) {
         notifications.push({
@@ -180,8 +223,11 @@ export async function planEvent(event, { env }) {
         });
       }
       for (const channel of ['email', 'whatsapp']) {
-        if (!channels[channel] || route.inAppOnly) continue;
+        // With n8n event routing, external messages are decided by n8n (/dispatch).
+        if (!external || !channels[channel] || route.inAppOnly) continue;
+        if (route.channels && !route.channels.includes(channel)) continue;
         const jobKey = `${event._id}:${channel}:${user._id}`;
+        const sendAfter = new Date(now.getTime() + externalDelayMsFor(event.type));
         jobs.push({
           jobKey,
           event: event._id,
@@ -191,10 +237,10 @@ export async function planEvent(event, { env }) {
           reservation: event.reservation ?? null,
           waitlistEntry: event.entity?.kind === 'waitlist' ? event.entity.id : null,
           vars,
-          owner: env.DELIVERY_OWNER,
+          owner,
           status: 'pending',
-          notBefore: now,
-          nextAttemptAt: now,
+          notBefore: sendAfter,
+          nextAttemptAt: sendAfter,
           idempotencyKey: `rentflow-${stableKey(jobKey)}`,
         });
       }

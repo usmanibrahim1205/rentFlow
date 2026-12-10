@@ -1,0 +1,346 @@
+{
+  "id": "RfW7Health000000",
+  "name": "RentFlow W7 · provider-health and heartbeats",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0286-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0277-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0278-0000-4000-8000-000000000000",
+      "name": "Brevo account",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.brevo_base_url + '/v3/account' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "sendInBlueApi",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "RfCredBrevoApi01",
+          "name": "Brevo API (transactional e-mail)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0276-0000-4000-8000-000000000000",
+      "name": "WAHA target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 150],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function wahaGuard(settings) {\n  const s = settings || {};\n  const mode = String(s.whatsapp_provider_mode || 'simulated');\n  const base = String(s.waha_base_url || '').replace(/\\/+$/, '');\n  const session = String(s.waha_session || '');\n  if (!/^[A-Za-z0-9_-]{1,64}$/.test(session))\n    return { ok: false, reason: 'waha_session must be a WAHA session name' };\n  const host = (base.match(/^https?:\\/\\/([^/:?#]+|\\[[^\\]]+\\])(:\\d+)?$/) || [])[1] || '';\n  const loopback = /^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/.test(host);\n  if (mode === 'simulated') {\n    return /^http:\\/\\//.test(base) && loopback\n      ? { ok: true, mode, base, session, environment: 'mock', providerHost: host }\n      : { ok: false, reason: 'Simulated WhatsApp may only reach the local simulator' };\n  }\n  if (mode === 'live') {\n    const privateV4 =\n      /^10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$/.test(host) ||\n      /^192\\.168\\.\\d{1,3}\\.\\d{1,3}$/.test(host) ||\n      /^172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}$/.test(host);\n    // A Docker service / container name (no dot), e.g. rentflow-waha or waha.\n    const serviceName = /^[a-z][a-z0-9-]{0,62}$/.test(host) && host !== 'localhost';\n    const https = /^https:\\/\\//.test(base);\n    if (!host || !(loopback || privateV4 || serviceName || (https && host.includes('.'))))\n      return {\n        ok: false,\n        reason:\n          'Live WhatsApp may only reach a private WAHA (loopback, service name, private IP or https)',\n      };\n    return { ok: true, mode, base, session, environment: 'live', providerHost: host };\n  }\n  return { ok: false, reason: `Unknown WhatsApp provider mode \"${mode}\"` };\n}\n      // The WAHA API key is only ever sent to an endpoint the WhatsApp mode allows.\n      const g = wahaGuard($('Settings').first().json);\n      return [\n        {\n          json: g.ok\n            ? {\n                ok: true,\n                mode: g.mode,\n                url: `${g.base}/api/sessions/${encodeURIComponent(g.session)}`,\n              }\n            : { ok: false, reason: g.reason },\n        },\n      ];"
+      }
+    },
+    {
+      "id": "n-0280-0000-4000-8000-000000000000",
+      "name": "WAHA allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [770, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0279-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0281-0000-4000-8000-000000000000",
+      "name": "WAHA session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, -150],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredWahaApi001",
+          "name": "WAHA API key (simulated in Phase 2)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0275-0000-4000-8000-000000000000",
+      "name": "Health snapshots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function brevoHealth({ status, body, mode }) {\n  const b = body && typeof body === 'object' ? body : {};\n  const tag = mode === 'live' ? 'live' : 'simulated';\n  if (mode !== 'simulated' && mode !== 'live')\n    return { state: 'unknown', detail: 'provider mode not recognised' };\n  if (status === 200) {\n    const credits = Array.isArray(b.plan)\n      ? b.plan.find((p) => p.creditsType === 'sendLimit')\n      : null;\n    return {\n      state: 'healthy',\n      detail: `account reachable (${tag})`,\n      ...(credits && {\n        quota: { remaining: Math.max(0, Number(credits.credits) || 0), limit: null },\n      }),\n    };\n  }\n  // 403: the key works but may not read the account (a send-only key) — not an outage.\n  if (status === 403 && mode === 'live')\n    return { state: 'unknown', detail: 'account check not permitted for this key (live)' };\n  if (status === 401 || status === 403 || status === 0 || status >= 500)\n    return { state: 'unavailable', detail: `account check HTTP ${status || 'no answer'} (${tag})` };\n  return { state: 'degraded', detail: `account check HTTP ${status} (${tag})` };\n}\nfunction wahaSessionState({ status, body }) {\n  if (status === 200 && body && typeof body === 'object')\n    return String(body.status || 'UNKNOWN')\n      .toUpperCase()\n      .replace(/[^A-Z_]/g, '_')\n      .slice(0, 40);\n  if (status === 401 || status === 403) return 'AUTH_FAILED';\n  if (status === 404) return 'SESSION_NOT_FOUND';\n  return 'UNREACHABLE';\n}\nfunction wahaHealth(state) {\n  if (state === 'WORKING') return 'healthy';\n  if (state === 'STARTING') return 'degraded';\n  return 'unavailable';\n}\n      const s = $('Settings').first().json;\n      const target = $('WAHA target').first().json;\n      const brevo = $('Brevo account').first().json;\n      // Not executed when the WAHA endpoint is outside what the mode allows.\n      const waha = target.ok ? $('WAHA session').first().json : null;\n      // E-mail health follows the e-mail mode (Phase 4); WhatsApp follows whatsapp_provider_mode.\n      const b = brevoHealth({\n        status: Number(brevo.statusCode || 0),\n        body: brevo.body,\n        mode: String(s.email_provider_mode || s.provider_mode || 'simulated'),\n      });\n      const wStatus = waha ? Number(waha.statusCode || 0) : 0;\n      const session = waha ? wahaSessionState({ status: wStatus, body: waha.body }) : null;\n      const now = new Date().toISOString();\n      const items = [\n        {\n          kind: 'provider',\n          name: 'brevo',\n          channel: 'email',\n          state: b.state,\n          detail: b.detail,\n          checkedAt: now,\n          ...(b.quota && { quota: b.quota }),\n        },\n        {\n          kind: 'provider',\n          name: 'waha',\n          channel: 'whatsapp',\n          state: !target.ok ? 'unknown' : wahaHealth(session),\n          detail: !target.ok\n            ? `not checked: ${String(target.reason).slice(0, 120)}`\n            : `session ${session} (${target.mode})`,\n          checkedAt: now,\n        },\n        { kind: 'workflow', name: 'provider-health', state: 'healthy', checkedAt: now },\n      ];\n      return items.map((b) => ({\n        json: {\n          method: 'POST',\n          path: '/health',\n          scope: 'core',\n          body: { ...b, executionId: String($execution.id) },\n        },\n      }));"
+      }
+    },
+    {
+      "id": "n-0282-0000-4000-8000-000000000000",
+      "name": "Report health (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0285-0000-4000-8000-000000000000",
+      "name": "Reported",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0283-0000-4000-8000-000000000000",
+              "name": "ok",
+              "value": "={{ $json.ok }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a-0284-0000-4000-8000-000000000000",
+              "name": "code",
+              "value": "={{ $json.code }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Brevo account",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brevo account": {
+      "main": [
+        [
+          {
+            "node": "WAHA target",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WAHA target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA target": {
+      "main": [
+        [
+          {
+            "node": "WAHA allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA allowed?": {
+      "main": [
+        [
+          {
+            "node": "WAHA session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Health snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA session": {
+      "main": [
+        [
+          {
+            "node": "Health snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Health snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Health snapshots": {
+      "main": [
+        [
+          {
+            "node": "Report health (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report health (S1)": {
+      "main": [
+        [
+          {
+            "node": "Reported",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

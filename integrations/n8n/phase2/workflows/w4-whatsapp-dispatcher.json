@@ -1,0 +1,247 @@
+{
+  "id": "RfW4WaDispatch00",
+  "name": "RentFlow W4 · whatsapp-dispatcher (one message per claim)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0240-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0230-0000-4000-8000-000000000000",
+      "name": "Claim WhatsApp request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0226-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0227-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0228-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 1, channels: ['whatsapp'], origin: 'dispatch' }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0229-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0231-0000-4000-8000-000000000000",
+      "name": "Claim WhatsApp (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0232-0000-4000-8000-000000000000",
+      "name": "Claimed job",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0233-0000-4000-8000-000000000000",
+      "name": "Send WhatsApp (S5)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS5SendWaha0000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0238-0000-4000-8000-000000000000",
+      "name": "Heartbeat request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, -200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0234-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0235-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/health",
+              "type": "string"
+            },
+            {
+              "id": "a-0236-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ kind: 'workflow', name: 'whatsapp-dispatcher', state: 'healthy', checkedAt: $now.toISO(), executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0237-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0239-0000-4000-8000-000000000000",
+      "name": "Heartbeat (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, -200],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Claim WhatsApp request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Heartbeat request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim WhatsApp request": {
+      "main": [
+        [
+          {
+            "node": "Claim WhatsApp (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim WhatsApp (S1)": {
+      "main": [
+        [
+          {
+            "node": "Claimed job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed job": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp (S5)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat request": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

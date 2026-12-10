@@ -62,8 +62,9 @@ export function createCaptureProvider(channel) {
         channel,
         to: channel === 'email' ? maskEmail(message.to) : maskPhone(message.to),
         subject: message.subject ?? '',
-        text: message.text,
-        html: message.html ?? '',
+        // Account-security messages: the link / code is never kept in local records.
+        text: message.redacted ?? message.text,
+        html: message.redacted ? '' : (message.html ?? ''),
         template: job.template,
       });
       return {
