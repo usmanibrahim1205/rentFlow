@@ -12,10 +12,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EquipmentUnit } from '../src/modules/inventory/unit.model.js';
 import { LedgerEntry } from '../src/modules/operations/ledger.model.js';
-import { Reservation } from '../src/modules/reservations/reservation.model.js';
+import {
+  Reservation,
+  RESERVATION_TRANSITIONS,
+} from '../src/modules/reservations/reservation.model.js';
 import { createUser } from '../src/modules/users/users.service.js';
 import { connectTestDatabase, dropTestDatabase, TEST_SECRETS, testDatabaseUri } from './helpers.js';
 import { createInventoryApp, expectStatus, signedIn, unique } from './inventoryHelpers.js';
@@ -267,35 +270,197 @@ describe('reservation races (in process, repeated)', () => {
     }
   }, 120_000);
 
-  it('confirm vs reject vs cancel on one pending reservation: exactly one transition', async () => {
+  // Batch D: the former "exactly one transition" race was timing-dependent. When the
+  // vendor's confirm commits first, the customer's cancel gets a WriteConflict, its
+  // transaction is retried, the retry reads `confirmed`, and confirmed → cancelled is a
+  // valid transition before the rental starts (a legitimate SEQUENTIAL second
+  // transition). The scenarios below control the commit order so every case has one
+  // exact outcome, and the free-running race asserts what holds for every interleaving.
+  const transitionRequests = (customer, id, reference) => ({
+    confirmed: () => vendor.post(`/vendor/reservations/${id}/confirm`, {}),
+    rejected: () =>
+      vendor.post(`/vendor/reservations/${id}/reject`, { reason: 'Race test reject' }),
+    cancelled: () =>
+      customer.post(`/customer/reservations/${reference}/cancel`, { reason: 'Race test' }),
+  });
+
+  async function pendingReservation(customer, slot) {
+    const stock = await stockedEquipment(vendor, { units: 1 });
+    const booked = await expectStatus(
+      book(
+        customer,
+        selection({
+          items: [{ equipment: stock.equipment.slug, quantity: 1 }],
+          startAt: at(slot),
+          endAt: at(slot + 10),
+        }),
+      ),
+      201,
+    );
+    const { reference } = booked.body.reservation;
+    const id = (await Reservation.findOne({ reference }))._id;
+    return { id, reference };
+  }
+
+  /** Every recorded step follows the previous one and is an allowed transition. */
+  function expectValidHistory(history) {
+    for (let i = 1; i < history.length; i += 1) {
+      expect(history[i].from).toBe(history[i - 1].to);
+      expect(RESERVATION_TRANSITIONS[history[i].from] ?? []).toContain(history[i].to);
+    }
+    expect(history.filter((h) => h.from === 'pending_confirmation')).toHaveLength(1);
+  }
+
+  const CONTROLLED = [
+    {
+      first: 'confirmed',
+      // cancel retries after the confirm committed and cancels the confirmed reservation
+      expected: { confirmed: 200, rejected: 409, cancelled: 200 },
+      history: ['pending_confirmation', 'confirmed', 'cancelled'],
+    },
+    {
+      first: 'rejected',
+      expected: { confirmed: 409, rejected: 200, cancelled: 409 },
+      history: ['pending_confirmation', 'rejected'],
+    },
+    {
+      first: 'cancelled',
+      expected: { confirmed: 409, rejected: 409, cancelled: 200 },
+      history: ['pending_confirmation', 'cancelled'],
+    },
+  ];
+
+  it.each(CONTROLLED)(
+    'confirm vs reject vs cancel, all overlapping, $first commits first: deterministic outcome',
+    async ({ first, expected, history }) => {
+      const customer = await signedIn(app, 'customer');
+      const slot = 1200 + CONTROLLED.findIndex((c) => c.first === first) * 30;
+      const { id, reference } = await pendingReservation(customer, slot);
+      const requests = transitionRequests(customer, id, reference);
+      const order = [first, ...Object.keys(requests).filter((k) => k !== first)];
+      const gate = gateTransitionWrites(order);
+      let results;
+      try {
+        const names = Object.keys(requests);
+        const responses = await Promise.all([...names.map((n) => requests[n]()), gate.done]);
+        results = Object.fromEntries(names.map((n, i) => [n, responses[i]]));
+      } finally {
+        gate.restore();
+      }
+      for (const [name, status] of Object.entries(expected)) {
+        expect(results[name].status, `${name}: ${JSON.stringify(results[name].body)}`).toBe(status);
+        if (status === 409) expect(results[name].body.error.code).toBe('INVALID_STATUS_TRANSITION');
+      }
+      const doc = await Reservation.findById(id).lean();
+      expect(doc.statusHistory.map((h) => h.to)).toEqual(history);
+      expectValidHistory(doc.statusHistory);
+    },
+    60_000,
+  );
+
+  it('confirm vs reject vs cancel, free-running race: one transition out of pending', async () => {
     const customer = await signedIn(app, 'customer');
     for (let rep = 0; rep < REPETITIONS; rep += 1) {
-      const stock = await stockedEquipment(vendor, { units: 1 });
-      const booked = await expectStatus(
-        book(
-          customer,
-          selection({
-            items: [{ equipment: stock.equipment.slug, quantity: 1 }],
-            startAt: at(1200 + rep * 30),
-            endAt: at(1210 + rep * 30),
-          }),
-        ),
-        201,
-      );
-      const { reference } = booked.body.reservation;
-      const id = (await Reservation.findOne({ reference }))._id;
-      const results = await Promise.all([
-        vendor.post(`/vendor/reservations/${id}/confirm`, {}),
-        vendor.post(`/vendor/reservations/${id}/reject`, { reason: 'Race test reject' }),
-        customer.post(`/customer/reservations/${reference}/cancel`, { reason: 'Race test' }),
-      ]);
-      expectOnlyConflictOutcomes(results, [200]);
-      expect(count(results, 200)).toBe(1);
+      const { id, reference } = await pendingReservation(customer, 1300 + rep * 30);
+      const requests = transitionRequests(customer, id, reference);
+      const names = Object.keys(requests);
+      const responses = await Promise.all(names.map((n) => requests[n]()));
+      const results = Object.fromEntries(names.map((n, i) => [n, responses[i]]));
+      expectOnlyConflictOutcomes(responses, [200]);
       const doc = await Reservation.findById(id).lean();
-      expect(doc.statusHistory).toHaveLength(2);
+      // Every successful request is exactly one recorded transition (no lost or doubled write).
+      expect(doc.statusHistory).toHaveLength(1 + count(responses, 200));
+      expectValidHistory(doc.statusHistory);
+      // A rejection is final: nothing else can also have succeeded.
+      if (results.rejected.status === 200) expect(count(responses, 200)).toBe(1);
+      // Two successes only as the legitimate sequence confirm → cancel.
+      if (count(responses, 200) === 2) {
+        expect(doc.statusHistory.map((h) => h.to).slice(1)).toEqual(['confirmed', 'cancelled']);
+      }
+      expect(count(responses, 200)).toBeGreaterThanOrEqual(1);
     }
   }, 120_000);
+
+  it('sequential transitions stay valid: confirm then cancel succeeds, reject then cancel does not', async () => {
+    const customer = await signedIn(app, 'customer');
+    const a = await pendingReservation(customer, 1500);
+    const ra = transitionRequests(customer, a.id, a.reference);
+    await expectStatus(ra.confirmed(), 200);
+    await expectStatus(ra.cancelled(), 200);
+    const docA = await Reservation.findById(a.id).lean();
+    expect(docA.statusHistory.map((h) => h.to)).toEqual([
+      'pending_confirmation',
+      'confirmed',
+      'cancelled',
+    ]);
+
+    const b = await pendingReservation(customer, 1530);
+    const rb = transitionRequests(customer, b.id, b.reference);
+    await expectStatus(rb.rejected(), 200);
+    const late = await rb.cancelled();
+    expect(late.status).toBe(409);
+    expect(late.body.error.code).toBe('INVALID_STATUS_TRANSITION');
+  }, 60_000);
 });
+
+/**
+ * Controlled synchronization for status races (Batch D). Holds the FIRST status write of
+ * each named transition (`$set.status`) until all of them have taken their snapshot read
+ * and reached the write, then lets them write one at a time in `order`. Losers then get a
+ * WriteConflict and are retried by runTransaction with their normal backoff (retries are
+ * not held). No sleeps: ordering comes from promises only.
+ */
+function gateTransitionWrites(order) {
+  const original = Reservation.findOneAndUpdate;
+  const pending = new Set(order);
+  const arrivals = new Map();
+  let allArrived;
+  const arrived = new Promise((resolve) => {
+    allArrived = resolve;
+  });
+  const spy = vi.spyOn(Reservation, 'findOneAndUpdate').mockImplementation(function gated(...args) {
+    const query = original.apply(this, args);
+    const to = args[1]?.$set?.status;
+    if (!pending.has(to)) return query;
+    pending.delete(to); // first attempt only
+    let release;
+    const turn = new Promise((resolve) => {
+      release = resolve;
+    });
+    let written;
+    const wrote = new Promise((resolve) => {
+      written = resolve;
+    });
+    arrivals.set(to, { release, wrote });
+    if (arrivals.size === order.length) allArrived();
+    return {
+      then(onFulfilled, onRejected) {
+        return turn
+          .then(() => query.exec())
+          .finally(written)
+          .then(onFulfilled, onRejected);
+      },
+    };
+  });
+  const done = (async () => {
+    let timer;
+    await Promise.race([
+      arrived,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`not every transition reached its write: ${[...pending]}`)),
+          20_000,
+        );
+      }),
+    ]).finally(() => clearTimeout(timer));
+    for (const to of order) {
+      const { release, wrote } = arrivals.get(to);
+      release();
+      await wrote;
+    }
+  })();
+  return { done, restore: () => spy.mockRestore() };
+}
 
 // ---- 3. financial and lifecycle races -------------------------------------------------------
 
@@ -388,13 +553,15 @@ describe('financial races (repeated)', () => {
     for (let rep = 0; rep < 3; rep += 1) {
       const { id, reservation } = await checkedOutRental(vendor, customer);
       const endAt = new Date(new Date(reservation.endAt).getTime() + 6 * 3600_000).toISOString();
+      // Batch B: customers request extensions; the engine is exercised through the
+      // vendor's direct extension (the same transaction as an approved request).
       const quoted = await expectStatus(
-        customer.post(`/customer/reservations/${reservation.reference}/extension-quote`, { endAt }),
+        vendor.post(`/vendor/reservations/${id}/extension-quote`, { endAt }),
         200,
       );
       const submit = () =>
-        customer.post(
-          `/customer/reservations/${reservation.reference}/extend`,
+        vendor.post(
+          `/vendor/reservations/${id}/extend`,
           { endAt, quoteVersion: quoted.body.quote.quoteVersion },
           idem(),
         );

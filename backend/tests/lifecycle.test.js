@@ -784,33 +784,27 @@ describe('extensions', () => {
     expect(quote).toMatchObject({ additionalHours: 2, totalCharge: 1000, available: true });
     expect(JSON.stringify(quote)).not.toMatch(/unit"|assetCode/);
 
+    // Batch B: the customer requests; the shop approves.
+    const requestUrl = `/customer/reservations/${reservation.reference}/extension-requests`;
     const stale = await expectStatus(
-      customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
-        { endAt, quoteVersion: 'a'.repeat(64) },
-        idem(),
-      ),
+      customer.post(requestUrl, { endAt, quoteVersion: 'a'.repeat(64) }, idem()),
       409,
     );
     expect(stale.body.error.code).toBe('QUOTE_CHANGED');
 
     const k = key();
+    const requested = await expectStatus(
+      customer.post(requestUrl, { endAt, quoteVersion: quote.quoteVersion }, idem(k)),
+      201,
+    );
     const extended = await expectStatus(
-      customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
-        { endAt, quoteVersion: quote.quoteVersion },
-        idem(k),
-      ),
+      vendor.post(`/vendor/extension-requests/${requested.body.request.id}/approve`, {}),
       200,
     );
     expect(new Date(extended.body.reservation.endAt).toISOString()).toBe(endAt);
     expect(extended.body.reservation.extensions).toHaveLength(1);
     const replay = await expectStatus(
-      customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
-        { endAt, quoteVersion: quote.quoteVersion },
-        idem(k),
-      ),
+      customer.post(requestUrl, { endAt, quoteVersion: quote.quoteVersion }, idem(k)),
       200,
     );
     expect(replay.body.replayed).toBe(true);
@@ -841,12 +835,9 @@ describe('extensions', () => {
       200,
     );
     expect(quoted.body.quote.available).toBe(false);
+    const requestUrl = `/customer/reservations/${reservation.reference}/extension-requests`;
     const res = await expectStatus(
-      customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
-        { endAt, quoteVersion: quoted.body.quote.quoteVersion },
-        idem(),
-      ),
+      customer.post(requestUrl, { endAt, quoteVersion: quoted.body.quote.quoteVersion }, idem()),
       409,
     );
     expect(res.body.error.code).toBe('EXTENSION_CONFLICT');
@@ -858,12 +849,12 @@ describe('extensions', () => {
       }),
       200,
     );
+    const okRequest = await expectStatus(
+      customer.post(requestUrl, { endAt: ok, quoteVersion: q2.body.quote.quoteVersion }, idem()),
+      201,
+    );
     await expectStatus(
-      customer.post(
-        `/customer/reservations/${reservation.reference}/extend`,
-        { endAt: ok, quoteVersion: q2.body.quote.quoteVersion },
-        idem(),
-      ),
+      vendor.post(`/vendor/extension-requests/${okRequest.body.request.id}/approve`, {}),
       200,
     );
   });

@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { ACTIVE_MAINTENANCE, MaintenanceRecord } from '../operations/maintenance.model.js';
 import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
+import { signalInventoryAvailable } from './availabilitySignals.js';
 import { Equipment } from './equipment.model.js';
 import { EquipmentUnit, UNIT_STATUS_TRANSITIONS } from './unit.model.js';
 
@@ -72,6 +73,9 @@ export const unitsService = {
       new EquipmentUnit({ ...fields, equipment: equipmentId, statusChangedAt: new Date() }),
     );
     await recountUnits(equipmentId);
+    if (unit.status === 'available') {
+      await signalInventoryAvailable([equipmentId], { reason: 'unit_added' });
+    }
     return unit;
   },
 
@@ -174,6 +178,9 @@ export const unitsService = {
       return doc;
     });
     await recountUnits(updated.equipment);
+    if (status === 'available') {
+      await signalInventoryAvailable([updated.equipment], { reason: 'unit_returned_to_service' });
+    }
     return updated;
   },
 };

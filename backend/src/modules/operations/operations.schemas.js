@@ -65,6 +65,19 @@ const moneyIn = (label) =>
     reference: text('Reference', 100).default(''),
   });
 
+/**
+ * Batch B: optional proof that the customer is present (QR payload or manual code).
+ * Consumed in the same transaction as the checkout / return it confirms.
+ */
+export const handoverProofSchema = z
+  .strictObject({
+    token: z.string().trim().max(200).optional(),
+    code: z.string().trim().max(20).optional(),
+  })
+  .refine((v) => Boolean(v.token) !== Boolean(v.code), {
+    message: 'Give either the scanned QR code or the manual code',
+  });
+
 export const checkoutSchema = z.strictObject({
   units: z
     .array(
@@ -83,6 +96,7 @@ export const checkoutSchema = z.strictObject({
   notes: text('Notes', 1000).default(''),
   payment: moneyIn('Payment').optional(),
   deposit: moneyIn('Deposit').optional(),
+  handover: handoverProofSchema.optional(),
 });
 
 export const returnSchema = z.strictObject({
@@ -97,6 +111,7 @@ export const returnSchema = z.strictObject({
     )
     .min(1, 'Select at least one unit')
     .max(100),
+  handover: handoverProofSchema.optional(),
 });
 
 export const inspectionSchema = z
@@ -209,3 +224,61 @@ export const QUEUES = Object.freeze([
   'attention',
   'settlement',
 ]);
+
+// ---- Batch B: extension requests --------------------------------------------------
+
+const referenceShape = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^RF-[A-Z0-9]{6,10}$/, 'Invalid reference');
+
+export const extensionRequestParams = z.object({
+  reference: referenceShape,
+  requestId: objectId('request id'),
+});
+
+export const extensionRequestSchema = z.strictObject({
+  endAt: timestamp('New end time'),
+  quoteVersion: z.string().regex(/^[a-f0-9]{64}$/, 'Check the extension price first'),
+  note: text('Note', 500).default(''),
+});
+
+export const acceptRevisedSchema = z.strictObject({
+  quoteVersion: z.string().regex(/^[a-f0-9]{64}$/, 'Review the revised terms first'),
+});
+
+export const rejectRequestSchema = z.strictObject({
+  reason: required('Reason', 500),
+});
+
+export const extensionRequestListQuery = z.object({
+  status: z
+    .enum([
+      'open',
+      'all',
+      'pending',
+      'awaiting_customer',
+      'approved',
+      'rejected',
+      'withdrawn',
+      'expired',
+    ])
+    .default('open'),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const handoverVerifySchema = z
+  .strictObject({
+    token: z.string().trim().max(200).optional(),
+    reference: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^RF-[A-Z0-9]{6,10}$/, 'Invalid reference')
+      .optional(),
+    code: z.string().trim().max(20).optional(),
+  })
+  .refine((v) => (v.token ? !v.code && !v.reference : Boolean(v.code && v.reference)), {
+    message: 'Scan the QR code, or enter the rental reference and the code',
+  });
