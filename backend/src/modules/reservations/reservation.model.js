@@ -214,6 +214,8 @@ const extensionSchema = new mongoose.Schema({
   actorType: { type: String, enum: ['customer', 'vendor'], required: true },
   actor: { type: ObjectId, ref: 'User', required: true },
   idempotencyKey: { type: String, default: null },
+  // Batch B: the customer's extension request this extension approved (null = vendor-initiated).
+  request: { type: ObjectId, ref: 'ExtensionRequest', default: null },
   at: { type: Date, required: true },
 });
 

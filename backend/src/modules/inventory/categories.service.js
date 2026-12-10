@@ -2,6 +2,7 @@ import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
+import { signalInventoryAvailable } from './availabilitySignals.js';
 import { Category } from './category.model.js';
 import { Equipment } from './equipment.model.js';
 import { chooseSlug, slugInUse } from './slug.js';
@@ -117,6 +118,15 @@ export const categoriesService = {
       throw new ApiError(409, 'INVALID_STATE', 'Category is not archived');
     }
     category.set({ status: 'active', archivedAt: null });
-    return category.save();
+    const restored = await category.save();
+    const equipment = await Equipment.find(
+      { category: restored._id, status: 'active' },
+      { _id: 1 },
+    ).lean();
+    await signalInventoryAvailable(
+      equipment.map((e) => e._id),
+      { reason: 'category_restored' },
+    );
+    return restored;
   },
 };
