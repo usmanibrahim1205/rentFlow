@@ -385,6 +385,10 @@ const envSchema = z
     // handed back (and picked up again by F3 recovery). Kept below n8n's 15 s call timeout (S1),
     // so a waiting checkpoint never outlives the n8n request that made it.
     FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: z.coerce.number().int().min(0).max(10_000).default(10_000),
+    // Batch F closure: the most messages one n8n claim may hand out (W2's e-mail backlog sweep
+    // asks for up to 50). Bounded; each claim is further limited by the channel's remaining
+    // hourly/daily budget, so a larger batch can never exceed the provider caps.
+    N8N_CLAIM_MAX_BATCH: z.coerce.number().int().min(1).max(50).default(20),
     // Shared transport floor between ANY two WhatsApp provider requests (replies and
     // notifications alike), so the two policies together can never burst. The 30-second
     // proactive interval still applies to notifications on top of it.
