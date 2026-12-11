@@ -214,21 +214,26 @@ try {
       ['P1a', 'no NODE_ENV', { NODE_ENV: '' }, /NODE_ENV is not set/],
       ['P1b', 'production without TRUST_PROXY', { TRUST_PROXY: '' }, /TRUST_PROXY/],
       ['P1c', 'production with a weak secret', { JWT_SECRET: 'x'.repeat(40) }, /JWT_SECRET/],
+      // Batch F: sharp is now 0.35.6 (patched), so real (non-loopback) production passes the
+      // dependency guard (DEP-10A-01) and stops only because no database is running yet. The
+      // guard's refusal of an unpatched sharp is covered by tests/productionReadiness.test.js.
       [
         'P1d',
-        'real (non-loopback) production with the unpatched sharp',
+        'real (non-loopback) production: patched sharp passes the dependency guard, then the missing database stops it',
         {
           PRODUCTION_LOCAL_VERIFICATION: 'false',
           CLIENT_ORIGINS: 'https://rentals.rentflow-shop.app',
           APP_BASE_URL: 'https://rentals.rentflow-shop.app',
         },
-        /DEP-10A-01/,
+        /Could not connect to MongoDB/,
+        /DEP-10A-01|sharp/i,
       ],
     ];
-    for (const [id, label, overrides, pattern] of cases) {
+    for (const [id, label, overrides, pattern, forbidden] of cases) {
       const child = launch(process.execPath, [SERVER], { env: baseEnv(overrides) });
       const code = await Promise.race([child.exited, sleep(15_000).then(() => 'timeout')]);
-      record(id, `startup refused: ${label}`, code === 1 && pattern.test(child.output), {
+      const ok = code === 1 && pattern.test(child.output) && !forbidden?.test(child.output);
+      record(id, `startup refused: ${label}`, ok, {
         exitCode: code,
         message: child.output.trim().split('\n').slice(0, 3).join(' | '),
       });
@@ -299,7 +304,9 @@ try {
     'P5',
     'same origin: client route refresh gets the SPA; unknown API path stays JSON 404',
     spa.status === 200 &&
-      /<div id="root">/.test(spa.body) &&
+      // TanStack Start prerendered shell (there is no static <div id="root"> any more).
+      /<title>RentFlow<\/title>/.test(spa.body) &&
+      /src="\/assets\/[\w.-]+\.js"|href="\/assets\/index-[\w-]+\.js"/.test(spa.body) &&
       api404.status === 404 &&
       typeof api404.body === 'object',
     {
@@ -396,7 +403,10 @@ try {
   const delivered = await waitFor(
     async () => {
       const res = await vendor.get('/api/v1/vendor/automation/jobs?status=delivered');
-      return res.status === 200 && (res.body.items ?? []).length > 0 ? res.body.items.length : null;
+      // The booking's own notification, not the sign-up verification email (account security),
+      // which is delivered earlier and would let this pass before the booking reached a worker.
+      const booking = (res.body.items ?? []).filter((j) => !/^account_/.test(j.template ?? ''));
+      return res.status === 200 && booking.length > 0 ? booking.length : null;
     },
     { timeoutMs: 20_000 },
   );
@@ -452,7 +462,14 @@ try {
   await db
     .collection('reservations')
     .updateOne({ reference }, { $set: { holdExpiresAt: new Date(Date.now() - 60_000) } });
-  const job = await db.collection('notificationjobs').findOne({ status: 'delivered' });
+  // A delivered business notification is put back mid-flight as if its worker crashed BEFORE
+  // the provider call (no pre-send checkpoint), so it is safe to redeliver. Account-security
+  // jobs are excluded: their one-time challenge is already used, so they are (correctly)
+  // suppressed rather than resent. A crash AFTER the provider call is never redelivered
+  // automatically (`uncertain`); that path is covered by the worker and n8n test suites.
+  const job = await db
+    .collection('notificationjobs')
+    .findOne({ status: 'delivered', origin: { $ne: 'security' } }, { sort: { _id: 1 } });
   await db.collection('capturedmessages').deleteMany({ job: job._id });
   await db.collection('notificationjobs').updateOne(
     { _id: job._id },
@@ -464,6 +481,7 @@ try {
         claimToken: 'crashed',
         deliveredAt: null,
       },
+      $unset: { [`attempts.${job.attemptCount - 1}.providerCalledAt`]: '' },
     },
   );
 
@@ -502,6 +520,22 @@ try {
       holdStatus: expired?.status,
       recoveredJobAttempts: recovered?.attemptCount,
       capturedCopies: copies,
+      ...(!recovered && {
+        job: await db.collection('notificationjobs').findOne(
+          { _id: job._id },
+          {
+            projection: {
+              status: 1,
+              channel: 1,
+              owner: 1,
+              origin: 1,
+              lastError: 1,
+              nextAttemptAt: 1,
+              attempts: 1,
+            },
+          },
+        ),
+      }),
     },
   );
 
