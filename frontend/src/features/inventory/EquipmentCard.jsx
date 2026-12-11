@@ -64,32 +64,41 @@ export default function EquipmentCard({ item }) {
           </p>
         )}
 
+        {/* Batch F closure: dl > div > dt + dd (valid grouping; the icon sits inside the dt). */}
         <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
-          <div className="flex items-center gap-2">
-            <Box aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0 text-slate" />
-            <div className="flex flex-col-reverse">
-              <dt className="text-xs leading-4 text-muted">Units in service</dt>
-              <dd
-                className={`text-sm leading-5 font-semibold tabular-nums ${
-                  available ? 'text-ink' : 'text-danger-ink'
-                }`}
-              >
-                {available}
-              </dd>
-            </div>
+          <div className="relative flex flex-col-reverse justify-center pl-6">
+            <dt className="text-xs leading-4 text-muted">
+              <Box
+                aria-hidden="true"
+                strokeWidth={1.75}
+                className="absolute top-1/2 left-0 size-4 -translate-y-1/2 text-slate"
+              />
+              Units in service
+            </dt>
+            <dd
+              className={`text-sm leading-5 font-semibold tabular-nums ${
+                available ? 'text-ink' : 'text-danger-ink'
+              }`}
+            >
+              {available}
+            </dd>
           </div>
-          <div className="flex items-center gap-2">
-            <Wrench aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0 text-slate" />
-            <div className="flex flex-col-reverse">
-              <dt className="text-xs leading-4 text-muted">Maintenance</dt>
-              <dd
-                className={`text-sm leading-5 font-semibold tabular-nums ${
-                  maintenance ? 'text-warning-ink' : 'text-ink'
-                }`}
-              >
-                {maintenance}
-              </dd>
-            </div>
+          <div className="relative flex flex-col-reverse justify-center pl-6">
+            <dt className="text-xs leading-4 text-muted">
+              <Wrench
+                aria-hidden="true"
+                strokeWidth={1.75}
+                className="absolute top-1/2 left-0 size-4 -translate-y-1/2 text-slate"
+              />
+              Maintenance
+            </dt>
+            <dd
+              className={`text-sm leading-5 font-semibold tabular-nums ${
+                maintenance ? 'text-warning-ink' : 'text-ink'
+              }`}
+            >
+              {maintenance}
+            </dd>
           </div>
         </dl>
         {retired > 0 && <p className="mt-1.5 text-xs text-muted">{retired} retired</p>}

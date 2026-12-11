@@ -363,7 +363,7 @@ describe('design system primitives (Phase 9A)', () => {
       </dl>,
     );
     expect(screen.getByText('Overdue').tagName).toBe('DT');
-    expect(screen.getByRole('link', { name: 'Overdue: 2' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: '2 Overdue' }).getAttribute('href')).toBe(
       '/vendor/reservations',
     );
   });

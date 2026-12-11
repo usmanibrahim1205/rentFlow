@@ -216,14 +216,12 @@ export default function OperationsSettingsPage() {
         <ul className="divide-y divide-line">
           <ActionRow
             to="/vendor/automation?tab=reminders"
-            label="Automation → Reminders"
             leading={<IconTile icon={BellRing} size="sm" />}
             title="Reminder timing and waitlist cooldown"
             description="Automation → Reminders"
           />
           <ActionRow
             to="/vendor/account"
-            label="Profile"
             leading={<IconTile icon={UserRound} size="sm" />}
             title="Your name and account"
             description="Profile"

@@ -311,7 +311,9 @@ describe('customer timeline and documents', () => {
     expect(within(events).queryByText('Return due')).toBeNull();
     expect(screen.getByText(/recorded before detailed history was kept/)).toBeTruthy();
 
-    const link = await screen.findByRole('link', { name: /Download Invoice INV-2099-000001/ });
+    const link = await screen.findByRole('link', {
+      name: 'PDF — download Invoice INV-2099-000001',
+    });
     expect(link.getAttribute('href')).toMatch(
       /\/api\/v1\/customer\/reservations\/RF-ABC234\/documents\/INV-2099-000001\/pdf$/,
     );

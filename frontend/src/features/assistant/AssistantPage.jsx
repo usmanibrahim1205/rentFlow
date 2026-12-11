@@ -645,7 +645,10 @@ export default function AssistantPage() {
               <label htmlFor="assistant-input" className="sr-only">
                 Message the assistant
               </label>
-              <div className="flex items-end gap-2 rounded-xl border border-linen bg-porcelain p-1.5 pl-3.5 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)]">
+              <div
+                className="flex items-end gap-2 rounded-xl border border-linen bg-porcelain p-1.5 pl-3.5 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-forest"
+                data-focus-ring
+              >
                 <textarea
                   id="assistant-input"
                   ref={composerRef}

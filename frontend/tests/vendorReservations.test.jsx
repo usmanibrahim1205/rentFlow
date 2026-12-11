@@ -64,7 +64,7 @@ describe('vendor reservation list', () => {
     });
     renderApp('/vendor/reservations');
 
-    const row = (await screen.findByRole('link', { name: 'RF-ABC234' })).closest('tr');
+    const row = (await screen.findByRole('link', { name: /^RF-ABC234\b/ })).closest('tr');
     expect(within(row).getByText('Casey Customer')).toBeTruthy();
     expect(within(row).getByText('Awaiting confirmation')).toBeTruthy();
     expect(within(row).getByText(/53,200/)).toBeTruthy();
@@ -219,10 +219,10 @@ describe('vendor calendar', () => {
     });
     renderApp('/vendor/calendar?from=2099-01-01');
 
-    const confirmed = await screen.findByRole('link', { name: 'RF-ABC234' });
+    const confirmed = await screen.findByRole('link', { name: /^RF-ABC234\b/ });
     expect(confirmed.getAttribute('href')).toBe(`/vendor/reservations/${RID}`);
     expect(confirmed.className).toMatch(/bg-ink/);
-    expect(screen.getByRole('link', { name: 'RF-PEND22' }).className).toMatch(/border-dashed/);
+    expect(screen.getByRole('link', { name: /^RF-PEND22\b/ }).className).toMatch(/border-dashed/);
     // Starts one day into a 14-day range, lasts two days.
     expect(parseFloat(confirmed.style.left)).toBeCloseTo(100 / 14, 3);
     expect(parseFloat(confirmed.style.width)).toBeCloseTo(200 / 14, 3);

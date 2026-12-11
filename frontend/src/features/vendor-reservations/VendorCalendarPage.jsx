@@ -368,7 +368,6 @@ export default function VendorCalendarPage() {
                           <Link
                             key={booking.reservationId}
                             to={`/vendor/reservations/${booking.reservationId}`}
-                            aria-label={booking.reference}
                             aria-describedby={`bar-${unit.id}-${booking.reservationId}`}
                             title={`${booking.reference} · ${booking.customerName} · ${formatDateTime(booking.startAt)} → ${formatDateTime(booking.endAt)} PKT`}
                             className={`absolute top-2.5 flex h-9 items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs font-medium whitespace-nowrap shadow-card transition-[filter,box-shadow] duration-(--duration-fast) hover:shadow-card-hover hover:brightness-[0.97] focus-visible:z-10 ${kind.style}`}

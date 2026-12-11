@@ -121,12 +121,13 @@ describe('vendor dashboard', () => {
     expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: 'RF-LATE01' })).toBeTruthy();
     expect(screen.getByText('Unit CAM-001 is on maintenance hold')).toBeTruthy();
-    // Phase R1: each operational count is a row linking to its queue, named "label: count".
-    const overdue = screen.getByRole('link', { name: 'Overdue rentals: 1' });
+    // Phase R1: each operational count is a row linking to its queue. Batch F closure: the
+    // name is the row's visible content ("label description count", WCAG 2.5.3).
+    const overdue = screen.getByRole('link', { name: /^Overdue rentals .* 1$/ });
     expect(overdue.getAttribute('href')).toBe('/vendor/reservations?queue=overdue&status=all');
-    expect(screen.getByRole('link', { name: 'Awaiting confirmation: 2' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Returns due today: 3' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Open maintenance: 4' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Awaiting confirmation 2\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Returns due today .* 3$/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Open maintenance .* 4$/ })).toBeTruthy();
     // Non-zero urgent signals are listed under "Requires attention".
     const attention = screen
       .getByRole('heading', { name: 'Requires attention' })
