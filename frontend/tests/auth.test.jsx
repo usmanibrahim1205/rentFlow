@@ -38,6 +38,48 @@ describe('session restoration', () => {
   });
 });
 
+describe('session check resilience (Batch F closure)', () => {
+  it('a rate-limited session check is retried, not treated as a sign-out', async () => {
+    let calls = 0;
+    const fetchMock = mockApi({
+      'GET /auth/me': () => {
+        calls += 1;
+        return calls === 1
+          ? { status: 429, body: { error: { code: 'RATE_LIMITED', message: 'Too many requests' } } }
+          : { body: { user: customerUser } };
+      },
+    });
+    const { router } = renderApp('/account');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'), {
+      timeout: 4000,
+    });
+    expect(
+      (await screen.findAllByText(customerUser.fullName, {}, { timeout: 4000 })).length,
+    ).toBeGreaterThan(0);
+    expect(callsTo(fetchMock, 'GET /auth/me').length).toBe(2);
+    expect(router.state.location.pathname).not.toBe('/login');
+  });
+
+  it('a server that keeps failing shows a retry, never the sign-in page', async () => {
+    let healthy = false;
+    mockApi({
+      'GET /auth/me': () =>
+        healthy
+          ? { body: { user: customerUser } }
+          : { status: 503, body: { error: { code: 'UNAVAILABLE', message: 'Restarting' } } },
+    });
+    const { router } = renderApp('/account');
+    const alert = await screen.findByRole('alert', {}, { timeout: 8000 });
+    expect(alert.textContent).toMatch(/Could not load your session/);
+    expect(router.state.location.pathname).toBe('/account');
+
+    healthy = true;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    expect((await screen.findAllByText(customerUser.fullName)).length).toBeGreaterThan(0);
+    expect(router.state.location.pathname).toBe('/account');
+  }, 15_000);
+});
+
 describe('customer sign-in', () => {
   it('signs in through the API with a CSRF token and returns to the requested page', async () => {
     let signedIn = false;
