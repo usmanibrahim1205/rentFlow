@@ -160,10 +160,12 @@ test.describe.serial('vendor inventory and customer catalogue', () => {
     await page.getByRole('link', { name: new RegExp(RENAMED) }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: RENAMED })).toBeVisible();
-    await expect(page.getByText('Refundable security deposit')).toBeVisible();
-    await expect(page.getByText(/50,000/)).toBeVisible();
-    await expect(page.getByText('33 MP full-frame')).toBeVisible();
+    await expect(page.getByText('Refundable security deposit', { exact: true })).toBeVisible();
+    await expect(page.getByText('Rs 50,000', { exact: true })).toBeVisible();
     await expect(page.getByText('Spare battery')).toBeVisible();
+    // Specifications live in their own tab on the redesigned detail page.
+    await page.getByRole('tab', { name: /^Specifications/ }).click();
+    await expect(page.getByText('33 MP full-frame')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Rent this equipment' })).toBeVisible();
     await expect(page.getByAltText(RENAMED)).toBeVisible();
 

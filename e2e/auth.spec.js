@@ -33,7 +33,7 @@ test.describe('customer', () => {
   }) => {
     const email = await registerCustomer(page);
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByText(email, { exact: true })).toBeVisible();
 
     const cookie = await sessionCookie(context);
     expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });

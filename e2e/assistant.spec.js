@@ -89,7 +89,7 @@ async function reserveApi(page, slug, startAt, endAt) {
 async function send(page, text) {
   const box = page.getByLabel('Message the assistant');
   await box.fill(text);
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 const lastAnswer = (page) =>
   page
@@ -152,7 +152,7 @@ test.describe('AI assistant (mock provider)', () => {
     await page
       .getByLabel('Message the assistant')
       .fill('Build a rental package for interview recording');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const bundle = lastAnswer(page).getByRole('region', { name: 'Suggested bundle' });
     await expect(bundle).toBeVisible();
     await expect(bundle.getByText(/not a shop package and not a reservation/)).toBeVisible();
@@ -203,7 +203,7 @@ test.describe('AI assistant (mock provider)', () => {
     await expect(
       page.getByText(/Using context: your rental cart · 1 cart item\(s\) · rental dates/),
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const section = lastAnswer(page).getByRole('region', { name: 'Possibly missing essentials' });
     await expect(section.getByText('Memory card')).toBeVisible();
     await expect(section.getByText(/Compatibility not confirmed/).first()).toBeVisible();
@@ -224,7 +224,7 @@ test.describe('AI assistant (mock provider)', () => {
     await page.goto(`/equipment/${camera.slug}`);
     await page.getByLabel('Compare with').selectOption(budget.slug);
     await page.getByRole('link', { name: 'Compare', exact: true }).click();
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const table = lastAnswer(page).getByRole('table');
     await expect(table.getByRole('columnheader', { name: camera.name })).toBeVisible();
     await expect(table.getByRole('row', { name: /Video/ })).toContainText('Unknown');
@@ -263,7 +263,7 @@ test.describe('AI assistant (mock provider)', () => {
     await page.goto('/rental');
     await expect(page.getByText(/Not everything is available for these dates/)).toBeVisible();
     await page.getByRole('link', { name: `Find alternatives to ${camera.name}` }).click();
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const alternatives = lastAnswer(page).getByRole('region', { name: 'Alternatives' });
     await expect(alternatives.getByRole('link', { name: budget.name })).toBeVisible();
     await expect(alternatives.getByText('Available for the checked dates')).toBeVisible();
@@ -284,7 +284,7 @@ test.describe('AI assistant (mock provider)', () => {
 
     await page.goto(`/account/reservations/${reference}`);
     await page.getByRole('link', { name: 'Get rental support' }).click();
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const answer = lastAnswer(page);
     await expect(
       answer.getByText(`Reservation ${reference} is pending confirmation.`),

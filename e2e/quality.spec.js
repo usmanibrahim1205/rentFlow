@@ -388,9 +388,18 @@ async function tabTo(page, name, { role, max = 120 } = {}) {
         )
           return null;
         const style = getComputedStyle(el);
+        // Stretched links (catalogue tiles) draw the ring on their ::after overlay, which covers
+        // the whole card; it must be a real, rendered outline too.
+        const after = getComputedStyle(el, '::after');
+        // Composite controls (the assistant composer) draw it on a container marked
+        // `data-focus-ring`.
+        const box = el.parentElement?.closest('[data-focus-ring]');
+        const ring = (cs) => cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
         return {
-          visible: el.matches(':focus-visible') && style.outlineStyle !== 'none',
-          detail: `${el.tagName} "${label.slice(0, 60)}" outline=${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+          visible:
+            el.matches(':focus-visible') &&
+            (ring(style) || ring(after) || (box && ring(getComputedStyle(box)))),
+          detail: `${el.tagName} "${label.slice(0, 60)}" outline=${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}; ::after outline=${after.outlineStyle} ${after.outlineWidth}`,
         };
       },
       { target: name, role },
@@ -417,7 +426,9 @@ test('3a. keyboard: a customer browses, books, opens the rental and asks the ass
   // Wait for the filtered results to finish rendering before moving focus through them.
   await customer.waitForLoadState('networkidle');
   await expect(customer.getByRole('link', { name: LONG_NAME })).toBeVisible();
-  await tabTo(customer, `/${run}/`); // the tile link contains the item name
+  // The tile link contains the item name; the redesign's wishlist button before it is named
+  // "Save <item> to your wishlist", so skip past it.
+  await tabTo(customer, `/^(?!Save ).*${run}/`);
   await customer.keyboard.press('Enter');
   await expect(customer.getByRole('heading', { level: 1 })).toContainText(run);
   const start = Date.now() + 40 * day;
