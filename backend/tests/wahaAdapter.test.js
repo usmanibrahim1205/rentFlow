@@ -75,6 +75,10 @@ describe('phone numbers and message ids', () => {
     expect(wahaChatId('+92 300-1234567')).toBe('923001234567@c.us');
     expect(wahaChatId('03001234567')).toBeNull(); // national format: ambiguous, refused
     expect(wahaChatId('+12')).toBeNull();
+    // Batch F: a privacy-id chat is answered at its LID, never at a guessed number.
+    expect(wahaChatId('lid:123456789012345')).toBe('123456789012345@lid');
+    expect(wahaChatId('lid:12ab')).toBeNull();
+    expect(wahaChatId('123456789012345@lid')).toBeNull();
     expect(wahaChatId('+92300123456789012')).toBeNull();
     expect(wahaChatId('923001234567@c.us')).toBeNull();
     expect(wahaChatId('')).toBeNull();

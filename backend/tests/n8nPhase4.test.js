@@ -117,7 +117,12 @@ async function isolate() {
   );
   await AutomationControl.updateOne(
     { _id: 'delivery' },
-    { $set: { 'pacing.whatsapp.nextAllowedAt': null } },
+    {
+      $set: {
+        'pacing.whatsapp.nextAllowedAt': null,
+        'pacing.whatsapp.transportNextAllowedAt': null,
+      },
+    },
   );
 }
 
