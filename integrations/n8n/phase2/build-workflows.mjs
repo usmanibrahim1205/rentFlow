@@ -1863,12 +1863,15 @@ function w2() {
     }),
     set('Event', { source: ['string', 'sweep'] }, [880, 0]),
     execute('Route (S2)', 'S2', [1100, 0]),
+    // Batch F closure: the e-mail backlog sweep asks for up to 50. RentFlow hands out at most
+    // N8N_CLAIM_MAX_BATCH (default 20), oldest first, never more than the channel's remaining
+    // hourly/daily budget; Brevo sends stay sequential (S4, one at a time).
     apiRequest(
       'Claim email request',
       {
         method: 'POST',
         pathExpr: '/jobs/claim',
-        bodyExpr: "({ limit: 5, channels: ['email'], origin: 'dispatch' })",
+        bodyExpr: "({ limit: 50, channels: ['email'], origin: 'dispatch' })",
       },
       [660, 250],
     ),
