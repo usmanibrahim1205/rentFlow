@@ -31,7 +31,9 @@ export const CHALLENGES_PER_HOUR = 5;
 export const LINK_FAILURES_PER_HOUR = 5;
 const HOUR = 3600_000;
 
-export const maskedPhone = (last4) => (last4 ? `•••• ${last4}` : null);
+/** The masked chat identity shown to the account owner (Batch F: privacy ids are labelled). */
+export const maskedPhone = (last4, idKind = 'phone') =>
+  last4 ? (idKind === 'lid' ? `private WhatsApp ID •••• ${last4}` : `•••• ${last4}`) : null;
 
 export async function audit(fields, now = new Date()) {
   try {
@@ -80,7 +82,7 @@ export function createLinkingService({ env }) {
       link: active
         ? {
             status: 'active',
-            phone: maskedPhone(active.phoneLast4),
+            phone: maskedPhone(active.phoneLast4, active.idKind),
             linkedAt: active.linkedAt,
             expiresAt: active.expiresAt,
           }
@@ -91,7 +93,10 @@ export function createLinkingService({ env }) {
             status: pendingOpen.status,
             expiresAt:
               pendingOpen.status === 'issued' ? pendingOpen.expiresAt : pendingOpen.confirmBy,
-            phone: pendingOpen.status === 'claimed' ? maskedPhone(pendingOpen.phoneLast4) : null,
+            phone:
+              pendingOpen.status === 'claimed'
+                ? maskedPhone(pendingOpen.phoneLast4, pendingOpen.idKind)
+                : null,
           }
         : null,
     };
@@ -210,6 +215,7 @@ export function createLinkingService({ env }) {
         user: user._id,
         contact: challenge.contact,
         phoneLast4: challenge.phoneLast4,
+        idKind: challenge.idKind ?? 'phone',
         challenge: challenge._id,
         linkedAt: now,
         expiresAt: new Date(now.getTime() + linkLifetimeMs),
@@ -386,6 +392,7 @@ export function createLinkingService({ env }) {
           status: 'claimed',
           contact: contact._id,
           phoneLast4: contact.phoneLast4,
+          idKind: contact.idKind ?? 'phone',
           claimedAt: now,
           confirmBy: new Date(now.getTime() + CONFIRM_WINDOW_MS),
         },

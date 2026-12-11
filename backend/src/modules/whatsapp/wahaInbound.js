@@ -6,11 +6,12 @@
  * F1 as an early pre-filter (so n8n drops junk before calling RentFlow). It must not use
  * imports or closures.
  *
- * Only ordinary one-to-one text messages from a phone-number chat id are accepted.
+ * Only ordinary one-to-one text messages are accepted, from a phone-number chat id or (Batch F)
+ * a WhatsApp privacy id (`…@lid`). A LID is kept as its own identity (`lid:<id>`): it is never
+ * converted into, or matched with, a phone number.
  * Everything else is ignored with a reason (never an error the sender could observe):
  * the connected account's own messages, other events (including `message.any`, which
- * also carries our own messages), groups, broadcasts, status updates, channels, LID
- * senders, media, empty or malformed messages, stale or future-dated messages, and
+ * also carries our own messages), groups, broadcasts, status updates, channels, media, empty or malformed messages, stale or future-dated messages, and
  * sessions that are not allowlisted.
  */
 export function normalizeWahaEvent(envelope, options) {
@@ -50,9 +51,9 @@ export function normalizeWahaEvent(envelope, options) {
     return ignore('BROADCAST');
   }
   if (/@newsletter$/.test(from)) return ignore('CHANNEL_MESSAGE');
-  if (/@lid$/.test(from)) return ignore('UNSUPPORTED_SENDER');
-  const sender = /^([1-9]\d{7,14})@(c\.us|s\.whatsapp\.net)$/.exec(from);
-  if (!sender) return ignore('UNSUPPORTED_SENDER');
+  const lid = /^(\d{6,25})@lid$/.exec(from);
+  const sender = lid ? null : /^([1-9]\d{7,14})@(c\.us|s\.whatsapp\.net)$/.exec(from);
+  if (!sender && !lid) return ignore('UNSUPPORTED_SENDER');
 
   const dataType = p._data && typeof p._data.type === 'string' ? p._data.type : null;
   const type = typeof p.type === 'string' ? p.type : null;
@@ -79,8 +80,11 @@ export function normalizeWahaEvent(envelope, options) {
       providerMessageId: id,
       eventId: typeof envelope.id === 'string' ? envelope.id.slice(0, 100) : null,
       session,
-      chatId: `${sender[1]}@c.us`,
-      phone: `+${sender[1]}`,
+      chatId: lid ? `${lid[1]}@lid` : `${sender[1]}@c.us`,
+      phone: lid ? null : `+${sender[1]}`,
+      lid: lid ? lid[1] : null,
+      // The address replies go to: the phone, or the LID itself (WAHA replies to `<id>@lid`).
+      address: lid ? `lid:${lid[1]}` : `+${sender[1]}`,
       text,
       truncated: cleaned.length > text.length,
       providerTimestamp: new Date(providerTs).toISOString(),

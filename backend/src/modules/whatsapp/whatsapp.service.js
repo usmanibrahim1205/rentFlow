@@ -22,7 +22,9 @@ import { WhatsappContact, WhatsappInbound, WhatsappLink, WhatsappTurn } from './
  *   n8n F2 ──► processInbound (per-contact lease lock; the contact's pending messages in
  *                              sequence order; commands; limits; ONE AI turn for consecutive
  *                              texts; reply job) — idempotent: a repeat returns the result
- *   n8n F3 ──► /jobs/claim origin "conversation" → S5X → existing checkpoint → WAHA
+ *   n8n F1 ──► /jobs/claim origin "conversation" + jobId (event-driven, right after processing)
+ *              → S5X → checkpoint (conversational policy, shared transport gate) → WAHA
+ *   n8n F3 ──► the same claim without jobId: recovery of replies F1 did not deliver
  *
  * The sender's identity is the WhatsApp chat proven by WAHA's HMAC; the account behind it
  * exists only through an active, re-validated link. The model never chooses either.
@@ -103,7 +105,10 @@ export function createWhatsappService({ env, assistant }) {
     const m = normalized.message;
     // Bot-loop protection: the session's own number, or a message id we sent ourselves.
     const me = typeof envelope.me?.id === 'string' ? envelope.me.id.replace(/@.*/, '') : null;
-    if (me && `+${me}` === m.phone) return ignored('OWN_NUMBER');
+    if (me && m.phone && `+${me}` === m.phone) return ignored('OWN_NUMBER');
+    if (me && m.lid && envelope.me?.lid && String(envelope.me.lid).replace(/@.*/, '') === m.lid) {
+      return ignored('OWN_NUMBER');
+    }
     if (await NotificationJob.exists({ providerMessageId: m.providerMessageId })) {
       return ignored('OWN_MESSAGE');
     }
@@ -122,15 +127,18 @@ export function createWhatsappService({ env, assistant }) {
       return ignored('QUEUE_FULL', { ref });
     }
 
-    const hash = phoneHash(env, m.phone);
+    // Batch F: the chat identity is the phone (`+92…`) or, for a privacy-id sender, `lid:<id>`.
+    // The two namespaces never mix and a LID is never turned into a phone number.
+    const hash = phoneHash(env, m.address);
     let contact = await WhatsappContact.findOneAndUpdate(
       { phoneHash: hash },
       {
         $set: { lastInboundAt: now, session: m.session },
         $setOnInsert: {
           phoneHash: hash,
-          phone: sealPhone(env, m.phone),
-          phoneLast4: m.phone.slice(-4),
+          phone: sealPhone(env, m.address),
+          phoneLast4: m.address.slice(-4),
+          idKind: m.lid ? 'lid' : 'phone',
           firstSeenAt: now,
         },
       },
@@ -257,7 +265,27 @@ export function createWhatsappService({ env, assistant }) {
       await unlock(inbound.contact, lock.token);
     }
     inbound = await WhatsappInbound.findById(id).lean();
-    return { ...result(inbound), duplicate: false };
+    return { ...result(inbound), duplicate: false, replyJobIds: await waitingReplies(inbound) };
+  }
+
+  /**
+   * Batch F — event-driven delivery: the replies of this chat that wait to be sent now, in
+   * order. F1 claims each by id straight after processing (no one-minute schedule). Anything
+   * F1 misses is picked up by F3, the recovery sweep.
+   */
+  async function waitingReplies(inbound) {
+    const jobs = await NotificationJob.find(
+      {
+        origin: 'conversation',
+        'conversation.contact': inbound.contact,
+        status: 'pending',
+      },
+      { _id: 1 },
+    )
+      .sort({ 'conversation.seq': 1, _id: 1 })
+      .limit(5)
+      .lean();
+    return jobs.map((j) => String(j._id));
   }
 
   async function processContact(contact, now) {
@@ -464,7 +492,7 @@ export function createWhatsappService({ env, assistant }) {
           now,
         );
         const messages = {
-          claimed: `Almost done. Go back to RentFlow on the website and confirm the connection for the number ending ${contact.phoneLast4}. If you did not request this, ignore this message.`,
+          claimed: `Almost done. Go back to RentFlow on the website and confirm the connection for the ${contact.idKind === 'lid' ? 'private WhatsApp ID' : 'number'} ending ${contact.phoneLast4}. If you did not request this, ignore this message.`,
           invalid:
             'That code is not valid or has expired. Create a new code in your RentFlow account settings and send it as: LINK XXXX-XXXX',
           locked:

@@ -124,7 +124,7 @@ export function createN8nRoutes({ env, notifier = null, whatsapp = null }) {
     legacy('delivery'),
     validate({ body: n8nClaimSchema }),
     async (req, res) => {
-      const { limit, channels, templates, eventId, origin } = req.body;
+      const { limit, channels, templates, eventId, origin, jobId } = req.body;
       const { items, blocked } = await claimMessages({
         env,
         limit,
@@ -132,6 +132,7 @@ export function createN8nRoutes({ env, notifier = null, whatsapp = null }) {
         templates,
         eventId,
         origin,
+        jobId,
       });
       res.json({ items, blocked });
     },
@@ -191,7 +192,7 @@ export function createN8nRoutes({ env, notifier = null, whatsapp = null }) {
         ['dispatch', 'security', 'conversation'].includes(job.origin) &&
         job.channel === 'whatsapp'
       ) {
-        await settleWhatsappSlot(job, result);
+        await settleWhatsappSlot(job, result, { env });
       }
       // Phase 4: a provider message id proves acceptance only, never delivery. The job's
       // provider status starts at `accepted`; only a receipt can move it to delivered.
