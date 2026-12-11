@@ -3,6 +3,8 @@ import { createServer } from 'node:http';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { createProviders } from '../src/modules/automation/providers.js';
 import {
   BusinessEvent,
   Notification,
@@ -1125,6 +1127,83 @@ describe('message claims and the pre-send checkpoint', () => {
     const after = await NotificationJob.findById(item.jobId).lean();
     expect(after.attemptCount).toBe(attemptsBefore);
     await updateDeliveryControl({ pacing: { whatsapp: { maxPerHour: 40 } } }, { env: ctx.env });
+  });
+});
+
+describe('backlog sweep throughput (Batch F closure)', () => {
+  it('a large claim is bounded by N8N_CLAIM_MAX_BATCH and the remaining hourly budget, oldest first', async () => {
+    await isolate();
+    const customer = await newCustomer({ whatsapp: false });
+    const jobIds = [];
+    for (let i = 0; i < 4; i += 1) {
+      const event = await readyEvent(customer);
+      await claimAndDispatch(event, ['email']);
+      const job = await NotificationJob.findOne({ event: event._id, channel: 'email' }).lean();
+      // A backlog: every job is due, oldest first.
+      await NotificationJob.updateOne(
+        { _id: job._id },
+        { $set: { nextAttemptAt: new Date(Date.now() - (10 - i) * 60_000) } },
+      );
+      jobIds.push(String(job._id));
+    }
+    const claim = (limit, app) =>
+      expectStatus(
+        n8n('post', '/jobs/claim', { limit, channels: ['email'], origin: 'dispatch' }, { app }),
+        200,
+      );
+    const release = (items) =>
+      NotificationJob.updateMany(
+        { _id: op({ $in: items.map((i) => i.jobId) }) },
+        { $set: { status: 'pending', leaseUntil: null, claimToken: null } },
+      );
+
+    // 1. The operator's batch bound: a request for 50 gets at most N8N_CLAIM_MAX_BATCH.
+    const small = createApp(Object.freeze({ ...ctx.env, N8N_CLAIM_MAX_BATCH: 3 }), {
+      providers: createProviders(ctx.env),
+    });
+    const bounded = await claim(50, small);
+    expect(bounded.body.items.map((i) => i.jobId)).toEqual(jobIds.slice(0, 3));
+    await release(bounded.body.items);
+
+    // 2. The provider cap: only the remaining hourly budget is handed out, never more, and the
+    // rest stays queued (not claimed, no attempt used).
+    const [row] = await NotificationJob.aggregate([
+      {
+        $match: {
+          channel: 'email',
+          owner: 'n8n',
+          origin: { $ne: 'conversation' },
+          'attempts.providerCalledAt': { $gte: new Date(Date.now() - 3_600_000) },
+        },
+      },
+      { $unwind: '$attempts' },
+      { $match: { 'attempts.providerCalledAt': { $gte: new Date(Date.now() - 3_600_000) } } },
+      { $count: 'n' },
+    ]);
+    const sentLastHour = row?.n ?? 0;
+    await updateDeliveryControl(
+      { pacing: { email: { maxPerHour: sentLastHour + 2 } } },
+      { env: ctx.env },
+    );
+    try {
+      const capped = await claim(50);
+      expect(capped.body.items.map((i) => i.jobId)).toEqual(jobIds.slice(0, 2));
+      expect(capped.body.blocked.email).toMatchObject({ reason: 'CHANNEL_BUDGET_USED' });
+      const waiting = await NotificationJob.find({ _id: op({ $in: jobIds.slice(2) }) }).lean();
+      expect(waiting.map((j) => j.status)).toEqual(['pending', 'pending']);
+      // While those two are in flight, a second claim gets nothing (no overshoot).
+      const second = await claim(50);
+      expect(second.body.items).toEqual([]);
+      await release(capped.body.items);
+    } finally {
+      await updateDeliveryControl({ pacing: { email: { maxPerHour: 100 } } }, { env: ctx.env });
+    }
+
+    // 3. Without a binding cap the default batch (20) covers the whole backlog in one run.
+    const all = await claim(50);
+    expect(all.body.items.map((i) => i.jobId)).toEqual(jobIds);
+    await release(all.body.items);
+    await isolate();
   });
 });
 

@@ -107,7 +107,9 @@ export const automationSettingsSchema = z.strictObject({
 
 export const n8nClaimSchema = z
   .strictObject({
-    limit: z.number().int().min(1).max(20).default(5),
+    // Batch F closure: up to 50 requested; RentFlow clamps to N8N_CLAIM_MAX_BATCH and the
+    // channel's remaining hourly/daily budget.
+    limit: z.number().int().min(1).max(50).default(5),
     channels: z
       .array(z.enum(['email', 'whatsapp']))
       .max(2)
