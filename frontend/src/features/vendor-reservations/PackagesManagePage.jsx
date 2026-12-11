@@ -1,24 +1,34 @@
-import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArchiveRestore,
+  ChevronDown,
+  ExternalLink,
+  Package as PackageIcon,
+  Pencil,
+  Plus,
+  X,
+} from 'lucide-react';
+import { useId, useState } from 'react';
 import Link from '../../components/ui/Link.jsx';
-import LoadingState from '../../components/feedback/LoadingState.jsx';
+import LoadingState, { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import Button from '../../components/ui/Button.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
-import DataTable from '../../components/ui/DataTable.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
+import FilterTabs from '../../components/ui/FilterTabs.jsx';
 import IconButton from '../../components/ui/IconButton.jsx';
+import IconTile from '../../components/ui/IconTile.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { buttonClass, controlStyles } from '../../components/ui/styles.js';
 import { formatPKR, RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { useResource } from '../../lib/useResource.js';
 import { inventoryApi } from '../inventory/inventory.api.js';
+import { primaryImage } from '../inventory/images.js';
+import { EquipmentImage, WorkspaceHeader } from '../inventory/ui.jsx';
 import { vendorReservationsApi } from './vendorReservations.api.js';
 
 let rowSeq = 0;
@@ -39,6 +49,13 @@ function validatePackageForm({ name, components }) {
   return errors;
 }
 
+/** "2 models · 5 units" — models and units are never conflated. */
+function compositionLabel(components) {
+  const models = components.length;
+  const units = components.reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+  return `${models} equipment model${models === 1 ? '' : 's'} · ${units} unit${units === 1 ? '' : 's'}`;
+}
+
 /** What the package will contain, before saving — listed rates only, never a quote. */
 function Composition({ rows, options }) {
   const chosen = rows
@@ -51,19 +68,20 @@ function Composition({ rows, options }) {
     0,
   );
   return (
-    <section
-      aria-label="Package contents"
-      className="border-l-2 border-line-strong bg-sunken px-4 py-3"
-    >
-      <p className="type-label text-ink">This package will contain</p>
-      <ul className="mt-2 space-y-1 text-sm">
+    <section aria-label="Package contents" className="rounded-lg bg-sunken/60 px-4 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm font-semibold text-ink">This package will contain</p>
+        <p className="text-xs text-muted tabular-nums">{compositionLabel(chosen)}</p>
+      </div>
+      <ul className="mt-2 divide-y divide-line text-sm">
         {chosen.map((c) => (
-          <li key={c.rowId} className="flex justify-between gap-4">
+          <li key={c.rowId} className="flex items-center justify-between gap-4 py-1.5">
             <span className="min-w-0 break-words">
-              {Number(c.quantity) || 0} × {c.item?.name ?? 'Unknown item'}
+              <span className="font-semibold tabular-nums">{Number(c.quantity) || 0} ×</span>{' '}
+              {c.item?.name ?? 'Unknown item'}
             </span>
             {c.item?.pricing && (
-              <span className="shrink-0 text-ink-soft tabular-nums">
+              <span className="shrink-0 text-xs text-ink-soft tabular-nums">
                 {formatPKR(c.item.pricing.dailyRate)}/day each
               </span>
             )}
@@ -71,7 +89,7 @@ function Composition({ rows, options }) {
         ))}
       </ul>
       {listed && (
-        <p className="mt-2 type-caption text-ink-soft">
+        <p className="mt-2 text-xs leading-5 text-ink-soft">
           Listed daily rates add up to {formatPKR(total)} per day. Customers are quoted the sum of
           these items for their exact dates, with availability checked for the whole package.
         </p>
@@ -150,11 +168,19 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
         onChange={(e) => setDescription(e.target.value)}
         error={errors.description}
       />
-      <fieldset className="space-y-3">
-        <legend className="type-label text-ink">Included equipment</legend>
-        <p className="type-caption text-muted">
-          One row per item; use the quantity for several units of the same item.
+      <fieldset className="space-y-3 border-t border-line pt-4">
+        <legend className="float-left text-sm font-semibold text-ink">Included equipment</legend>
+        <p className="clear-left pt-0.5 text-xs text-muted">
+          One row per equipment model; use the quantity for several units of the same model.
         </p>
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-[2.5rem_minmax(0,1fr)_5rem_2.5rem] gap-2 text-xs text-muted sm:grid"
+        >
+          <span />
+          <span>Equipment model</span>
+          <span>Units</span>
+        </div>
         <FormMessage>{errors.components}</FormMessage>
         <ul className="space-y-3">
           {rows.map((row, index) => {
@@ -162,8 +188,13 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
             return (
               <li
                 key={row.rowId}
-                className="grid grid-cols-[minmax(0,1fr)_5rem_2.5rem] items-start gap-2"
+                className="grid grid-cols-[2.5rem_minmax(0,1fr)_5rem_2.5rem] items-start gap-2"
               >
+                <EquipmentImage
+                  image={primaryImage(options.find((o) => o.id === row.equipment)?.images)}
+                  className="size-10 rounded-md"
+                  iconClassName="size-4"
+                />
                 <div className="min-w-0">
                   <select
                     aria-label={`Item ${index + 1}`}
@@ -230,9 +261,148 @@ function PackageForm({ pkg, equipmentOptions, onSubmit, onCancel }) {
   );
 }
 
-/** `/vendor/packages`: create, edit, archive and restore rental packages. */
+const VISIBLE_ROWS = 4;
+
+/** One rental package: name, status, composition rows and its actions. */
+function PackageCard({ pkg, imageFor, act, onEdit }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const extra = pkg.components.length - VISIBLE_ROWS;
+  const rows = expanded ? pkg.components : pkg.components.slice(0, VISIBLE_ROWS);
+  const archived = pkg.status === 'archived';
+
+  return (
+    <article
+      aria-labelledby={`package-${pkg.id}`}
+      className={`flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5 ${
+        archived ? 'bg-sunken/30' : ''
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <IconTile icon={PackageIcon} size="md" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3
+              id={`package-${pkg.id}`}
+              className="text-base leading-6 font-semibold tracking-[-0.01em] break-words text-ink"
+            >
+              {pkg.name}
+            </h3>
+            <StatusBadge status={pkg.status}>{RECORD_STATUS_LABELS[pkg.status]}</StatusBadge>
+          </div>
+          <p className="text-xs text-muted tabular-nums">{compositionLabel(pkg.components)}</p>
+        </div>
+      </div>
+      {pkg.description && (
+        <p className="mt-3 line-clamp-2 text-[0.8125rem] leading-5 break-words text-ink-soft">
+          {pkg.description}
+        </p>
+      )}
+      {!pkg.bookable && pkg.status === 'active' && (
+        <p className="mt-3">
+          <StatusBadge tone="warning" wrap>
+            Hidden: an item is archived
+          </StatusBadge>
+        </p>
+      )}
+
+      <div className="mt-3 border-t border-line pt-2">
+        <p className="sr-only">Included equipment</p>
+        <ul id={listId} className="divide-y divide-line">
+          {rows.map((c) => (
+            <li key={c.equipment.id} className="flex items-center gap-3 py-2">
+              <EquipmentImage
+                image={imageFor(c.equipment.id)}
+                className="size-9 shrink-0 rounded-md"
+                iconClassName="size-3.5"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-ink" title={c.equipment.name ?? undefined}>
+                  {c.equipment.name ?? 'Missing item'}
+                </p>
+                {c.equipment.name && !c.equipment.bookable && (
+                  <p className="text-xs text-warning-ink">Not bookable</p>
+                )}
+              </div>
+              <span className="shrink-0 rounded-md bg-sunken px-2 py-0.5 text-xs font-semibold text-ink tabular-nums">
+                <span className="sr-only">Quantity </span>× {c.quantity}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {extra > 0 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={listId}
+            onClick={() => setExpanded((v) => !v)}
+            className="mt-1 inline-flex min-h-8 items-center gap-1 text-[0.8125rem] font-medium text-ink-soft hover:text-ink [&_svg]:size-4"
+          >
+            {expanded ? 'Show fewer' : `Show ${extra} more`}
+            <ChevronDown
+              aria-hidden="true"
+              className={`transition-transform ${expanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+        {pkg.status === 'active' && pkg.bookable && (
+          <Link
+            to={`/packages/${pkg.slug}`}
+            className={`${buttonClass('ghost', 'sm')} min-h-9 mr-auto`}
+          >
+            <ExternalLink aria-hidden="true" />
+            View in catalogue
+          </Link>
+        )}
+        <button
+          type="button"
+          className={`${buttonClass('secondary', 'sm')} min-h-9`}
+          aria-label={`Edit ${pkg.name}`}
+          aria-haspopup="dialog"
+          onClick={onEdit}
+        >
+          <Pencil aria-hidden="true" />
+          Edit
+        </button>
+        {archived ? (
+          <button
+            type="button"
+            className={`${buttonClass('secondary', 'sm')} min-h-9`}
+            onClick={() =>
+              act(() => vendorReservationsApi.restorePackage(pkg.id), `“${pkg.name}” restored.`)
+            }
+          >
+            <ArchiveRestore aria-hidden="true" />
+            Restore
+          </button>
+        ) : (
+          <ConfirmButton
+            variant="small"
+            confirmLabel="Archive"
+            onConfirm={() =>
+              act(() => vendorReservationsApi.archivePackage(pkg.id), `“${pkg.name}” archived.`)
+            }
+          >
+            Archive
+          </ConfirmButton>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * `/vendor/packages` (Phase R4): rental packages as bundle cards — each lists
+ * its equipment models with the quantity of each — plus create, edit, archive
+ * and restore. Packages hold no stock of their own; availability is checked
+ * on the included equipment for the customer's dates.
+ */
 export default function PackagesManagePage() {
   const [editing, setEditing] = useState(null); // 'new' | package id | null
+  const [filter, setFilter] = useState('all');
   const [notice, setNotice] = useState({ tone: 'success', text: '' });
   const list = useResource(
     (signal) => vendorReservationsApi.packages('all', { signal }).then((r) => r.items),
@@ -257,127 +427,85 @@ export default function PackagesManagePage() {
     }
   }
 
-  const editingPackage = list.data?.find((p) => p.id === editing);
-  const columns = [
-    {
-      key: 'name',
-      header: 'Package',
-      width: '28%',
-      render: (pkg) => (
-        <div className="min-w-0">
-          <p className="font-medium break-words text-ink">{pkg.name}</p>
-          {pkg.status === 'active' && pkg.bookable && (
-            <Link
-              to={`/packages/${pkg.slug}`}
-              className="type-caption underline underline-offset-4"
-            >
-              View in catalogue
-            </Link>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'contents',
-      header: 'Contents',
-      render: (pkg) => (
-        <ul className="space-y-0.5">
-          {pkg.components.map((c) => (
-            <li key={c.equipment.id} className="break-words">
-              {c.quantity} × {c.equipment.name ?? 'Missing item'}
-              {c.equipment.name && !c.equipment.bookable && (
-                <span className="text-warning-ink"> — not bookable</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (pkg) => (
-        <div className="flex flex-wrap gap-1">
-          <StatusBadge status={pkg.status}>{RECORD_STATUS_LABELS[pkg.status]}</StatusBadge>
-          {!pkg.bookable && pkg.status === 'active' && (
-            <StatusBadge tone="warning" wrap>
-              Hidden: an item is archived
-            </StatusBadge>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'actions',
-      header: <span className="sr-only">Actions</span>,
-      align: 'right',
-      render: (pkg) => (
-        <div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className={buttonClass('secondary', 'sm')}
-            aria-label={`Edit ${pkg.name}`}
-            onClick={() => setEditing(pkg.id)}
-          >
-            Edit
-          </button>
-          {pkg.status === 'active' ? (
-            <ConfirmButton
-              variant="small"
-              confirmLabel="Archive"
-              onConfirm={() =>
-                act(() => vendorReservationsApi.archivePackage(pkg.id), `“${pkg.name}” archived.`)
-              }
-            >
-              Archive
-            </ConfirmButton>
-          ) : (
-            <button
-              type="button"
-              className={buttonClass('secondary', 'sm')}
-              onClick={() =>
-                act(() => vendorReservationsApi.restorePackage(pkg.id), `“${pkg.name}” restored.`)
-              }
-            >
-              Restore
-            </button>
-          )}
-        </div>
-      ),
-    },
-  ];
+  // Thumbnails come from the active equipment already loaded for the form;
+  // anything not in that list shows the neutral placeholder.
+  const imageFor = (id) => primaryImage(equipment.data?.find((e) => e.id === id)?.images);
+  const all = list.data ?? [];
+  const counts = {
+    all: all.length,
+    active: all.filter((p) => p.status === 'active').length,
+    archived: all.filter((p) => p.status === 'archived').length,
+  };
+  const shown = all.filter((p) => filter === 'all' || p.status === filter);
+  const editingPackage = all.find((p) => p.id === editing);
 
   return (
-    <div className="pb-12">
-      <PageHeader
+    <div className="space-y-5 pt-6 pb-10 sm:pt-7">
+      <WorkspaceHeader
         title="Rental packages"
-        meta={
-          <span>
-            Bundles of existing equipment, booked from real stock. Archiving hides a package from
-            customers; existing reservations keep it.
-          </span>
-        }
+        description="Bundles of existing equipment, booked from real stock. Archiving hides a package from customers; existing reservations keep it."
         actions={
-          <Button icon={Plus} onClick={() => setEditing('new')} aria-haspopup="dialog">
+          <Button
+            variant="accent"
+            icon={Plus}
+            className="flex-1 sm:flex-none"
+            onClick={() => setEditing('new')}
+            aria-haspopup="dialog"
+          >
             New package
           </Button>
         }
       />
 
-      <div className="mb-4 empty:hidden">
+      <div className="empty:hidden">
         <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
       </div>
+
+      {list.data && all.length > 0 && (
+        <FilterTabs
+          label="Show"
+          items={['all', 'active', 'archived'].map((value) => ({
+            value,
+            label: `${value === 'all' ? 'All' : RECORD_STATUS_LABELS[value]} (${counts[value]})`,
+          }))}
+          value={filter}
+          onChange={setFilter}
+          className="border-b border-line"
+        />
+      )}
 
       {list.status === 'error' && !list.data ? (
         <LoadError error={list.error} onRetry={list.reload} what="packages" />
       ) : !list.data ? (
-        <LoadingState label="Loading packages" />
-      ) : list.data.length === 0 ? (
-        <EmptyState title="No packages yet">
+        <div aria-busy="true" className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          <p role="status" className="sr-only">
+            Loading packages…
+          </p>
+          {[0, 1].map((n) => (
+            <Skeleton key={n} className="h-56 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : all.length === 0 ? (
+        <EmptyState icon={PackageIcon} title="No packages yet">
           Create a bundle such as “Wedding photography kit”.
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState compact title="No packages here">
+          Nothing matches this filter.
+        </EmptyState>
       ) : (
-        <DataTable caption="Packages" columns={columns} rows={list.data} minWidth="44rem" />
+        <ul aria-label="Packages" className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {shown.map((pkg) => (
+            <li key={pkg.id} className="min-w-0">
+              <PackageCard
+                pkg={pkg}
+                imageFor={imageFor}
+                act={act}
+                onEdit={() => setEditing(pkg.id)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
 
       <Dialog
@@ -385,6 +513,7 @@ export default function PackagesManagePage() {
         onClose={() => setEditing(null)}
         size="lg"
         title={editing === 'new' ? 'New package' : `Edit ${editingPackage?.name ?? 'package'}`}
+        description="Choose existing equipment models and how many units of each the package includes."
       >
         {editing &&
           (!equipment.data ? (

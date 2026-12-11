@@ -81,7 +81,17 @@ export const AiMessage = mongoose.models.AiMessage ?? mongoose.model('AiMessage'
  */
 const requestLogSchema = new mongoose.Schema(
   {
-    user: { type: ObjectId, ref: 'User', required: true },
+    // Batch E: absent only for a public (unlinked) WhatsApp sender, identified by waContact.
+    user: {
+      type: ObjectId,
+      ref: 'User',
+      default: null,
+      required() {
+        return !this.waContact;
+      },
+    },
+    waContact: { type: ObjectId, ref: 'WhatsappContact', default: undefined },
+    channel: { type: String, enum: ['web', 'whatsapp'], default: 'web' },
     // customer_assistant | inspection_analysis | maintenance_analysis | business_insights | analytics_question
     feature: { type: String, default: 'customer_assistant' },
     provider: { type: String, required: true },

@@ -7,7 +7,13 @@ import '../inventory/category.model.js'; // registers Category for populate()
 import { Equipment } from '../inventory/equipment.model.js';
 import { EquipmentUnit } from '../inventory/unit.model.js';
 import { RentalPackage } from '../packages/package.model.js';
-import { blockingFilter, freeUnits, isBookable, overlapFilter } from './availability.js';
+import {
+  blockingFilter,
+  dailyAvailability,
+  freeUnits,
+  isBookable,
+  overlapFilter,
+} from './availability.js';
 import { billableHours, MAX_RENTAL_HOURS, priceLine, quoteVersion, totals } from './pricing.js';
 import { Reservation, RESERVATION_TRANSITIONS } from './reservation.model.js';
 import { getOperationalSettings, policySnapshot } from '../operations/settings.model.js';
@@ -578,70 +584,38 @@ export function createReservationService({ holdMinutes = 30 } = {}) {
     return { status };
   }
 
-  /** Availability of every unit of one equipment item, per business day (aggregate). */
-  async function customerCalendar(equipment, month, now = new Date()) {
+  /**
+   * Customer calendar for one month (Batch A): equipment (`perSet` 1) or a package (its
+   * components), for `quantity` sets. Delegates to the availability engine's
+   * `dailyAvailability`, with the configured turnaround buffer — the same rules a
+   * booking is checked against. Unbookable listings show every day as unavailable.
+   */
+  async function customerCalendar(
+    { demand, bookable },
+    month,
+    { quantity = 1, now = new Date() } = {},
+  ) {
     const days = daysOfMonth(month);
-    const rangeStart = businessMidnight(days[0]);
-    const rangeEnd = businessMidnight(nextDay(days.at(-1)));
-    const units = isBookable(equipment)
-      ? await EquipmentUnit.find(
-          { equipment: equipment._id, status: 'available' },
-          { _id: 1 },
-        ).lean()
-      : [];
-    const bookings = units.length
-      ? await Reservation.find(
-          {
-            allocatedUnits: op({ $in: units.map((u) => u._id) }),
-            ...overlapFilter(rangeStart, rangeEnd),
-            ...blockingFilter(now),
-          },
-          { allocatedUnits: 1, startAt: 1, endAt: 1 },
-        ).lean()
-      : [];
-
-    const busyByUnit = new Map(units.map((u) => [String(u._id), []]));
-    for (const booking of bookings) {
-      for (const unit of booking.allocatedUnits) {
-        busyByUnit.get(String(unit))?.push([booking.startAt.getTime(), booking.endAt.getTime()]);
-      }
-    }
-
-    return days.map((date) => {
-      const dayStart = businessMidnight(date).getTime();
-      const dayEnd = businessMidnight(nextDay(date)).getTime();
-      let freeAllDay = 0;
-      let freeSomeOfDay = 0;
-      for (const intervals of busyByUnit.values()) {
-        const overlapping = intervals
-          .filter(([s, e]) => s < dayEnd && e > dayStart)
-          .map(([s, e]) => [Math.max(s, dayStart), Math.min(e, dayEnd)])
-          .sort((a, b) => a[0] - b[0]);
-        if (overlapping.length === 0) {
-          freeAllDay += 1;
-          continue;
-        }
-        let cursor = dayStart;
-        let gap = false;
-        for (const [s, e] of overlapping) {
-          if (s > cursor) gap = true;
-          cursor = Math.max(cursor, e);
-        }
-        if (gap || cursor < dayEnd) freeSomeOfDay += 1;
-      }
-      const past = dayEnd <= now.getTime();
-      return {
-        date,
-        availableUnits: freeAllDay,
-        status: past
-          ? 'past'
-          : freeAllDay > 0
-            ? 'available'
-            : freeSomeOfDay > 0
-              ? 'partial'
-              : 'unavailable',
-      };
-    });
+    const dayBounds = (date) => [
+      businessMidnight(date).getTime(),
+      businessMidnight(nextDay(date)).getTime(),
+    ];
+    return dailyAvailability({
+      demand: bookable ? demand : [],
+      days,
+      dayBounds,
+      quantity,
+      now,
+      bufferMs: await bufferMsFor(),
+    }).then((rows) =>
+      bookable
+        ? rows
+        : rows.map((row) => ({
+            ...row,
+            status: row.status === 'past' ? 'past' : 'unavailable',
+            availableSets: 0,
+          })),
+    );
   }
 
   return {

@@ -1,6 +1,8 @@
+import { ImagePlus, Star, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { inventoryApi } from './inventory.api.js';
@@ -10,13 +12,18 @@ import {
   MAX_IMAGES,
 } from './validation.js';
 
-/** Upload, reorder (primary) and remove product images. */
+/**
+ * Upload, choose the primary, and remove product images. Every change is sent
+ * to the server immediately (there is no separate save). File type, size and
+ * count are checked before upload; the server re-checks them.
+ */
 export default function ImageManager({ equipment, onChange }) {
   const inputRef = useRef(null);
   const [problems, setProblems] = useState([]);
   const [uploading, setUploading] = useState(null); // "2 of 3" progress label
   const { images } = equipment;
   const remaining = MAX_IMAGES - images.length;
+  const full = remaining <= 0;
 
   async function handleFiles(fileList) {
     const files = [...fileList];
@@ -56,6 +63,32 @@ export default function ImageManager({ equipment, onChange }) {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-sunken/60 px-3 py-2.5">
+        <p className="text-xs text-ink-soft">
+          JPEG, PNG or WebP, up to 5 MB each.{' '}
+          <span className="font-medium text-ink tabular-nums">
+            {images.length} of {MAX_IMAGES} used.
+          </span>
+        </p>
+        <label
+          className={`${buttonClass('secondary', 'sm')} min-h-9 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus ${
+            full || uploading ? 'pointer-events-none opacity-60' : ''
+          }`}
+        >
+          <ImagePlus aria-hidden="true" />
+          {uploading ? `Uploading ${uploading}…` : 'Upload photos'}
+          <input
+            ref={inputRef}
+            type="file"
+            accept={ACCEPTED_TYPES.join(',')}
+            multiple
+            className="sr-only"
+            disabled={full || Boolean(uploading)}
+            onChange={(event) => handleFiles(event.target.files)}
+          />
+        </label>
+      </div>
+
       {problems.length > 0 && (
         <FormMessage>
           {problems.map((problem) => (
@@ -67,32 +100,41 @@ export default function ImageManager({ equipment, onChange }) {
       )}
 
       {images.length === 0 ? (
-        <p className="text-sm text-muted">
-          No photos yet. The first photo becomes the primary image.
+        <p className="rounded-lg border border-dashed border-line-strong/60 px-4 py-8 text-center text-sm text-muted">
+          No photos yet. The first photo becomes the primary image; customers see a neutral
+          placeholder until then.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
           {images.map((image, index) => (
-            <li key={image.id} className="space-y-2">
-              <div className="relative aspect-[4/3] overflow-hidden rounded border border-line bg-canvas">
+            <li
+              key={image.id}
+              className={`flex flex-col overflow-hidden rounded-lg border bg-surface ${
+                image.isPrimary ? 'border-primary' : 'border-line'
+              }`}
+            >
+              <div className="relative aspect-[4/3] bg-sunken">
                 <img
                   src={assetUrl(image.url)}
                   alt={`${equipment.name} photo ${index + 1}`}
+                  loading="lazy"
                   className="size-full object-cover"
                 />
                 {image.isPrimary && (
-                  <span className="absolute top-2 left-2 rounded bg-ink px-1.5 py-0.5 text-xs text-canvas">
-                    Primary
+                  <span className="absolute top-2 left-2">
+                    <StatusBadge tone="accent">Primary</StatusBadge>
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5 border-t border-line p-2">
                 {!image.isPrimary && (
                   <button
                     type="button"
-                    className={buttonClass('secondary', 'sm')}
+                    className={buttonClass('ghost', 'sm')}
+                    aria-label={`Make photo ${index + 1} primary`}
                     onClick={() => run(() => inventoryApi.makePrimaryImage(equipment.id, image.id))}
                   >
+                    <Star aria-hidden="true" />
                     Make primary
                   </button>
                 )}
@@ -101,6 +143,7 @@ export default function ImageManager({ equipment, onChange }) {
                   confirmLabel="Remove"
                   onConfirm={() => run(() => inventoryApi.removeImage(equipment.id, image.id))}
                 >
+                  <Trash2 aria-hidden="true" />
                   Remove
                 </ConfirmButton>
               </div>
@@ -108,26 +151,6 @@ export default function ImageManager({ equipment, onChange }) {
           ))}
         </ul>
       )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <label
-          className={`${buttonClass('secondary')} cursor-pointer ${remaining <= 0 || uploading ? 'pointer-events-none opacity-60' : ''}`}
-        >
-          {uploading ? `Uploading ${uploading}…` : 'Upload photos'}
-          <input
-            ref={inputRef}
-            type="file"
-            accept={ACCEPTED_TYPES.join(',')}
-            multiple
-            className="sr-only"
-            disabled={remaining <= 0 || Boolean(uploading)}
-            onChange={(event) => handleFiles(event.target.files)}
-          />
-        </label>
-        <p className="text-xs text-muted">
-          JPEG, PNG or WebP, up to 5 MB each. {images.length} of {MAX_IMAGES} used.
-        </p>
-      </div>
     </div>
   );
 }

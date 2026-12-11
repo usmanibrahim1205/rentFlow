@@ -1,0 +1,246 @@
+{
+  "id": "RfW5Waitlist0000",
+  "name": "RentFlow W5 · waitlist-evaluator",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0257-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0245-0000-4000-8000-000000000000",
+      "name": "waitlist-evaluator request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0241-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0242-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/waitlist/evaluate",
+              "type": "string"
+            },
+            {
+              "id": "a-0243-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({}) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0244-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0246-0000-4000-8000-000000000000",
+      "name": "Run (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0250-0000-4000-8000-000000000000",
+      "name": "Outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0247-0000-4000-8000-000000000000",
+              "name": "ok",
+              "value": "={{ $json.ok }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a-0248-0000-4000-8000-000000000000",
+              "name": "result",
+              "value": "={{ $json.data }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0249-0000-4000-8000-000000000000",
+              "name": "code",
+              "value": "={{ $json.code }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0255-0000-4000-8000-000000000000",
+      "name": "Heartbeat request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0251-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0252-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/health",
+              "type": "string"
+            },
+            {
+              "id": "a-0253-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ kind: 'workflow', name: 'waitlist-evaluator', state: 'healthy', checkedAt: $now.toISO(), executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0254-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0256-0000-4000-8000-000000000000",
+      "name": "Heartbeat (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "waitlist-evaluator request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "waitlist-evaluator request": {
+      "main": [
+        [
+          {
+            "node": "Run (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run (S1)": {
+      "main": [
+        [
+          {
+            "node": "Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat request": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

@@ -1,16 +1,21 @@
 import {
   ArrowUp,
-  CalendarClock,
+  Check,
   Columns2,
   History,
   LifeBuoy,
   PackagePlus,
+  PartyPopper,
   Plus,
   Replace,
+  RotateCcw,
   Search,
+  CalendarPlus,
   Trash2,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { useAuth } from '../auth/AuthContext.js';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
@@ -21,11 +26,17 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
 import IconButton from '../../components/ui/IconButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import { controlStyles } from '../../components/ui/styles.js';
 import { useResource } from '../../lib/useResource.js';
-import { aiApi, SOURCE_LABELS } from './assistant.api.js';
-import StructuredAnswer from './StructuredAnswer.jsx';
+import { aiApi } from './assistant.api.js';
+import AssistantAvatar from './AssistantAvatar.jsx';
+import { AssistantMessage, ThinkingRow, UserBubble } from './MessageParts.jsx';
+import { useAssistantChat } from './chat/AssistantChatContext.js';
+import {
+  conversationActivated,
+  conversationDeleted,
+  isConversationDeleted,
+  isConversationGone,
+} from './chat/conversationLifecycle.js';
 
 // Starter prompts only PREFILL the composer (the customer reviews and sends).
 // Each maps to an existing assistant capability; nothing here is AI output.
@@ -42,6 +53,12 @@ const STARTERS = [
     context: { intent: 'package' },
   },
   {
+    icon: PartyPopper,
+    label: 'Plan an event',
+    prompt: 'Help me plan the equipment for my event: ',
+    context: { intent: 'event' },
+  },
+  {
     icon: Columns2,
     label: 'Compare equipment',
     prompt: 'Compare two cameras for interview work and tell me the trade-offs.',
@@ -54,6 +71,11 @@ const STARTERS = [
     context: { intent: 'alternatives' },
   },
   {
+    icon: CalendarPlus,
+    label: 'Request a rental',
+    prompt: 'I want to rent ',
+  },
+  {
     icon: LifeBuoy,
     label: 'Get help with my rental',
     prompt: 'What is the status of my reservations?',
@@ -63,6 +85,7 @@ const STARTERS = [
 
 const CONTEXT_LABELS = {
   package: 'package builder',
+  event: 'event planner',
   missing_essentials: 'your rental cart',
   compare: 'equipment comparison',
   alternatives: 'alternatives',
@@ -84,68 +107,60 @@ function describeContext(context) {
   return parts.join(' · ');
 }
 
-/** Small monochrome assistant mark (a lime dot on carbon) — no orbs or gradients. */
-function AssistantMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="hidden size-7 shrink-0 items-center justify-center rounded-sm bg-carbon font-display text-sm font-semibold text-on-inverse sm:flex"
-    >
-      r<span className="text-lime">.</span>
-    </span>
-  );
-}
+// What the assistant can actually do (assistant.service tools) — shown in the
+// intro panel. Nothing here is a capability the API does not provide.
+const CAPABILITIES = [
+  'Equipment recommendations',
+  'Package building and comparisons',
+  'Availability and pricing',
+  'Rental requests you confirm',
+  'Your rentals, charges and deposits',
+];
 
-function Message({ message, onFollowUp }) {
-  if (message.role === 'user') {
-    return (
-      <li className="flex justify-end">
-        <div
-          dir="auto"
-          className="max-w-[min(85%,36rem)] rounded-lg bg-sunken px-4 py-2.5 text-[0.9375rem] break-words whitespace-pre-line text-ink"
-        >
-          <span className="sr-only">You: </span>
-          {message.text}
-        </div>
-      </li>
-    );
-  }
+/** Intro panel: what Ask RentFlow is and what it can do. */
+function Intro({ compact = false }) {
   return (
-    <li className="flex max-w-full gap-3">
-      <AssistantMark />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="font-medium text-ink">RentFlow assistant</span>
-          {message.source && (
-            <StatusBadge tone={message.source === 'gemini' ? 'neutral' : 'warning'} wrap>
-              {SOURCE_LABELS[message.source] ?? message.source}
-            </StatusBadge>
-          )}
-          {message.status === 'degraded' && (
-            <StatusBadge tone="neutral" wrap>
-              Unverified answer withheld
-            </StatusBadge>
-          )}
-        </div>
-        <p
-          dir="auto"
-          className="mt-1.5 max-w-reading text-[0.9375rem] leading-relaxed break-words whitespace-pre-line"
-        >
-          {message.text}
-        </p>
-        <StructuredAnswer answer={message} onFollowUp={onFollowUp} />
-      </div>
-    </li>
+    <div className="rounded-xl border border-sf-lime-soft bg-sf-lime-wash p-5">
+      <AssistantAvatar size="lg" state="welcome" />
+      {/* The page's h1 lives in the conversation column (screen-reader only on desktop). */}
+      <p
+        aria-hidden="true"
+        className="mt-4 font-manrope text-[1.375rem] leading-tight font-bold tracking-[-0.01em] text-ink"
+      >
+        Ask RentFlow
+      </p>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+        Quick answers about equipment, packages, pricing and availability — grounded in the real
+        catalogue and your own records.
+      </p>
+      {!compact && (
+        <ul className="mt-4 space-y-2 text-[0.8125rem] text-ink" aria-label="What it can help with">
+          {CAPABILITIES.map((c) => (
+            <li key={c} className="flex items-center gap-2.5">
+              <Check aria-hidden="true" strokeWidth={2.2} className="size-3.5 text-forest" />
+              {c}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 text-xs text-muted">
+        It can prepare a rental request for you to review and confirm. It can’t cancel, change or
+        pay for anything.
+      </p>
+    </div>
   );
 }
 
 /** Conversation list (desktop sidebar and phone drawer share it). */
 function ConversationList({ conversations, activeId, onOpen, onDelete, onNew }) {
   return (
-    <div className="space-y-4">
-      <Button icon={Plus} className="w-full" onClick={onNew}>
+    <div className="space-y-3">
+      <Button icon={Plus} className="w-full rounded-lg" onClick={onNew}>
         New conversation
       </Button>
+      <h2 className="px-1 pt-1 text-[0.6875rem] font-bold tracking-[0.14em] text-muted uppercase">
+        Recent
+      </h2>
       {conversations.status === 'error' ? (
         <LoadError
           error={conversations.error}
@@ -170,10 +185,10 @@ function ConversationList({ conversations, activeId, onOpen, onDelete, onNew }) 
                   onClick={() => onOpen(c.id)}
                   aria-current={active ? 'true' : undefined}
                   title={c.title}
-                  className={`min-h-9 min-w-0 flex-1 truncate border-l-2 px-2.5 text-left text-sm ${
+                  className={`min-h-9 min-w-0 flex-1 truncate rounded-md px-3 text-left text-sm transition-colors ${
                     active
-                      ? 'border-ink bg-surface font-medium text-ink'
-                      : 'border-transparent text-ink-soft hover:bg-hover hover:text-ink'
+                      ? 'bg-sf-lime-soft font-semibold text-forest'
+                      : 'text-ink-soft hover:bg-sf-hover hover:text-ink'
                   }`}
                 >
                   {c.title}
@@ -208,7 +223,16 @@ export default function AssistantPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const incoming = location.state?.assistant ?? null;
-  const [activeId, setActiveId] = useState(null);
+  const { user } = useAuth();
+  const uid = user?.id ?? 'anon';
+  const queryClient = useQueryClient();
+  const chat = useAssistantChat();
+  // The floating chat's "Open full view" hands over its conversation; otherwise the page
+  // continues the mini chat's current one. Never a deleted conversation.
+  const [activeId, setActiveId] = useState(() => {
+    const id = incoming?.conversationId ?? chat?.conversationId ?? null;
+    return id && !isConversationDeleted(id) ? id : null;
+  });
   const [draft, setDraft] = useState(incoming?.prompt ?? '');
   const [context, setContext] = useState(incoming?.context ?? null);
   const [pending, setPending] = useState(null); // { text } while waiting
@@ -221,19 +245,42 @@ export default function AssistantPage() {
   const endRef = useRef(null);
   const composerRef = useRef(null);
   const atBottom = useRef(true);
+  const [unseen, setUnseen] = useState(false);
 
   const status = useResource(
     (signal) => aiApi.status({ signal }).then((r) => r.status),
     'ai-status',
   );
+  // Keys carry the account: cached data can never be shown to another account.
   const conversations = useResource(
     (signal) => aiApi.list({ limit: 30 }, { signal }).then((r) => r.items),
-    `ai-conversations-${listVersion}`,
+    `ai-conversations-${uid}-${listVersion}`,
   );
   const history = useResource(
-    (signal) => (activeId ? aiApi.get(activeId, { signal }) : Promise.resolve(null)),
-    `ai-history-${activeId}`,
+    (signal) =>
+      activeId
+        ? aiApi.get(activeId, { signal }).catch((error) => {
+            // Deleted elsewhere (another tab or window): forget it in both interfaces.
+            if (!isConversationGone(error)) throw error;
+            conversationDeleted(activeId, { userId: user?.id });
+            conversations.reload();
+            return { gone: activeId };
+          })
+        : Promise.resolve(null),
+    `ai-history-${uid}-${activeId}`,
   );
+  // The conversation shown: never one that turned out to be deleted.
+  const shownId = activeId && history.data?.gone !== activeId ? activeId : null;
+
+  // The mini chat follows the conversation open here (one shared lifecycle).
+  useEffect(() => {
+    conversationActivated(activeId);
+  }, [activeId]);
+
+  function forget(id) {
+    conversationDeleted(id, { userId: user?.id });
+    queryClient.removeQueries({ queryKey: ['resource', `ai-history-${uid}-${id}`] });
+  }
 
   // Consume the router state once so a reload does not re-prefill.
   useEffect(() => {
@@ -246,6 +293,7 @@ export default function AssistantPage() {
     const onScroll = () => {
       const doc = document.documentElement;
       atBottom.current = window.innerHeight + window.scrollY >= doc.scrollHeight - 160;
+      if (atBottom.current) setUnseen(false);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -253,36 +301,59 @@ export default function AssistantPage() {
 
   // Messages shown: the loaded history, or what this page received since
   // (whichever is newer — a slow history load never hides a fresh answer).
-  const loaded =
-    history.data && history.data.conversation.id === activeId ? history.data.messages : [];
-  const local = thread.id === activeId ? thread.messages : [];
+  const loaded = shownId && history.data?.conversation?.id === shownId ? history.data.messages : [];
+  const local = shownId && thread.id === shownId ? thread.messages : [];
   const messages = local.length >= loaded.length ? local : loaded;
 
   useEffect(() => {
     if (atBottom.current) endRef.current?.scrollIntoView?.({ block: 'end' });
+    else if (messages.length) {
+      const id = requestAnimationFrame(() => setUnseen(true));
+      return () => cancelAnimationFrame(id);
+    }
   }, [messages.length, pending]);
 
   const enabled = status.data?.enabled;
   const maxChars = status.data?.maxMessageChars ?? 2000;
-  const activeTitle = conversations.data?.find((c) => c.id === activeId)?.title;
+  const activeTitle = shownId ? conversations.data?.find((c) => c.id === shownId)?.title : null;
 
   async function send(text = draft, ctx = context) {
     const clean = text.trim();
     if (!clean || pending) return; // one request at a time: no duplicate sends
     setFailure(null);
     setPending({ text: clean });
-    setAnnouncement('The assistant is checking the catalogue…');
+    setAnnouncement('The assistant is thinking…');
     atBottom.current = true;
     try {
-      let id = activeId;
-      if (!id) {
-        const created = await aiApi.create({});
-        id = created.conversation.id;
-        setThread({ id, messages: [] });
-        setActiveId(id);
+      let id = activeId && !isConversationDeleted(activeId) ? activeId : null;
+      let base = id ? messages : [];
+      let result;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (!id) {
+          const created = await aiApi.create({});
+          id = created.conversation.id;
+          setThread({ id, messages: [] });
+          setActiveId(id);
+        }
+        try {
+          result = await aiApi.send(id, { text: clean, ...(ctx && { context: ctx }) });
+          break;
+        } catch (error) {
+          // Deleted meanwhile (another tab): forget it and use a new conversation.
+          if (attempt === 0 && isConversationGone(error)) {
+            forget(id);
+            id = null;
+            base = [];
+            continue;
+          }
+          throw error;
+        }
       }
-      const result = await aiApi.send(id, { text: clean, ...(ctx && { context: ctx }) });
-      setThread({ id, messages: [...(id === activeId ? messages : []), ...result.messages] });
+      // A late answer for a conversation deleted while it was on its way is dropped.
+      if (isConversationDeleted(id)) return;
+      const next = [...base, ...result.messages];
+      setThread({ id, messages: next });
+      conversationActivated(id, next);
       setDraft('');
       setContext(null);
       setListVersion((v) => v + 1);
@@ -313,7 +384,13 @@ export default function AssistantPage() {
   }
 
   async function remove(conversation) {
-    await aiApi.remove(conversation.id);
+    try {
+      await aiApi.remove(conversation.id);
+    } catch (error) {
+      if (!isConversationGone(error)) throw error; // already gone: still forget it
+    }
+    // Both interfaces drop it at once: cached history, remembered id, mini chat state.
+    forget(conversation.id);
     if (conversation.id === activeId) startNew();
     setListVersion((v) => v + 1);
   }
@@ -337,7 +414,7 @@ export default function AssistantPage() {
   const list = (
     <ConversationList
       conversations={conversations}
-      activeId={activeId}
+      activeId={shownId}
       onOpen={open}
       onDelete={setToDelete}
       onNew={startNew}
@@ -346,40 +423,48 @@ export default function AssistantPage() {
 
   return (
     <div
-      className={`grid gap-8 pt-6 pb-4 sm:pt-8 lg:gap-12 ${enabled ? 'lg:grid-cols-[15rem_minmax(0,1fr)]' : ''}`}
+      className={`grid gap-6 pt-4 pb-4 sm:pt-6 lg:gap-8 ${enabled ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : 'lg:grid-cols-[17rem_minmax(0,1fr)]'}`}
     >
-      {/* With the provider unavailable, no conversation controls are offered. */}
-      {enabled && (
-        <aside
-          aria-label="Conversation history"
-          className="hidden lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto"
-        >
-          {list}
-        </aside>
-      )}
+      <aside
+        aria-label="About Ask RentFlow"
+        className="rf-scrollbar-hidden hidden space-y-5 lg:sticky lg:top-[calc(var(--sf-header-h)+1.5rem)] lg:block lg:max-h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+      >
+        <Intro />
+        {/* With the provider unavailable, no conversation controls are offered. */}
+        {enabled && <nav aria-label="Conversation history">{list}</nav>}
+      </aside>
 
-      <section aria-labelledby="assistant-heading" className="flex min-h-[60dvh] min-w-0 flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
-          <div className="min-w-0">
-            <p className="type-overline text-muted">RentFlow AI</p>
-            <h1
-              id="assistant-heading"
-              className="mt-1 font-display text-2xl font-semibold tracking-tight"
-            >
-              Ask RentFlow
-            </h1>
-            {activeTitle && (
-              <p className="mt-0.5 truncate text-sm text-ink-soft" title={activeTitle}>
-                {activeTitle}
+      <section
+        aria-labelledby="assistant-heading"
+        className="flex min-h-[calc(100dvh-var(--sf-header-h)-3rem)] min-w-0 flex-col"
+      >
+        <h1 id="assistant-heading" className="sr-only">
+          Ask RentFlow
+        </h1>
+        {/* Phones and tablets: a compact header instead of the intro panel. */}
+        <div className="flex items-center justify-between gap-3 border-b border-linen pb-3 lg:hidden">
+          <div className="flex min-w-0 items-center gap-3">
+            <AssistantAvatar />
+            <div className="min-w-0">
+              <p
+                aria-hidden="true"
+                className="font-manrope text-lg leading-tight font-bold text-ink"
+              >
+                Ask RentFlow
               </p>
-            )}
+              {activeTitle && (
+                <p className="truncate text-xs text-ink-soft" title={activeTitle}>
+                  {activeTitle}
+                </p>
+              )}
+            </div>
           </div>
           {enabled && (
             <Button
               variant="secondary"
               size="sm"
               icon={History}
-              className="lg:hidden"
+              className="min-h-10 rounded-lg border-linen bg-porcelain"
               aria-haspopup="dialog"
               onClick={() => setDrawer(true)}
             >
@@ -387,12 +472,16 @@ export default function AssistantPage() {
             </Button>
           )}
         </div>
-        <p className="mt-3 text-sm text-ink-soft">
-          Recommendations, packages, comparisons and help with your rentals — grounded in the real
-          catalogue and your own records. It can’t book, cancel or change anything for you.
-        </p>
+        {activeTitle && (
+          <p
+            className="hidden truncate border-b border-linen pb-3 text-sm font-semibold text-ink lg:block"
+            title={activeTitle}
+          >
+            {activeTitle}
+          </p>
+        )}
         {enabled && !status.data.isRealAi && (
-          <p className="mt-2 text-xs text-warning-ink">
+          <p className="mt-3 rounded-md bg-warning-soft px-3 py-2 text-xs text-warning-ink">
             Test mode: answers come from a deterministic mock assistant, not a real AI model.
           </p>
         )}
@@ -400,18 +489,21 @@ export default function AssistantPage() {
         {!enabled ? (
           <div
             role="status"
-            className="mt-8 border border-dashed border-line-strong/60 p-6 text-sm"
+            className="mt-6 rounded-xl border border-dashed border-linen bg-porcelain p-6 text-sm"
           >
-            <p className="font-medium">The assistant is not available right now.</p>
+            <p className="font-semibold">The assistant is not available right now.</p>
             <p className="mt-1 text-ink-soft">
               Everything else works as usual — you can{' '}
-              <Link to="/equipment" className="font-medium text-ink underline underline-offset-2">
+              <Link
+                to="/equipment"
+                className="font-semibold text-forest underline underline-offset-2"
+              >
                 browse equipment
               </Link>{' '}
               and{' '}
               <Link
                 to="/account/reservations"
-                className="font-medium text-ink underline underline-offset-2"
+                className="font-semibold text-forest underline underline-offset-2"
               >
                 manage your reservations
               </Link>
@@ -423,13 +515,17 @@ export default function AssistantPage() {
             <p className="sr-only" aria-live="polite" aria-atomic="true">
               {announcement}
             </p>
-            <ol className="mt-8 flex-1 space-y-8" aria-label="Messages">
-              {activeId && history.status === 'loading' && messages.length === 0 && !pending && (
-                <li>
-                  <LoadingState label="Loading conversation" inline />
+            <ol className="mt-5 flex-1 space-y-6" aria-label="Messages">
+              {shownId && history.status === 'loading' && messages.length === 0 && !pending && (
+                <li aria-busy="true" className="space-y-4">
+                  <p role="status" className="sr-only">
+                    Loading conversation…
+                  </p>
+                  <Skeleton className="ml-auto h-11 w-1/2 rounded-2xl bg-sf-skeleton" />
+                  <Skeleton className="h-28 w-4/5 rounded-2xl bg-sf-skeleton" />
                 </li>
               )}
-              {activeId && history.status === 'error' && messages.length === 0 && (
+              {shownId && history.status === 'error' && messages.length === 0 && (
                 <li>
                   <LoadError
                     error={history.error}
@@ -438,30 +534,35 @@ export default function AssistantPage() {
                   />
                 </li>
               )}
-              {!activeId && messages.length === 0 && !pending && (
-                <li>
-                  <h2 className="max-w-lg font-display text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-[2rem]">
+              {!shownId && messages.length === 0 && !pending && (
+                <li className="rf-chat-msg">
+                  <h2 className="max-w-lg font-manrope text-[1.5rem] leading-tight font-bold tracking-[-0.015em] text-ink sm:text-[1.75rem]">
                     Find the right gear for your next project.
                   </h2>
-                  <p className="mt-2 max-w-reading text-sm text-ink-soft">
-                    Pick a starting point — it fills in a message you can edit before sending.
-                    English, Roman Urdu and اردو all work.
+                  <p className="mt-1.5 max-w-reading text-sm text-ink-soft">
+                    Describe your shoot, dates and budget, or pick a starting point — it fills in a
+                    message you can edit before sending. English, Roman Urdu and اردو all work.
                   </p>
-                  <ul className="mt-6 grid gap-2 sm:grid-cols-2" aria-label="Starting points">
+                  <ul className="mt-5 grid gap-2.5 sm:grid-cols-2" aria-label="Starting points">
                     {STARTERS.map(({ icon: Icon, ...s }) => (
                       <li key={s.label}>
                         <button
                           type="button"
-                          className="flex min-h-14 w-full items-start gap-3 border border-line bg-surface px-4 py-3 text-left text-sm transition-colors hover:border-ink"
+                          className="group flex min-h-16 w-full items-start gap-3 rounded-xl border border-linen bg-porcelain px-4 py-3 text-left text-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-sf-line-hover hover:bg-white hover:shadow-card"
                           onClick={() => {
                             setDraft(s.prompt);
                             setContext(s.context ?? null);
                             composerRef.current?.focus();
                           }}
                         >
-                          <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted" />
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-sf-lime-soft text-forest transition-colors duration-200 group-hover:bg-sf-lime"
+                          >
+                            <Icon strokeWidth={1.8} className="size-4" />
+                          </span>
                           <span>
-                            <span className="block font-medium">{s.label}</span>
+                            <span className="block font-semibold text-ink">{s.label}</span>
                             <span className="mt-0.5 block text-xs text-muted">{s.prompt}</span>
                           </span>
                         </button>
@@ -471,7 +572,7 @@ export default function AssistantPage() {
                 </li>
               )}
               {messages.map((m) => (
-                <Message
+                <AssistantMessage
                   key={m.id}
                   message={m}
                   onFollowUp={(q) => {
@@ -482,33 +583,25 @@ export default function AssistantPage() {
               ))}
               {pending && (
                 <>
-                  <li className="flex justify-end">
-                    <div
-                      dir="auto"
-                      className="max-w-[min(85%,36rem)] rounded-lg bg-sunken px-4 py-2.5 text-[0.9375rem] break-words whitespace-pre-line text-ink-soft"
-                    >
-                      {pending.text}
-                    </div>
-                  </li>
-                  <li className="flex items-center gap-3 text-sm text-muted">
-                    <AssistantMark />
-                    <span className="inline-flex items-center gap-2">
-                      <CalendarClock aria-hidden="true" className="size-4 animate-pulse" />
-                      The assistant is checking the catalogue…
-                    </span>
-                  </li>
+                  <UserBubble text={pending.text} pending />
+                  <ThinkingRow label="Thinking…" />
                 </>
               )}
               <li ref={endRef} aria-hidden="true" />
             </ol>
 
             {failure && (
-              <div className="mt-6 space-y-2">
+              <div
+                role="alert"
+                className="rf-chat-msg mt-5 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
+              >
                 <FormMessage>{failure.error.message}</FormMessage>
                 {failure.error.details?.[0]?.retryable !== false && (
                   <Button
                     variant="secondary"
                     size="sm"
+                    icon={RotateCcw}
+                    className="mt-2 rounded-md"
                     onClick={() => send(failure.text, failure.context)}
                   >
                     Retry
@@ -518,18 +611,31 @@ export default function AssistantPage() {
             )}
 
             <form
-              className="sticky bottom-0 z-10 -mx-4 mt-8 border-t border-line bg-canvas px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:mx-0 sm:px-0"
+              className="sticky bottom-0 z-10 -mx-4 mt-6 bg-ivory/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:mx-0 sm:px-0"
               onSubmit={(e) => {
                 e.preventDefault();
                 send();
               }}
             >
+              {unseen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+                    setUnseen(false);
+                  }}
+                  className="absolute -top-11 left-1/2 inline-flex min-h-9 -translate-x-1/2 items-center gap-1.5 rounded-full border border-linen bg-porcelain px-3.5 text-xs font-semibold text-forest shadow-card-hover"
+                >
+                  <ArrowUp aria-hidden="true" className="size-3.5 rotate-180" />
+                  New reply
+                </button>
+              )}
               {context && (
                 <p className="mb-2 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
                   Using context: {describeContext(context)}
                   <button
                     type="button"
-                    className="min-h-8 text-xs font-medium text-ink underline underline-offset-2"
+                    className="min-h-8 text-xs font-semibold text-forest underline underline-offset-2"
                     onClick={() => setContext(null)}
                   >
                     Remove
@@ -539,30 +645,30 @@ export default function AssistantPage() {
               <label htmlFor="assistant-input" className="sr-only">
                 Message the assistant
               </label>
-              <div className="flex items-end gap-2">
+              <div className="flex items-end gap-2 rounded-xl border border-linen bg-porcelain p-1.5 pl-3.5 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)]">
                 <textarea
                   id="assistant-input"
                   ref={composerRef}
-                  rows={2}
+                  rows={1}
                   dir="auto"
                   maxLength={maxChars}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={onKeyDown}
-                  placeholder="Describe what you are shooting, your dates and budget — English, اردو or Roman Urdu"
-                  className={`block max-h-48 min-h-12 w-full resize-y ${controlStyles} text-[0.9375rem]`}
+                  placeholder="Ask anything about rentals — gear, dates, budget…"
+                  className="block max-h-48 min-h-10 w-full resize-y bg-transparent py-2.5 text-[0.9375rem] leading-5 text-ink outline-none placeholder:text-muted/80"
                 />
                 <Button
                   type="submit"
                   aria-label="Send"
-                  className="size-12 shrink-0 px-0!"
+                  className="size-10 shrink-0 rounded-lg px-0!"
                   disabled={!draft.trim()}
                   loading={Boolean(pending)}
                 >
                   <ArrowUp aria-hidden="true" className="size-5!" />
                 </Button>
               </div>
-              <p className="mt-1.5 text-xs text-muted tabular-nums">
+              <p className="mt-1.5 px-1 text-xs text-muted tabular-nums">
                 {draft.length}/{maxChars} · Enter to send, Shift+Enter for a new line
               </p>
             </form>

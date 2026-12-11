@@ -3,10 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
 import { createProviders } from '../src/modules/automation/providers.js';
+import { transferDeliveryOwner } from '../src/modules/automation/control.js';
 import { processEvents, deliverJobs } from '../src/modules/automation/worker.js';
 import { testEnv } from './helpers.js';
 
 export const SERVICE_TOKEN = 'test-n8n-service-token-0123456789abcdef0123';
+
+/**
+ * Makes `owner` the single active delivery owner (persistent delivery control),
+ * as an operator would. Tests that use both senders in one database must switch
+ * explicitly: n8n endpoints refuse to deliver while Express owns delivery.
+ */
+export async function useDeliveryOwner(owner, env) {
+  return transferDeliveryOwner(owner, { env, by: 'test' });
+}
 
 /** App + env with capture providers for both channels (nothing is ever sent). */
 export async function createAutomationApp(overrides = {}, { providers } = {}) {

@@ -23,6 +23,7 @@ export default function PasswordField({ label = 'Password', error, hint, classNa
             type="button"
             aria-controls={control.id}
             aria-pressed={visible}
+            data-password-toggle
             onClick={() => setVisible((v) => !v)}
             className="absolute top-1/2 right-1 inline-flex min-h-8 -translate-y-1/2 items-center gap-1.5 rounded-sm px-2 text-xs font-medium text-ink-soft hover:bg-hover hover:text-ink"
           >

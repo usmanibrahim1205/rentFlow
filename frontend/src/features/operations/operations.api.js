@@ -1,8 +1,12 @@
 import { api } from '../../lib/api/client.js';
+import { config } from '../../lib/config.js';
 import { cleanQuery } from '../inventory/inventory.api.js';
 
 const withKey = (key) => ({ headers: { 'Idempotency-Key': key } });
 const r = (id) => `/vendor/reservations/${id}`;
+const c = (reference) => `/customer/reservations/${encodeURIComponent(reference)}`;
+/** Absolute URL for a plain link (PDF downloads use the session cookie, like any page). */
+const apiUrl = (path) => `${config.apiBaseUrl}${path}`;
 
 /**
  * Vendor rental-lifecycle endpoints. Operations that move units or money take
@@ -37,6 +41,21 @@ export const operationsApi = {
   addMaintenanceNote: (id, body) => api.post(`/vendor/maintenance/${id}/notes`, body),
   completeMaintenance: (id, body) => api.post(`/vendor/maintenance/${id}/complete`, body),
 
+  // Batch B: timeline, extension requests, QR / code handover verification, documents.
+  timeline: (id, options) => api.get(`${r(id)}/timeline`, options),
+  extensionRequests: (id, options) => api.get(`${r(id)}/extension-requests`, options),
+  extensionRequestQueue: (query, options) =>
+    api.get('/vendor/extension-requests', { ...options, query: cleanQuery(query) }),
+  reviewExtensionRequest: (requestId, options) =>
+    api.get(`/vendor/extension-requests/${requestId}`, options),
+  approveExtensionRequest: (requestId) =>
+    api.post(`/vendor/extension-requests/${requestId}/approve`, {}),
+  rejectExtensionRequest: (requestId, reason) =>
+    api.post(`/vendor/extension-requests/${requestId}/reject`, { reason }),
+  verifyHandover: (body) => api.post('/vendor/handover/verify', body),
+  documents: (id, options) => api.get(`${r(id)}/documents`, options),
+  documentUrl: (number) => apiUrl(`/vendor/documents/${encodeURIComponent(number)}/pdf`),
+
   settings: (options) => api.get('/vendor/settings/operations', options),
   saveSettings: (body) => api.put('/vendor/settings/operations', body),
 };
@@ -47,8 +66,20 @@ export const customerOperationsApi = {
     api.get(`/customer/reservations/${encodeURIComponent(reference)}/charges`, options),
   extensionQuote: (reference, endAt) =>
     api.post(`/customer/reservations/${encodeURIComponent(reference)}/extension-quote`, { endAt }),
-  extend: (reference, body, key) =>
-    api.post(`/customer/reservations/${encodeURIComponent(reference)}/extend`, body, withKey(key)),
+  // Batch B: customers request an extension; the rental team decides.
+  extensionRequests: (reference, options) => api.get(`${c(reference)}/extension-requests`, options),
+  requestExtension: (reference, body, key) =>
+    api.post(`${c(reference)}/extension-requests`, body, withKey(key)),
+  withdrawExtensionRequest: (reference, requestId) =>
+    api.post(`${c(reference)}/extension-requests/${requestId}/withdraw`, {}),
+  acceptRevisedExtension: (reference, requestId, quoteVersion) =>
+    api.post(`${c(reference)}/extension-requests/${requestId}/accept`, { quoteVersion }),
+  timeline: (reference, options) => api.get(`${c(reference)}/timeline`, options),
+  handoverStatus: (reference, options) => api.get(`${c(reference)}/handover-credentials`, options),
+  issueHandover: (reference) => api.post(`${c(reference)}/handover-credentials`, {}),
+  documents: (reference, options) => api.get(`${c(reference)}/documents`, options),
+  documentUrl: (reference, number) =>
+    apiUrl(`${c(reference)}/documents/${encodeURIComponent(number)}/pdf`),
 };
 
 export const newKey = () => crypto.randomUUID();

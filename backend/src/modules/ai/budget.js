@@ -12,7 +12,9 @@
 
 const NUMBER = /([0-9][0-9,]*(?:\.[0-9]+)?)\s*(k|thousand|hazar|hazaar|ہزار)?/i;
 const MONEY_CONTEXT =
-  /(?:budget|under|below|upto|up to|max(?:imum)?|within|tak|se kam|rs\.?|pkr|rupees?|rupay|rupaye|روپے|بجٹ)/i;
+  // Batch D: "rs" / "pkr" only as whole words — "outdoors" or "hours" are not money words
+  // (a guest count such as "150 guests outdoors" was read as a Rs 150 budget).
+  /(?:budget|under|below|upto|up to|max(?:imum)?|within|tak|se kam|\brs\b\.?|\bpkr\b|rupees?|rupay|rupaye|روپے|بجٹ)/i;
 
 function toAmount(match) {
   const n = Number(match[1].replace(/,/g, ''));
@@ -21,11 +23,11 @@ function toAmount(match) {
   return Number.isSafeInteger(Math.round(scaled)) && scaled > 0 ? Math.round(scaled) : null;
 }
 
-const PER_DAY =
+export const PER_DAY =
   /(?:per|a|\/|each)\s*day|daily|per din|\bdin\b|roz(?:ana)?|ek din|فی دن|یومیہ|روزانہ/i;
-const UPFRONT =
+export const UPFRONT =
   /upfront|up-front|total payable|in total|altogether|including (?:the )?deposit|deposit (?:included|ke saath|samait|bhi)|سمیت|کل رقم/i;
-const RENTAL_ONLY =
+export const RENTAL_ONLY =
   /rental only|rent only|only (?:the )?rent|excluding (?:the )?deposit|without (?:the )?deposit|deposit (?:alag|ke ilawa)|kiraya|کرایہ/i;
 
 /**

@@ -24,22 +24,41 @@ const categoriesResponse = { body: { items: [cameras, archivedLighting] } };
 
 describe('inventory list', () => {
   it('lists equipment with category, rate, units and status', async () => {
-    mockApi({
+    const fetchMock = mockApi({
       ...signedInVendor,
       'GET /vendor/categories': categoriesResponse,
       'GET /vendor/equipment': { body: page([EQUIPMENT]) },
     });
     renderApp('/vendor/inventory');
 
+    // Grid is the default view: one product card per model.
+    const card = (await screen.findByRole('link', { name: 'Sony A7 IV' })).closest('article');
+    const inCard = within(card);
+    expect(inCard.getByText('Cameras')).toBeTruthy();
+    expect(inCard.getByText(/6,500/)).toBeTruthy();
+    expect(inCard.getByText('Units in service').nextSibling.textContent).toBe('2');
+    expect(inCard.getByText('Maintenance').nextSibling.textContent).toBe('1');
+    expect(inCard.getByText('Active')).toBeTruthy();
+    expect(inCard.getByRole('link', { name: 'Edit Sony A7 IV' }).getAttribute('href')).toBe(
+      `/vendor/inventory/${EQUIPMENT.id}/edit`,
+    );
+    expect(inCard.getByRole('link', { name: 'Add unit to Sony A7 IV' })).toBeTruthy();
+    expect(screen.getByText('Showing 1–1 of 1 items')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+
+    // The list view shows the same page as a table, without refetching.
+    const calls = callsTo(fetchMock, 'GET /vendor/equipment').length;
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
     const row = (await screen.findByRole('link', { name: 'Sony A7 IV' })).closest('tr');
-    expect(row.getAttribute('class')).not.toBeNull();
     const cells = within(row);
     expect(cells.getByText('Cameras')).toBeTruthy();
     expect(cells.getByText(/6,500/)).toBeTruthy();
-    expect(cells.getByText('2 available')).toBeTruthy();
+    expect(cells.getByText('2 in service')).toBeTruthy();
     expect(cells.getByText(/1 in maintenance/)).toBeTruthy();
     expect(cells.getByText('Active')).toBeTruthy();
-    expect(screen.getByText('Showing 1–1 of 1 items')).toBeTruthy();
+    expect(cells.getByRole('link', { name: 'Add unit to Sony A7 IV' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+    expect(callsTo(fetchMock, 'GET /vendor/equipment')).toHaveLength(calls);
   });
 
   it('sends search, filters and paging to the server', async () => {
@@ -246,10 +265,16 @@ describe('equipment detail', () => {
     renderApp(`/vendor/inventory/${EQUIPMENT.id}`);
 
     expect(await screen.findByRole('heading', { name: 'Sony A7 IV' })).toBeTruthy();
+    // Overview tab: pricing summary, specifications and accessories.
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
     expect(screen.getByText('Not offered')).toBeTruthy(); // no hourly rate
-    expect(await screen.findByRole('link', { name: 'CAM-A7IV-001' })).toBeTruthy();
     expect(screen.getByText('33 MP')).toBeTruthy();
     expect(screen.getByText('Battery')).toBeTruthy();
+    // Physical units tab.
+    fireEvent.click(await screen.findByRole('tab', { name: /Physical units/ }));
+    expect(await screen.findByRole('link', { name: 'CAM-A7IV-001' })).toBeTruthy();
   });
 
   it('archives after confirmation', async () => {
@@ -480,13 +505,13 @@ describe('categories', () => {
     });
     renderApp('/vendor/categories');
 
-    const camerasRow = (await screen.findByText('cameras')).closest('tr');
+    const camerasRow = (await screen.findByText('cameras')).closest('li');
     fireEvent.click(within(camerasRow).getByRole('button', { name: 'Archive' }));
     expect(within(camerasRow).getByText('Hides 1 item(s) from customers.')).toBeTruthy();
     fireEvent.click(within(camerasRow).getByRole('button', { name: 'Archive' }));
     expect(await screen.findByText(/“Cameras” archived/)).toBeTruthy();
 
-    const lightingRow = screen.getByText('lighting').closest('tr');
+    const lightingRow = screen.getByText('lighting').closest('li');
     fireEvent.click(within(lightingRow).getByRole('button', { name: 'Restore' }));
     expect(await screen.findByText('“Lighting” restored.')).toBeTruthy();
     expect(callsTo(fetchMock, `POST /vendor/categories/${cameras.id}/archive`)).toHaveLength(1);

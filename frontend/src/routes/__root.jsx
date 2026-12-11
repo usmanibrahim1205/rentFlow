@@ -10,6 +10,13 @@ import { RootErrorPage } from '../pages/RouteErrorPage.jsx';
 // Self-hosted variable fonts (OFL-1.1), bundled by Vite: no runtime font CDN.
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/space-grotesk/wght.css';
+// Geist: vendor portal face (only downloaded where [data-portal='vendor'] uses it).
+import '@fontsource-variable/geist/wght.css';
+// Customer storefront faces (Phase C1, used only under [data-portal='customer']):
+// Instrument Serif for editorial headings, Manrope for everything read or operated.
+import '@fontsource/instrument-serif/400.css';
+import '@fontsource/instrument-serif/400-italic.css';
+import '@fontsource-variable/manrope/wght.css';
 import '../styles/index.css';
 
 /**

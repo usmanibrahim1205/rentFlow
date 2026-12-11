@@ -2,7 +2,9 @@ import { Router } from 'express';
 import { createAuthenticate } from '../../middleware/auth.js';
 import { createCsrf } from '../../middleware/csrf.js';
 import { createAuthRoutes } from '../../modules/auth/auth.routes.js';
+import { createGoogleAuthRoutes } from '../../modules/auth/google/google.routes.js';
 import healthRoutes from '../../modules/health/health.routes.js';
+import { createCustomerBrowsingRoutes } from '../../modules/browsing/browsing.routes.js';
 import { createCatalogRoutes } from '../../modules/inventory/catalog.routes.js';
 import { createVendorInventoryRoutes } from '../../modules/inventory/vendor.routes.js';
 import {
@@ -23,6 +25,7 @@ import { createN8nRoutes } from '../../modules/automation/integrations.routes.js
 import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
 import { createCustomerAiRoutes, createVendorAiRoutes } from '../../modules/ai/ai.routes.js';
 import { createAssistantService } from '../../modules/ai/assistant.service.js';
+import { createVendorAiConfigRoutes } from '../../modules/ai/aiConfig/aiConfig.routes.js';
 import { createVendorAiRoutes as createVendorIntelligenceRoutes } from '../../modules/vendorAi/vendorAi.routes.js';
 import {
   createCustomerSupportRoutes,
@@ -35,15 +38,44 @@ import {
 } from '../../modules/reservations/reservation.routes.js';
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
+import {
+  createCustomerDocumentRoutes,
+  createVendorDocumentRoutes,
+} from '../../modules/billing/documents.routes.js';
+import {
+  createCustomerReviewRoutes,
+  createPublicReviewRoutes,
+  createVendorReviewRoutes,
+} from '../../modules/reviews/reviews.routes.js';
+import { createReviewService } from '../../modules/reviews/reviews.service.js';
+import { createMessagingRoutes } from '../../modules/messaging/messaging.routes.js';
+import { createMessagingService } from '../../modules/messaging/messaging.service.js';
+import { createModerationRoutes } from '../../modules/moderation/moderation.routes.js';
+import { createWhatsappService } from '../../modules/whatsapp/whatsapp.service.js';
+import { createCustomerWhatsappRoutes } from '../../modules/whatsapp/whatsapp.routes.js';
 
 export function createApiV1Router(
   env,
-  { imageStorage, evidenceStorage, providers, aiProvider, vendorAiProviders },
+  {
+    imageStorage,
+    evidenceStorage,
+    providers,
+    aiProvider,
+    vendorAiProviders,
+    aiConfig,
+    eventNotifier = null,
+    googleProvider = null,
+    messagingHub = null,
+  },
 ) {
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
   const reservations = createReservationService({ holdMinutes: env.RESERVATION_HOLD_MINUTES });
+  // Batch C: verified reviews and customer ↔ shop messaging (one service each, shared by
+  // the public, customer, vendor and moderation routers).
+  const reviews = createReviewService({ env });
+  const messaging = createMessagingService({ hub: messagingHub });
   const assistant = createAssistantService({
     env,
     provider: aiProvider,
@@ -54,29 +86,48 @@ export function createApiV1Router(
   // Service-to-service integration (n8n). Not a browser endpoint: authenticated
   // with a service token + request signature instead of cookies/CSRF, so it is
   // mounted before the CSRF guard.
-  router.use('/integrations/n8n', createN8nRoutes({ env }));
+  // Batch E: Flo on WhatsApp shares the assistant (one AI engine, two channels).
+  const whatsapp = createWhatsappService({ env, assistant });
+  router.use('/integrations/n8n', createN8nRoutes({ env, notifier: eventNotifier, whatsapp }));
 
   // Every state-changing request (POST/PUT/PATCH/DELETE) must carry a valid CSRF token.
   router.use(csrf.protect);
 
   router.use('/health', healthRoutes);
   router.use('/auth', createAuthRoutes({ env, csrf, authenticate }));
+  router.use(
+    '/auth',
+    createGoogleAuthRoutes({ env, csrf, authenticate, provider: googleProvider }),
+  );
   router.use('/users', createUserRoutes({ authenticate }));
-  router.use('/users', createPreferenceRoutes({ authenticate }));
+  router.use('/users', createPreferenceRoutes({ authenticate, env }));
   router.use('/notifications', createNotificationRoutes({ authenticate }));
 
   // Public, read-only catalogue, packages, quotations and aggregate availability.
   router.use('/catalog', createCatalogRoutes({ imageStorage }));
   router.use('/catalog', createPublicPackageRoutes({ imageStorage }));
   router.use('/catalog', createPublicReservationRoutes({ reservations }));
+  router.use('/catalog', createPublicReviewRoutes({ reviews, env }));
 
   // Role-restricted areas. The role guard covers every route mounted inside them.
   const customer = createPortalRoutes('customer', { authenticate });
   customer.use(createCustomerReservationRoutes({ reservations }));
   customer.use(createCustomerOperationsRoutes());
+  // Batch B: invoices and receipts of the customer's own rentals.
+  customer.use(createCustomerDocumentRoutes({ env }));
+  // Batch E: connect / disconnect WhatsApp (Flo) — session + CSRF, own link only.
+  customer.use(createCustomerWhatsappRoutes({ env, whatsapp }));
   customer.use(createCustomerWaitlistRoutes());
+  // Batch A: wishlist and recently viewed listings (own lists only).
+  customer.use(createCustomerBrowsingRoutes({ imageStorage }));
+  // AI status reflects a configuration changed by another API process (cached ≤ 30 s).
+  const aiFresh = (req, res, next) =>
+    aiConfig ? aiConfig.maybeRefresh().then(() => next(), next) : next();
+  customer.use('/ai', aiFresh);
   customer.use(createCustomerAiRoutes({ env, assistant }));
   customer.use(createCustomerSupportRoutes());
+  customer.use(createCustomerReviewRoutes({ reviews, env }));
+  customer.use(createMessagingRoutes({ role: 'customer', messaging, hub: messagingHub, env }));
   router.use('/customer', customer);
 
   const vendor = createPortalRoutes('vendor', { authenticate });
@@ -88,10 +139,19 @@ export function createApiV1Router(
     createVendorIntelligenceRoutes({ env, providers: vendorAiProviders, evidenceStorage }),
   );
   vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
+  vendor.use(createVendorDocumentRoutes({ env }));
   vendor.use(createVendorAutomationRoutes({ env, providers }));
+  vendor.use('/ai', aiFresh);
   vendor.use(createVendorAiRoutes({ env, assistant }));
+  // System Settings → AI configuration (vendor administrators only; masked status).
+  if (aiConfig) vendor.use(createVendorAiConfigRoutes({ env, store: aiConfig }));
   vendor.use(createVendorSupportRoutes());
+  vendor.use(createVendorReviewRoutes({ reviews, env }));
+  vendor.use(createMessagingRoutes({ role: 'vendor', messaging, hub: messagingHub, env }));
   router.use('/vendor', vendor);
+
+  // Batch C: review and conversation moderation (staff with the moderator capability only).
+  router.use('/moderation', createModerationRoutes({ authenticate, reviews, messaging, env }));
 
   return router;
 }

@@ -118,7 +118,8 @@ test('7–10. add a package, review charges and deposits, sign up, restore and s
   await expect(page.getByTestId('total-payable')).toHaveText(/24,000/);
 
   // Signed out: the cart offers sign-in/registration and is restored afterwards.
-  await page.getByRole('link', { name: 'Create account' }).last().click();
+  // The cart's own prompt (the footer also links to Create account, without the cart return).
+  await page.getByRole('main').getByRole('link', { name: 'Create account' }).last().click();
   await page.getByLabel('Full name').fill('Storefront Customer');
   await page.getByLabel('Email').fill(`storefront.${run}@example.test`);
   await page.getByLabel('Password').fill('storefront customer password');
@@ -139,7 +140,7 @@ test('11–12. an unavailable selection explains why and offers the waitlist', a
   await register(page, 'Waitlist Customer', 'storefront-waitlist');
   await page.goto(`/equipment/${cameraSlug}`);
   await setPeriod(page, PERIOD);
-  await page.getByLabel('Quantity').selectOption('2');
+  await page.getByLabel('Quantity').fill('2');
   await page.getByRole('button', { name: 'Check availability' }).click();
   await expect(page.getByText('Only 1 available for these dates')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add to rental' })).toBeDisabled();

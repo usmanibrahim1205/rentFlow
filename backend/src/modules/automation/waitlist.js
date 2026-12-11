@@ -3,7 +3,10 @@ import mongoose from 'mongoose';
 import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op, paginate } from '../../utils/query.js';
-import { freeUnits } from '../reservations/availability.js';
+import '../inventory/category.model.js';
+import { Equipment } from '../inventory/equipment.model.js';
+import { RentalPackage } from '../packages/package.model.js';
+import { freeUnits, isBookable } from '../reservations/availability.js';
 import {
   demandByEquipment,
   resolveSelection,
@@ -16,6 +19,8 @@ import { getAutomationSettings } from './settings.js';
 
 /** An entry is notified at most this many times (cooldown between). */
 export const MAX_NOTIFICATIONS_PER_ENTRY = 3;
+/** Active alerts one customer may keep at a time (Batch A; bounds evaluation work). */
+export const MAX_ACTIVE_ALERTS = 20;
 const HOUR = 60 * 60 * 1000;
 const toId = (value) => new mongoose.Types.ObjectId(String(value));
 
@@ -37,6 +42,17 @@ function selectionKeyOf(startAt, endAt, demand) {
  */
 export async function joinWaitlist(user, input, now = new Date()) {
   validatePeriod(input, now);
+  const active = await WaitlistEntry.countDocuments({
+    customer: user._id,
+    status: op({ $in: ACTIVE_WAITLIST }),
+  });
+  if (active >= MAX_ACTIVE_ALERTS) {
+    throw new ApiError(
+      409,
+      'ALERT_LIMIT',
+      `You can keep up to ${MAX_ACTIVE_ALERTS} availability alerts. Cancel one you no longer need first.`,
+    );
+  }
   const lines = await resolveSelection(input);
   const demand = demandByEquipment(lines);
   const buffer = await bufferMs();
@@ -80,16 +96,24 @@ export async function joinWaitlist(user, input, now = new Date()) {
       packages: packageSnapshots,
       demand: demandDocs,
       selectionKey: selectionKeyOf(input.startAt, input.endAt, demandDocs),
+      ...(input.channels && {
+        channels: {
+          email: input.channels.email !== false,
+          whatsapp: input.channels.whatsapp === true,
+        },
+      }),
+      // An alert is only useful before the rental would start.
+      expiresAt: input.startAt,
       status: 'waiting',
       lastEvaluatedAt: now,
-      history: [{ status: 'waiting', at: now, note: 'Joined the waitlist' }],
+      history: [{ status: 'waiting', at: now, note: 'Availability alert created' }],
     });
   } catch (error) {
     if (error?.code === 11000) {
       throw new ApiError(
         409,
         'WAITLIST_DUPLICATE',
-        'You are already on the waitlist for this selection and period.',
+        'You already have an availability alert for this selection and period.',
       );
     }
     throw error;
@@ -151,16 +175,48 @@ export const waitlistService = {
   },
 };
 
-/** Entries whose requested start has passed are expired (idempotent). */
+/** Entries whose requested start (or expiry) has passed are expired (idempotent). */
 export async function expireWaitlist(now = new Date()) {
   const result = await WaitlistEntry.updateMany(
-    { status: op({ $in: ACTIVE_WAITLIST }), startAt: op({ $lte: now }) },
+    {
+      status: op({ $in: ACTIVE_WAITLIST }),
+      $or: [{ startAt: op({ $lte: now }) }, { expiresAt: op({ $lte: now }) }],
+    },
     {
       $set: { status: 'expired' },
       $push: { history: { status: 'expired', at: now, note: 'Requested start passed' } },
     },
   );
   return result.modifiedCount;
+}
+
+/**
+ * Batch A: an alert never notifies about a listing the public catalogue does not show —
+ * equipment archived (or in an archived category), or a package archived. Returns a
+ * reason, or null when every listing of the entry is published. `cache` (a Map) avoids
+ * re-reading the same listing within one evaluation run.
+ */
+export async function unpublishedReason(entry, cache = new Map()) {
+  for (const d of entry.demand ?? []) {
+    const key = `e:${d.equipment}`;
+    if (!cache.has(key)) {
+      const doc = await Equipment.findById(d.equipment, { status: 1, category: 1 })
+        .populate('category', 'status')
+        .lean();
+      cache.set(key, isBookable(doc));
+    }
+    if (!cache.get(key)) return `${d.name} is no longer listed`;
+  }
+  for (const p of entry.packages ?? []) {
+    if (!p.package) continue;
+    const key = `p:${p.package}`;
+    if (!cache.has(key)) {
+      const doc = await RentalPackage.findById(p.package, { status: 1 }).lean();
+      cache.set(key, doc?.status === 'active');
+    }
+    if (!cache.get(key)) return `${p.name} is no longer listed`;
+  }
+  return null;
 }
 
 const overlaps = (a, b, buffer) =>
@@ -227,9 +283,13 @@ export async function evaluateWaitlist({ equipmentIds = null, now = new Date() }
   const claims = []; // { equipment, startAt, endAt, units: Set }
   let notified = 0;
   const evaluated = [];
+  const listings = new Map();
   for (const entry of entries) {
     if (notified >= settings.waitlist.maxNotificationsPerRun) break;
     evaluated.push(entry._id);
+    // Unpublished listing: no notice, and it claims no capacity. The alert stays active
+    // (it expires with its period) in case the listing is restored.
+    if (await unpublishedReason(entry, listings)) continue;
     const chosen = [];
     let eligible = true;
     for (const d of entry.demand) {

@@ -1,0 +1,81 @@
+{
+  "id": "RfW12ErrorHandle",
+  "name": "RentFlow W12 · error-handler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0297-0000-4000-8000-000000000000",
+      "name": "Workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "n-0296-0000-4000-8000-000000000000",
+      "name": "Build error report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const e = $json.execution || {};\n      const wf = $json.workflow || {};\n      const slug =\n        String(wf.name || 'unknown')\n          .toLowerCase()\n          .replace(/^rentflow\\s*/, '')\n          .replace(/[^a-z0-9]+/g, '-')\n          .replace(/^-+|-+$/g, '')\n          .slice(0, 60) || 'unknown';\n      const message = String((e.error && e.error.message) || 'Workflow failed').slice(0, 1500);\n      return {\n        method: 'POST',\n        path: '/workflow-errors',\n        scope: 'core',\n        body: {\n          workflow: slug.length >= 2 ? slug : 'unknown',\n          ...(e.id && { executionId: String(e.id) }),\n          ...(e.lastNodeExecuted && { node: String(e.lastNodeExecuted).slice(0, 100) }),\n          severity: 'error',\n          message,\n          occurredAt: new Date().toISOString(),\n        },\n      };"
+      }
+    },
+    {
+      "id": "n-0298-0000-4000-8000-000000000000",
+      "name": "Report error (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Build error report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build error report": {
+      "main": [
+        [
+          {
+            "node": "Report error (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

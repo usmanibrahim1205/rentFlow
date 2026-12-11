@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -71,6 +71,32 @@ export function parseTrustProxy(raw) {
   return { ok: true, value: entries.join(',') };
 }
 
+/**
+ * Parses N8N_ALLOWED_IPS ("10.0.0.5, 10.0.1.0/24, ::1") into a node:net BlockList
+ * used as an allowlist. IPv4-mapped IPv6 addresses are matched as IPv4.
+ */
+export function parseAllowedIps(raw) {
+  const list = new BlockList();
+  const entries = String(raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 0) return { ok: false, message: 'N8N_ALLOWED_IPS lists no address' };
+  for (const entry of entries) {
+    const [address, bits, extra] = entry.split('/');
+    const family = isIP(address ?? '');
+    const max = family === 6 ? 128 : 32;
+    if (!family || extra !== undefined || (bits !== undefined && !/^\d+$/.test(bits))) {
+      return { ok: false, message: `N8N_ALLOWED_IPS entry "${entry}" is not an IP or CIDR` };
+    }
+    const type = family === 6 ? 'ipv6' : 'ipv4';
+    if (bits === undefined) list.addAddress(address, type);
+    else if (Number(bits) <= max) list.addSubnet(address, Number(bits), type);
+    else return { ok: false, message: `N8N_ALLOWED_IPS entry "${entry}" has an invalid prefix` };
+  }
+  return { ok: true, value: list, entries };
+}
+
 const isLoopbackUrl = (value) => {
   try {
     return LOOPBACK_HOSTS.has(new URL(value).hostname);
@@ -85,6 +111,27 @@ function weakSecretReason(value) {
   if (new Set(value).size < 12) return 'has too few distinct characters to be random';
   return null;
 }
+
+/** The authorised live WhatsApp test numbers (E.164). */
+export const liveWhatsappRecipients = (env) =>
+  String(env.N8N_LIVE_WHATSAPP_TEST_RECIPIENTS ?? '')
+    .split(',')
+    .map((a) => a.trim().replace(/[\s-]/g, ''))
+    .filter(Boolean);
+
+/** Batch E: the WAHA sessions Flo accepts inbound messages from. */
+export const floWhatsappSessions = (env) =>
+  String(env.FLO_WHATSAPP_SESSIONS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** The authorised live test recipients (normalised, lower-case). */
+export const liveEmailRecipients = (env) =>
+  String(env.N8N_LIVE_EMAIL_TEST_RECIPIENTS ?? '')
+    .split(',')
+    .map((a) => a.trim().toLowerCase())
+    .filter(Boolean);
 
 const secret = (name) =>
   z
@@ -141,9 +188,53 @@ const envSchema = z
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10), // failed attempts / 15 min / IP
     REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(5), // registrations / hour / IP
+    // Account security (automation Milestones A/C). See docs/ACCOUNT-SECURITY.md.
+    // Key material for challenge hashes and sealed delivery payloads (HKDF). Optional:
+    // without it, purpose-specific keys are derived from JWT_SECRET.
+    ACCOUNT_SECURITY_KEY: optional(
+      z.string().trim().min(32, 'ACCOUNT_SECURITY_KEY must be at least 32 characters'),
+    ),
+    EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(24),
+    PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(10).max(120).default(30),
+    PHONE_CODE_TTL_MINUTES: z.coerce.number().int().min(5).max(30).default(10),
+    // Requests / 15 min / IP to the unauthenticated recovery and verification endpoints.
+    ACCOUNT_RECOVERY_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+    // Google sign-in (Batch A, docs/GOOGLE-SIGN-IN.md). Both id and secret empty = the
+    // feature is off and every Google endpoint answers 404 GOOGLE_AUTH_DISABLED.
+    GOOGLE_CLIENT_ID: optional(
+      z
+        .string()
+        .trim()
+        .regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, 'GOOGLE_CLIENT_ID looks wrong'),
+    ),
+    GOOGLE_CLIENT_SECRET: optional(
+      z.string().trim().min(10, 'GOOGLE_CLIENT_SECRET looks too short'),
+    ),
+    // The exact "Authorized redirect URI" registered in Google Cloud. Empty = derived:
+    // production  <APP_BASE_URL origin>/api/v1/auth/google/callback (same-origin serving)
+    // otherwise   http://localhost:<PORT>/api/v1/auth/google/callback
+    GOOGLE_REDIRECT_URI: optional(z.url({ error: 'GOOGLE_REDIRECT_URI must be a URL' })),
+    // Google sign-in attempts allowed per IP per 15 minutes (start + callback).
+    GOOGLE_AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
 
     // Product images (local storage adapter). Relative paths resolve from backend/.
     UPLOAD_DIR: z.string().trim().min(1).default('uploads'),
+
+    // Batch B: the shop identity printed on invoices and receipts (copied into each
+    // document when it is issued). Nothing is invented: unset lines are left out.
+    BUSINESS_NAME: z.string().trim().min(1).max(120).default('RentFlow'),
+    BUSINESS_ADDRESS: z.string().trim().max(300).default(''),
+    BUSINESS_PHONE: z.string().trim().max(40).default(''),
+    BUSINESS_EMAIL: z.string().trim().max(200).default(''),
+
+    // Batch C: customer ↔ shop messaging (docs/BATCH-C-REPORT.md §5).
+    // Messages each account may send per minute, and new conversations per hour.
+    MESSAGE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(20),
+    MESSAGE_NEW_CONVERSATIONS_PER_HOUR: z.coerce.number().int().min(1).max(1000).default(10),
+    // Live-update streams (Server-Sent Events): heartbeat / session re-check interval and
+    // the most open streams this process accepts (each user keeps at most 5).
+    MESSAGING_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).max(120).default(25),
+    MESSAGING_MAX_STREAMS: z.coerce.number().int().min(1).max(100_000).default(500),
 
     // Reservations
     RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
@@ -167,6 +258,41 @@ const envSchema = z
     WAHA_API_KEY: optional(z.string().trim()),
     // Service credential for n8n → RentFlow integration calls (Bearer + HMAC signature).
     N8N_SERVICE_TOKEN: optional(z.string().trim()),
+    // Optional second credential limited to the `receipts` scope (provider webhook
+    // workflows), so a leak of that workflow's credential cannot claim or send messages.
+    N8N_RECEIPTS_TOKEN: optional(z.string().trim()),
+    // n8n source addresses allowed to call /integrations/n8n (IPs / CIDR subnets,
+    // comma-separated; evaluated on req.ip, so TRUST_PROXY must be right). Unset = any.
+    N8N_ALLOWED_IPS: optional(z.string().trim()),
+    // Requests per minute per integration credential.
+    N8N_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(600),
+    // Refused (401/403) integration requests allowed per IP per 15 minutes.
+    N8N_AUTH_FAILURE_LIMIT: z.coerce.number().int().min(1).max(10_000).default(30),
+    // Event-intake webhook (RentFlow → n8n, best effort, {eventId, type} only).
+    N8N_EVENT_WEBHOOK_URL: optional(z.url({ error: 'N8N_EVENT_WEBHOOK_URL must be a URL' })),
+    // Signing secret for the push (Phase 2B): RentFlow signs each push as a 60-second,
+    // single-use HS256 JWT; n8n verifies it with a JWT Auth credential holding this same
+    // value. The secret itself is never sent (the name is kept for compatibility).
+    N8N_EVENT_WEBHOOK_TOKEN: optional(z.string().trim()),
+    N8N_EVENT_WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(250).max(10_000).default(3000),
+    // Phase 4 (real Brevo): whether RentFlow lets n8n make a LIVE e-mail send at all.
+    // Off by default. Even when on, a live send is allowed only to an address listed in
+    // N8N_LIVE_EMAIL_TEST_RECIPIENTS (comma-separated; the dispatch allowlist still applies).
+    N8N_LIVE_EMAIL_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    N8N_LIVE_EMAIL_TEST_RECIPIENTS: optional(z.string().trim()),
+    // Milestone B (real WAHA): the same gate for WhatsApp. Off by default; when on, a live
+    // WhatsApp send is allowed only to a number listed here (E.164, comma-separated).
+    N8N_LIVE_WHATSAPP_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    N8N_LIVE_WHATSAPP_TEST_RECIPIENTS: optional(z.string().trim()),
+    // Milestone A: RentFlow → n8n "security message waiting" wake-up (W13). Carries no
+    // data; signed like the event push (N8N_EVENT_WEBHOOK_TOKEN). Unset = n8n's sweep only.
+    N8N_SECURITY_WEBHOOK_URL: optional(z.url({ error: 'N8N_SECURITY_WEBHOOK_URL must be a URL' })),
 
     // Customer-facing AI (Phase 7). See docs/AI-CUSTOMER.md.
     // disabled: no AI calls (the rest of RentFlow is unaffected);
@@ -185,6 +311,12 @@ const envSchema = z
         ),
     ),
     GEMINI_API_BASE_URL: z.url().default('https://generativelanguage.googleapis.com'),
+    // Encrypts the Gemini key saved from System Settings → AI configuration (AES-256-GCM).
+    // Optional: without it a purpose-specific key is derived from JWT_SECRET (HKDF), so
+    // rotating JWT_SECRET then requires re-entering the saved key. See docs/AI-CUSTOMER.md.
+    AI_CONFIG_ENCRYPTION_KEY: optional(
+      z.string().trim().min(32, 'AI_CONFIG_ENCRYPTION_KEY must be at least 32 characters'),
+    ),
     AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
     AI_PROVIDER_MAX_RETRIES: z.coerce.number().int().min(0).max(3).default(2),
     AI_MAX_TOOL_CALLS: z.coerce.number().int().min(1).max(12).default(6),
@@ -216,6 +348,56 @@ const envSchema = z
     AI_VENDOR_TEXT_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
     AI_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
     AI_USER_REQUESTS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
+
+    // Batch E — Flo WhatsApp Assistant (docs/BATCH-E-REPORT.md). Off by default: the
+    // inbound endpoints answer 404 and nothing is processed until it is switched on.
+    FLO_WHATSAPP_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    // WAHA sessions whose inbound messages are accepted (comma-separated).
+    FLO_WHATSAPP_SESSIONS: optional(z.string().trim()),
+    // Key configured in the WAHA webhook (HMAC-SHA512 of the raw body). RentFlow verifies
+    // it itself on the raw body that n8n forwards; required unless explicitly waived.
+    WAHA_WEBHOOK_HMAC_KEY: optional(
+      z.string().trim().min(32, 'WAHA_WEBHOOK_HMAC_KEY must be at least 32 characters'),
+    ),
+    FLO_WHATSAPP_REQUIRE_HMAC: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    // Optional n8n credential limited to the `conversation` scope (inbound intake and
+    // processing only; it cannot claim notifications or record receipts).
+    N8N_CONVERSATION_TOKEN: optional(z.string().trim()),
+    FLO_WHATSAPP_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(4000).default(1000),
+    FLO_WHATSAPP_MAX_MESSAGE_AGE_MINUTES: z.coerce.number().int().min(1).max(1440).default(360),
+    // A reply not sent within this time is cancelled instead of arriving out of context.
+    // Batch F: replies are no longer held by quiet hours, so a reply that waited this long
+    // was held by a pause or a provider outage and would answer a stale question.
+    FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+    // Batch F — the conversational delivery policy (whatsapp/conversationPolicy.js). These are
+    // circuit breakers against loops and runaway sending, not conversation limits. AI usage is
+    // limited separately, by the inbound FLO_WHATSAPP_*_PER_* quotas above.
+    FLO_WHATSAPP_REPLY_MAX_PER_HOUR: z.coerce.number().int().min(10).max(5000).default(300),
+    FLO_WHATSAPP_REPLY_MAX_PER_DAY: z.coerce.number().int().min(50).max(50_000).default(2000),
+    FLO_WHATSAPP_REPLY_MAX_PER_CONTACT_HOUR: z.coerce.number().int().min(5).max(600).default(60),
+    // How long a reply's checkpoint may wait for the shared transport gap before the reply is
+    // handed back (and picked up again by F3 recovery). Kept below n8n's 15 s call timeout (S1),
+    // so a waiting checkpoint never outlives the n8n request that made it.
+    FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: z.coerce.number().int().min(0).max(10_000).default(10_000),
+    // Shared transport floor between ANY two WhatsApp provider requests (replies and
+    // notifications alike), so the two policies together can never burst. The 30-second
+    // proactive interval still applies to notifications on top of it.
+    WHATSAPP_TRANSPORT_MIN_GAP_MS: z.coerce.number().int().min(500).max(30_000).default(2000),
+    FLO_WHATSAPP_PUBLIC_PER_10_MIN: z.coerce.number().int().min(1).max(100).default(6),
+    FLO_WHATSAPP_PUBLIC_PER_DAY: z.coerce.number().int().min(1).max(1000).default(20),
+    FLO_WHATSAPP_LINKED_PER_10_MIN: z.coerce.number().int().min(1).max(100).default(12),
+    FLO_WHATSAPP_LINKED_PER_DAY: z.coerce.number().int().min(1).max(1000).default(60),
+    FLO_WHATSAPP_GLOBAL_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(60),
+    FLO_WHATSAPP_GLOBAL_PER_DAY: z.coerce.number().int().min(1).max(100_000).default(300),
+    FLO_WHATSAPP_QUEUE_LIMIT: z.coerce.number().int().min(10).max(10_000).default(500),
+    FLO_WHATSAPP_LINK_DAYS: z.coerce.number().int().min(1).max(365).default(180),
+    FLO_WHATSAPP_PROPOSAL_TTL_MINUTES: z.coerce.number().int().min(15).max(240).default(60),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {
@@ -239,11 +421,129 @@ const envSchema = z
         message: 'Required when WHATSAPP_PROVIDER=waha',
       });
     }
+    if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.GOOGLE_CLIENT_ID ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
+        message: 'Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
+      });
+    }
     if (env.N8N_SERVICE_TOKEN !== undefined && env.N8N_SERVICE_TOKEN.length < 32) {
       ctx.addIssue({
         code: 'custom',
         path: ['N8N_SERVICE_TOKEN'],
         message: 'Must be at least 32 characters',
+      });
+    }
+    if (env.FLO_WHATSAPP_ENABLED) {
+      if (!env.N8N_SERVICE_TOKEN) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['N8N_SERVICE_TOKEN'],
+          message: 'Required when FLO_WHATSAPP_ENABLED=true (messages arrive through n8n)',
+        });
+      }
+      if (floWhatsappSessions(env).length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['FLO_WHATSAPP_SESSIONS'],
+          message: 'Required when FLO_WHATSAPP_ENABLED=true (comma-separated WAHA session names)',
+        });
+      }
+      if (floWhatsappSessions(env).some((s) => !/^[A-Za-z0-9_-]{1,64}$/.test(s))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['FLO_WHATSAPP_SESSIONS'],
+          message: 'Session names may contain letters, digits, _ and - only',
+        });
+      }
+      if (env.FLO_WHATSAPP_REQUIRE_HMAC && !env.WAHA_WEBHOOK_HMAC_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['WAHA_WEBHOOK_HMAC_KEY'],
+          message:
+            'Required when FLO_WHATSAPP_ENABLED=true (or set FLO_WHATSAPP_REQUIRE_HMAC=false, documented risk)',
+        });
+      }
+    }
+    for (const key of ['N8N_RECEIPTS_TOKEN', 'N8N_EVENT_WEBHOOK_TOKEN', 'N8N_CONVERSATION_TOKEN']) {
+      if (env[key] !== undefined && env[key].length < 32) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Must be at least 32 characters' });
+      }
+      if (env[key] !== undefined && !env.N8N_SERVICE_TOKEN) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Requires N8N_SERVICE_TOKEN' });
+      }
+    }
+    const n8nTokens = [
+      env.N8N_SERVICE_TOKEN,
+      env.N8N_RECEIPTS_TOKEN,
+      env.N8N_EVENT_WEBHOOK_TOKEN,
+      env.N8N_CONVERSATION_TOKEN,
+      env.WAHA_WEBHOOK_HMAC_KEY,
+    ];
+    const presentTokens = n8nTokens.filter(Boolean);
+    if (new Set(presentTokens).size !== presentTokens.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['N8N_RECEIPTS_TOKEN'],
+        message: 'Each n8n credential must be a different value',
+      });
+    }
+    if (env.N8N_EVENT_WEBHOOK_URL && !env.N8N_EVENT_WEBHOOK_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['N8N_EVENT_WEBHOOK_TOKEN'],
+        message: 'Required when N8N_EVENT_WEBHOOK_URL is set',
+      });
+    }
+    if (env.N8N_ALLOWED_IPS !== undefined) {
+      const parsed = parseAllowedIps(env.N8N_ALLOWED_IPS);
+      if (!parsed.ok) {
+        ctx.addIssue({ code: 'custom', path: ['N8N_ALLOWED_IPS'], message: parsed.message });
+      }
+    }
+    if (env.N8N_LIVE_EMAIL_ENABLED) {
+      const list = liveEmailRecipients(env);
+      if (list.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['N8N_LIVE_EMAIL_TEST_RECIPIENTS'],
+          message:
+            'Required when N8N_LIVE_EMAIL_ENABLED=true (live e-mail goes to test recipients only)',
+        });
+      }
+      if (list.some((a) => !z.email().safeParse(a).success)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['N8N_LIVE_EMAIL_TEST_RECIPIENTS'],
+          message: 'Must be a comma-separated list of e-mail addresses',
+        });
+      }
+    }
+    if (env.N8N_LIVE_WHATSAPP_ENABLED) {
+      const list = liveWhatsappRecipients(env);
+      if (list.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['N8N_LIVE_WHATSAPP_TEST_RECIPIENTS'],
+          message:
+            'Required when N8N_LIVE_WHATSAPP_ENABLED=true (live WhatsApp goes to test numbers only)',
+        });
+      }
+      if (list.some((n) => !/^(\+[1-9]\d{7,14}|lid:\d{6,25})$/.test(n))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['N8N_LIVE_WHATSAPP_TEST_RECIPIENTS'],
+          message:
+            'Must be a comma-separated list of E.164 numbers (+923001234567) or WhatsApp privacy ids (lid:123456789012345)',
+        });
+      }
+    }
+    if (env.N8N_SECURITY_WEBHOOK_URL && !env.N8N_EVENT_WEBHOOK_TOKEN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['N8N_EVENT_WEBHOOK_TOKEN'],
+        message: 'Required when N8N_SECURITY_WEBHOOK_URL is set (it signs the wake-up)',
       });
     }
     if (env.DELIVERY_OWNER === 'n8n' && !env.N8N_SERVICE_TOKEN) {
@@ -344,13 +644,76 @@ function productionIssues(env) {
     ['JWT_SECRET', env.JWT_SECRET],
     ['CSRF_SECRET', env.CSRF_SECRET],
     ...(env.N8N_SERVICE_TOKEN ? [['N8N_SERVICE_TOKEN', env.N8N_SERVICE_TOKEN]] : []),
+    ...(env.N8N_RECEIPTS_TOKEN ? [['N8N_RECEIPTS_TOKEN', env.N8N_RECEIPTS_TOKEN]] : []),
+    ...(env.N8N_EVENT_WEBHOOK_TOKEN
+      ? [['N8N_EVENT_WEBHOOK_TOKEN', env.N8N_EVENT_WEBHOOK_TOKEN]]
+      : []),
+    ...(env.AI_CONFIG_ENCRYPTION_KEY
+      ? [['AI_CONFIG_ENCRYPTION_KEY', env.AI_CONFIG_ENCRYPTION_KEY]]
+      : []),
+    ...(env.ACCOUNT_SECURITY_KEY ? [['ACCOUNT_SECURITY_KEY', env.ACCOUNT_SECURITY_KEY]] : []),
+    ...(env.N8N_CONVERSATION_TOKEN ? [['N8N_CONVERSATION_TOKEN', env.N8N_CONVERSATION_TOKEN]] : []),
+    ...(env.WAHA_WEBHOOK_HMAC_KEY ? [['WAHA_WEBHOOK_HMAC_KEY', env.WAHA_WEBHOOK_HMAC_KEY]] : []),
   ];
   for (const [key, value] of secrets) {
     const reason = !PLACEHOLDER_SECRET.test(value) && weakSecretReason(value);
     if (reason) issues.push([key, `${key} ${reason}; generate a random value`]);
   }
-  if (env.N8N_SERVICE_TOKEN && [env.JWT_SECRET, env.CSRF_SECRET].includes(env.N8N_SERVICE_TOKEN)) {
-    issues.push(['N8N_SERVICE_TOKEN', 'must differ from JWT_SECRET and CSRF_SECRET']);
+  if (
+    env.AI_CONFIG_ENCRYPTION_KEY &&
+    [env.JWT_SECRET, env.CSRF_SECRET].includes(env.AI_CONFIG_ENCRYPTION_KEY)
+  ) {
+    issues.push(['AI_CONFIG_ENCRYPTION_KEY', 'must differ from JWT_SECRET and CSRF_SECRET']);
+  }
+  for (const key of [
+    'N8N_SERVICE_TOKEN',
+    'N8N_RECEIPTS_TOKEN',
+    'N8N_EVENT_WEBHOOK_TOKEN',
+    'N8N_CONVERSATION_TOKEN',
+    'WAHA_WEBHOOK_HMAC_KEY',
+  ]) {
+    if (env[key] && [env.JWT_SECRET, env.CSRF_SECRET].includes(env[key])) {
+      issues.push([key, 'must differ from JWT_SECRET and CSRF_SECRET']);
+    }
+  }
+  // Batch E: the WAHA webhook HMAC may only be waived outside production.
+  if (env.FLO_WHATSAPP_ENABLED && !env.FLO_WHATSAPP_REQUIRE_HMAC) {
+    issues.push([
+      'FLO_WHATSAPP_REQUIRE_HMAC',
+      'must be true in production (inbound WhatsApp messages need the WAHA HMAC)',
+    ]);
+  }
+  // The event webhook carries only {eventId, type}, but its token must never cross
+  // the network in clear text.
+  if (env.N8N_EVENT_WEBHOOK_URL && URL.canParse(env.N8N_EVENT_WEBHOOK_URL)) {
+    const hook = new URL(env.N8N_EVENT_WEBHOOK_URL);
+    if (local ? !isLoopbackUrl(hook.href) : hook.protocol !== 'https:') {
+      issues.push(['N8N_EVENT_WEBHOOK_URL', 'must use https:// in production']);
+    }
+  }
+  // Google returns the authorization code to this URL: never over plain http in production.
+  if (env.GOOGLE_REDIRECT_URI && URL.canParse(env.GOOGLE_REDIRECT_URI)) {
+    const redirect = new URL(env.GOOGLE_REDIRECT_URI);
+    if (local ? !isLoopbackUrl(redirect.href) : redirect.protocol !== 'https:') {
+      issues.push(['GOOGLE_REDIRECT_URI', 'must use https:// in production']);
+    }
+    if (redirect.pathname !== '/api/v1/auth/google/callback' || redirect.search) {
+      issues.push(['GOOGLE_REDIRECT_URI', 'must be <API origin>/api/v1/auth/google/callback']);
+    }
+  }
+  // Batch F: split hosting (frontend on a static host such as Cloudflare Pages, API on its own
+  // origin). The derived default (<APP_BASE_URL>/api/v1/…) only works when Express serves the
+  // frontend, so without FRONTEND_DIST_DIR the API callback must be named explicitly.
+  if (
+    env.GOOGLE_CLIENT_ID &&
+    env.GOOGLE_CLIENT_SECRET &&
+    !env.GOOGLE_REDIRECT_URI &&
+    !env.FRONTEND_DIST_DIR
+  ) {
+    issues.push([
+      'GOOGLE_REDIRECT_URI',
+      'is required when the frontend is not served by this API (e.g. https://api.rentflow.software/api/v1/auth/google/callback)',
+    ]);
   }
   if (
     env.EMAIL_PROVIDER === 'resend' &&
@@ -397,6 +760,21 @@ export class EnvValidationError extends Error {
   }
 }
 
+/** Google sign-in settings derived from the environment (`enabled: false` when unset). */
+export function googleAuthConfig(env) {
+  const enabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const derived =
+    env.NODE_ENV === 'production'
+      ? `${new URL(env.APP_BASE_URL).origin}/api/v1/auth/google/callback`
+      : `http://localhost:${env.PORT}/api/v1/auth/google/callback`;
+  return Object.freeze({
+    enabled,
+    clientId: env.GOOGLE_CLIENT_ID ?? null,
+    clientSecret: env.GOOGLE_CLIENT_SECRET ?? null,
+    redirectUri: env.GOOGLE_REDIRECT_URI ?? derived,
+  });
+}
+
 /**
  * Validates and normalises environment variables.
  * Accepts a plain object so tests can supply their own values.
@@ -417,6 +795,7 @@ export function loadEnv(source = process.env) {
       ? path.resolve(BACKEND_ROOT, env.FRONTEND_DIST_DIR)
       : null,
     trustProxy: parseTrustProxy(env.TRUST_PROXY).value,
+    googleAuth: googleAuthConfig(env),
     // A local production-mode check never listens on a public interface.
     listenHost: env.PRODUCTION_LOCAL_VERIFICATION ? '127.0.0.1' : env.HOST,
   });

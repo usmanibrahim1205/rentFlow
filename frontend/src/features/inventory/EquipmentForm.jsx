@@ -17,14 +17,31 @@ import { mapServerErrors, newRowId, toFormState, validateEquipmentForm } from '.
  * section name with every field in it.
  */
 export function FormSection({ title, description, children }) {
+  // The legend is the fieldset's first child (so it names the group) and floated,
+  // which makes it an ordinary grid item instead of a border caption.
   return (
-    <fieldset className="grid gap-4 border-t border-line py-7 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8">
-      <div>
-        <legend className="type-section text-ink">{title}</legend>
-        {description && <p className="mt-1 type-caption text-muted">{description}</p>}
+    <fieldset className="grid min-w-0 gap-x-8 gap-y-1 rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5 md:grid-cols-[13rem_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
+      <legend className="float-left p-0 text-base leading-6 font-semibold tracking-[-0.01em] text-ink md:col-start-1 md:row-start-1">
+        {title}
+      </legend>
+      {description && (
+        <p className="text-[0.8125rem] leading-5 text-muted md:col-start-1 md:row-start-2">
+          {description}
+        </p>
+      )}
+      <div className="mt-3 min-w-0 space-y-5 md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0">
+        {children}
       </div>
-      <div className="min-w-0 space-y-5">{children}</div>
     </fieldset>
+  );
+}
+
+/** Action bar under a sectioned form (submit first, then cancel). */
+export function FormActions({ children }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-card sm:px-5">
+      {children}
+    </div>
   );
 }
 
@@ -97,8 +114,8 @@ export default function EquipmentForm({
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} aria-label="Equipment details">
-      <div className="pb-5 empty:hidden">
+    <form noValidate onSubmit={handleSubmit} aria-label="Equipment details" className="space-y-4">
+      <div className="empty:hidden">
         <FormMessage>{message}</FormMessage>
       </div>
 
@@ -329,7 +346,7 @@ export default function EquipmentForm({
         )}
       </FormSection>
 
-      <div className="flex flex-wrap gap-3 border-t border-line py-6">
+      <FormActions>
         <Button type="submit" loading={pending} loadingLabel="Saving…">
           {submitLabel}
         </Button>
@@ -338,7 +355,7 @@ export default function EquipmentForm({
             Cancel
           </Button>
         )}
-      </div>
+      </FormActions>
     </form>
   );
 }

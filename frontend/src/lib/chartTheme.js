@@ -5,8 +5,9 @@
  * distinguishable without colour vision when paired with the legend order and
  * the data table every chart must offer.
  *
- * The lime highlight is only for emphasising ONE mark (e.g. the current
- * period) and is always drawn with a carbon outline (lime alone is 1.3:1 on white).
+ * The highlight (storefront lime, vendor Deep Forest) is only for emphasising ONE mark (e.g. the current
+ * period) and is always drawn with a series-1 outline (lime alone is 1.3:1 on white).
+ * On the vendor palette series 1 is Deep Forest, 2 info blue, 3 amber, 4 olive grey.
  */
 export const CHART_SERIES = [
   'var(--color-chart-1)',
@@ -43,7 +44,8 @@ export const tooltipProps = {
   contentStyle: {
     background: 'var(--color-carbon)',
     border: 'none',
-    borderRadius: 4,
+    borderRadius: 'var(--radius-md)',
+    boxShadow: 'var(--shadow-overlay)',
     color: 'var(--color-on-inverse)',
     fontSize: 12,
     padding: '8px 10px',

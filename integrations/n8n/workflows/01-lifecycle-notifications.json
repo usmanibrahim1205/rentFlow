@@ -1,5 +1,5 @@
 {
-  "name": "RentFlow – lifecycle notification delivery",
+  "name": "LEGACY (Phase 10B, do not activate) – RentFlow – lifecycle notification delivery",
   "nodes": [
     {
       "parameters": {
@@ -16,7 +16,8 @@
       "name": "Every minute",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [0, 0],
+      "disabled": true
     },
     {
       "parameters": {
@@ -319,7 +320,10 @@
   "meta": {
     "templateCredsSetupCompleted": false,
     "rentflow": {
-      "notes": "Claims email/WhatsApp jobs that RentFlow planned for reservation and rental events (DELIVERY_OWNER=n8n), sends them, and reports each result."
+      "notes": "Claims email/WhatsApp jobs that RentFlow planned for reservation and rental events (DELIVERY_OWNER=n8n), sends them, and reports each result.",
+      "legacy": true,
+      "replacedBy": "integrations/n8n/phase2 (see docs/AUTOMATION-N8N-PHASE2.md)",
+      "incompatibleWith": "Phase 2 workflows; N8N_BLOCK_ENV_ACCESS_IN_NODE=true"
     }
   },
   "pinData": {},

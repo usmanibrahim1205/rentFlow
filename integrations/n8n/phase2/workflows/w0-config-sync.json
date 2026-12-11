@@ -1,0 +1,613 @@
+{
+  "id": "RfW0ConfigSync00",
+  "name": "RentFlow W0 · config-sync (routing rules, templates, settings)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0143-0000-4000-8000-000000000000",
+      "name": "Run config sync",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "n-0144-0000-4000-8000-000000000000",
+      "name": "Ensure rf_settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "rf_settings",
+        "columns": {
+          "column": [
+            {
+              "name": "profile",
+              "type": "string"
+            },
+            {
+              "name": "rentflow_origin",
+              "type": "string"
+            },
+            {
+              "name": "rentflow_prefix",
+              "type": "string"
+            },
+            {
+              "name": "brevo_base_url",
+              "type": "string"
+            },
+            {
+              "name": "waha_base_url",
+              "type": "string"
+            },
+            {
+              "name": "waha_session",
+              "type": "string"
+            },
+            {
+              "name": "provider_mode",
+              "type": "string"
+            },
+            {
+              "name": "whatsapp_provider_mode",
+              "type": "string"
+            },
+            {
+              "name": "email_provider_mode",
+              "type": "string"
+            },
+            {
+              "name": "sender_email",
+              "type": "string"
+            },
+            {
+              "name": "sender_name",
+              "type": "string"
+            },
+            {
+              "name": "app_base_url",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "n-0145-0000-4000-8000-000000000000",
+      "name": "Ensure rf_routing_rules",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "rf_routing_rules",
+        "columns": {
+          "column": [
+            {
+              "name": "event_type",
+              "type": "string"
+            },
+            {
+              "name": "template",
+              "type": "string"
+            },
+            {
+              "name": "channels",
+              "type": "string"
+            },
+            {
+              "name": "enabled",
+              "type": "boolean"
+            },
+            {
+              "name": "rules_version",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "n-0146-0000-4000-8000-000000000000",
+      "name": "Ensure rf_templates",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [660, 0],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "rf_templates",
+        "columns": {
+          "column": [
+            {
+              "name": "template",
+              "type": "string"
+            },
+            {
+              "name": "version",
+              "type": "string"
+            },
+            {
+              "name": "brevo_template_id",
+              "type": "number"
+            },
+            {
+              "name": "definition",
+              "type": "string"
+            },
+            {
+              "name": "templates_version",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      }
+    },
+    {
+      "id": "n-0147-0000-4000-8000-000000000000",
+      "name": "Current settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [880, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0149-0000-4000-8000-000000000000",
+      "name": "Settings present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0148-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.profile }}",
+              "rightValue": "default",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0150-0000-4000-8000-000000000000",
+      "name": "Default settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 150],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\"profile\":\"default\",\"rentflow_origin\":\"http://127.0.0.1:5000\",\"rentflow_prefix\":\"/api/v1/integrations/n8n\",\"brevo_base_url\":\"http://127.0.0.1:4010\",\"waha_base_url\":\"http://127.0.0.1:4010\",\"waha_session\":\"default\",\"provider_mode\":\"simulated\",\"whatsapp_provider_mode\":\"simulated\",\"email_provider_mode\":\"simulated\",\"sender_email\":\"notifications@rentflow.invalid\",\"sender_name\":\"RentFlow\",\"app_base_url\":\"http://127.0.0.1:5173\"}",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0151-0000-4000-8000-000000000000",
+      "name": "Insert default settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [1540, 150],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0152-0000-4000-8000-000000000000",
+      "name": "Routing rules (repository)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1760, 0],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\"rules\":[{\"event_type\":\"reservation.created\",\"template\":\"reservation_received\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reservation.confirmed\",\"template\":\"reservation_confirmed\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reservation.rejected\",\"template\":\"reservation_rejected\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reservation.cancelled\",\"template\":\"reservation_cancelled\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reservation.expired\",\"template\":\"hold_expired\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.ready\",\"template\":\"ready_for_pickup\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.checked_out\",\"template\":\"checkout_confirmation\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.extended\",\"template\":\"extension_confirmation\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.overdue\",\"template\":\"overdue_reminder\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.unit_returned\",\"template\":\"return_acknowledgement\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.returned\",\"template\":\"return_acknowledgement\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"rental.completed\",\"template\":\"rental_completed\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"payment.recorded\",\"template\":\"payment_received\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"charges.approved\",\"template\":\"charges_approved\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"deposit.settled\",\"template\":\"deposit_settled\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reminder.pickup\",\"template\":\"pickup_reminder\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reminder.return\",\"template\":\"return_reminder\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reminder.overdue\",\"template\":\"overdue_reminder\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"reminder.settlement\",\"template\":\"payment_reminder\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"waitlist.available\",\"template\":\"waitlist_available\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"extension.revised\",\"template\":\"extension_revised\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"extension.rejected\",\"template\":\"extension_rejected\",\"channels\":\"email,whatsapp\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"document.issued\",\"template\":\"document_issued\",\"channels\":\"email\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"},{\"event_type\":\"message.unread\",\"template\":\"message_unread\",\"channels\":\"email\",\"enabled\":true,\"rules_version\":\"2026-12-10.2\"}]}",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "n-0153-0000-4000-8000-000000000000",
+      "name": "Each rule",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [1980, 0],
+      "parameters": {
+        "fieldToSplitOut": "rules",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0154-0000-4000-8000-000000000000",
+      "name": "Upsert rule",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [2200, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_routing_rules",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "event_type",
+              "condition": "eq",
+              "keyValue": "={{ $json.event_type }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "event_type": "={{ $json.event_type }}",
+            "template": "={{ $json.template }}",
+            "channels": "={{ $json.channels }}",
+            "enabled": "={{ $json.enabled }}",
+            "rules_version": "={{ $json.rules_version }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0155-0000-4000-8000-000000000000",
+      "name": "Disable rules not in repository",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [2420, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_routing_rules",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "rules_version",
+              "condition": "neq",
+              "keyValue": "2026-12-10.2"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "enabled": false
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "n-0156-0000-4000-8000-000000000000",
+      "name": "Templates (repository)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, 0],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\"templates\":[{\"template\":\"reservation_received\",\"version\":\"1\",\"brevo_template_id\":9001,\"definition\":\"{\\\"title\\\":\\\"Request {reference} received\\\",\\\"lines\\\":[\\\"We received your reservation request {reference} for {equipment}.\\\",\\\"Rental period: {when:startAt} → {when:endAt}.\\\",{\\\"if\\\":\\\"holdExpiresAt\\\",\\\"then\\\":\\\"This is not yet a confirmed booking. The equipment is held until {when:holdExpiresAt}; if the rental team has not confirmed it by then, it is released.\\\",\\\"else\\\":\\\"This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it.\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"reservation_confirmed\",\"version\":\"1\",\"brevo_template_id\":9002,\"definition\":\"{\\\"title\\\":\\\"Reservation {reference} confirmed\\\",\\\"lines\\\":[\\\"Your reservation {reference} is confirmed: {equipment}.\\\",\\\"Pickup: {when:startAt}. Return by: {when:endAt}.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"reservation_rejected\",\"version\":\"1\",\"brevo_template_id\":9003,\"definition\":\"{\\\"title\\\":\\\"Reservation {reference} not accepted\\\",\\\"lines\\\":[\\\"Sorry — the rental team could not accept reservation {reference}.\\\",{\\\"if\\\":\\\"reason\\\",\\\"then\\\":\\\"Reason: {reason}\\\",\\\"else\\\":\\\"The equipment has been released.\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"reservation_cancelled\",\"version\":\"1\",\"brevo_template_id\":9004,\"definition\":\"{\\\"title\\\":\\\"Reservation {reference} cancelled\\\",\\\"lines\\\":[\\\"Reservation {reference} ({when:startAt}) has been cancelled.\\\",{\\\"if\\\":\\\"reason\\\",\\\"then\\\":\\\"Reason: {reason}\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"hold_expired\",\"version\":\"1\",\"brevo_template_id\":9005,\"definition\":\"{\\\"title\\\":\\\"Request {reference} expired\\\",\\\"lines\\\":[\\\"Your request {reference} was not confirmed in time, so the equipment was released.\\\",\\\"You are welcome to submit a new request.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"pickup_reminder\",\"version\":\"1\",\"brevo_template_id\":9006,\"definition\":\"{\\\"title\\\":\\\"Pickup reminder: {reference}\\\",\\\"lines\\\":[\\\"Your rental {reference} ({equipment}) starts {when:startAt}.\\\",\\\"Please bring your ID. Payment and the refundable deposit are settled at the shop.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"ready_for_pickup\",\"version\":\"1\",\"brevo_template_id\":9007,\"definition\":\"{\\\"title\\\":\\\"{reference} is ready for pickup\\\",\\\"lines\\\":[\\\"Your equipment for {reference} is prepared and ready from {when:startAt}.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"checkout_confirmation\",\"version\":\"1\",\"brevo_template_id\":9008,\"definition\":\"{\\\"title\\\":\\\"Picked up: {reference}\\\",\\\"lines\\\":[\\\"You picked up {equipment} for {reference}.\\\",\\\"Please return everything by {when:endAt}.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"return_reminder\",\"version\":\"1\",\"brevo_template_id\":9009,\"definition\":\"{\\\"title\\\":\\\"Return reminder: {reference}\\\",\\\"lines\\\":[\\\"Your rental {reference} is due back {when:endAt}.\\\",\\\"Need more time? You can request an extension from your account before then.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"extension_confirmation\",\"version\":\"1\",\"brevo_template_id\":9010,\"definition\":\"{\\\"title\\\":\\\"{reference} extended\\\",\\\"lines\\\":[\\\"Your rental {reference} now ends {when:endAt}.\\\",{\\\"gt0\\\":\\\"charge\\\",\\\"then\\\":\\\"Additional charge: {rs:charge}.\\\",\\\"else\\\":\\\"No additional rental charge.\\\"},{\\\"gt0\\\":\\\"lateFeesPosted\\\",\\\"then\\\":\\\"Late fees for the time it was overdue: {rs:lateFeesPosted}.\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"overdue_reminder\",\"version\":\"1\",\"brevo_template_id\":9011,\"definition\":\"{\\\"title\\\":\\\"{reference} is overdue\\\",\\\"lines\\\":[\\\"Your rental {reference} was due back {when:endAt}.\\\",\\\"Please return the equipment as soon as possible — late fees apply after the grace period.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"return_acknowledgement\",\"version\":\"1\",\"brevo_template_id\":9012,\"definition\":\"{\\\"title\\\":{\\\"if\\\":\\\"allReturned\\\",\\\"then\\\":\\\"Returned: {reference}\\\",\\\"else\\\":\\\"Partial return: {reference}\\\"},\\\"lines\\\":[{\\\"if\\\":\\\"allReturned\\\",\\\"then\\\":\\\"Thanks — everything for {reference} is back. We will check the equipment and settle any deposit.\\\",\\\"else\\\":\\\"We received {unitsReturned} item(s) for {reference}. {unitsOut} item(s) are still with you.\\\"},{\\\"gt0\\\":\\\"lateFees\\\",\\\"then\\\":\\\"Late fees recorded: {rs:lateFees}.\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"charges_approved\",\"version\":\"1\",\"brevo_template_id\":9013,\"definition\":\"{\\\"title\\\":\\\"Additional charges for {reference}\\\",\\\"lines\\\":[\\\"After inspection, additional charges of {rs:amount} were applied to {reference}.\\\",{\\\"if\\\":\\\"reason\\\",\\\"then\\\":\\\"Reason: {reason}\\\"},\\\"Details are in your account.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"payment_received\",\"version\":\"1\",\"brevo_template_id\":9014,\"definition\":\"{\\\"title\\\":\\\"Payment received for {reference}\\\",\\\"lines\\\":[\\\"We recorded a payment of {rs:amount} for {reference}. Thank you.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"payment_reminder\",\"version\":\"1\",\"brevo_template_id\":9015,\"definition\":\"{\\\"title\\\":\\\"Balance due for {reference}\\\",\\\"lines\\\":[\\\"A balance of {rs:balance} is still owed for {reference}.\\\",\\\"Please settle it at the shop. Details are in your account.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"deposit_settled\",\"version\":\"1\",\"brevo_template_id\":9016,\"definition\":\"{\\\"title\\\":\\\"Deposit settled for {reference}\\\",\\\"lines\\\":[\\\"Your security deposit for {reference} has been settled.\\\",{\\\"gt0\\\":\\\"refunded\\\",\\\"then\\\":\\\"Returned to you: {rs:refunded}.\\\"},{\\\"gt0\\\":\\\"deducted\\\",\\\"then\\\":\\\"Used for charges: {rs:deducted}.\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"rental_completed\",\"version\":\"1\",\"brevo_template_id\":9017,\"definition\":\"{\\\"title\\\":\\\"Rental {reference} completed\\\",\\\"lines\\\":[{\\\"gt0\\\":\\\"outstanding\\\",\\\"then\\\":\\\"Rental {reference} is closed with {rs:outstanding} still owed.\\\",\\\"else\\\":\\\"Rental {reference} is complete. Thank you for renting with us!\\\"}],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"waitlist_available\",\"version\":\"1\",\"brevo_template_id\":9018,\"definition\":\"{\\\"title\\\":\\\"Equipment you waited for is available\\\",\\\"lines\\\":[\\\"{equipment} is currently available for {when:startAt} → {when:endAt}.\\\",\\\"This is not a reservation: availability is confirmed only when you submit a reservation request.\\\"],\\\"link\\\":\\\"/account/waitlist\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"account_email_verification\",\"version\":\"1\",\"brevo_template_id\":9019,\"definition\":\"{\\\"title\\\":\\\"Confirm your email address\\\",\\\"lines\\\":[\\\"Confirm that this email address belongs to your RentFlow account.\\\",\\\"The link can be used once and expires in {expiresIn}.\\\",\\\"If you did not create a RentFlow account or ask to change your email address, ignore this message.\\\"],\\\"link\\\":\\\"{path}\\\",\\\"action\\\":\\\"Confirm email address\\\",\\\"security\\\":true,\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"account_password_reset\",\"version\":\"1\",\"brevo_template_id\":9020,\"definition\":\"{\\\"title\\\":\\\"Reset your RentFlow password\\\",\\\"lines\\\":[\\\"We received a request to reset the password of your RentFlow account.\\\",\\\"The link can be used once and expires in {expiresIn}. Resetting signs you out everywhere.\\\",\\\"If you did not ask for this, ignore this message — your password stays the same.\\\"],\\\"link\\\":\\\"{path}\\\",\\\"action\\\":\\\"Choose a new password\\\",\\\"security\\\":true,\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"account_phone_verification\",\"version\":\"1\",\"brevo_template_id\":9021,\"definition\":\"{\\\"title\\\":\\\"RentFlow verification code\\\",\\\"lines\\\":[\\\"Your RentFlow verification code is {code}.\\\",\\\"It expires in {expiresIn}. Never share it: RentFlow staff will never ask for it.\\\",\\\"If you did not request it, ignore this message.\\\"],\\\"link\\\":\\\"/account\\\",\\\"action\\\":\\\"Open RentFlow\\\",\\\"security\\\":true,\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"extension_revised\",\"version\":\"1\",\"brevo_template_id\":9022,\"definition\":\"{\\\"title\\\":\\\"New terms for your extension: {reference}\\\",\\\"lines\\\":[\\\"The rental team approved extending {reference} to {when:requestedEndAt}, but the terms changed since you asked (new total {rs:charge}).\\\",\\\"Your rental has not been extended yet. Please review and accept the new terms in your account.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"extension_rejected\",\"version\":\"1\",\"brevo_template_id\":9023,\"definition\":\"{\\\"title\\\":\\\"Extension not approved: {reference}\\\",\\\"lines\\\":[\\\"The rental team could not extend {reference}.\\\",{\\\"if\\\":\\\"reason\\\",\\\"then\\\":\\\"Reason: {reason}\\\"},\\\"Please return everything by {when:endAt}.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"document_issued\",\"version\":\"1\",\"brevo_template_id\":9024,\"definition\":\"{\\\"title\\\":\\\"{documentLabel} {number} for {reference}\\\",\\\"lines\\\":[{\\\"gt0\\\":\\\"amount\\\",\\\"then\\\":\\\"Your document {number} for {reference} is ready ({rs:amount}).\\\",\\\"else\\\":\\\"Your document {number} for {reference} is ready.\\\"},\\\"Download it from your rental page.\\\"],\\\"link\\\":\\\"/account/reservations/{reference}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"message_unread\",\"version\":\"1\",\"brevo_template_id\":9025,\"definition\":\"{\\\"title\\\":\\\"You have a new message from the shop\\\",\\\"lines\\\":[{\\\"if\\\":\\\"contextLabel\\\",\\\"then\\\":\\\"The rental team sent you a message about {contextLabel}.\\\",\\\"else\\\":\\\"The rental team sent you a message.\\\"},\\\"Sign in to RentFlow to read and reply.\\\"],\\\"link\\\":\\\"/account/messages/{conversationId}\\\",\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"},{\"template\":\"flo_reply\",\"version\":\"1\",\"brevo_template_id\":null,\"definition\":\"{\\\"title\\\":\\\"Flo reply\\\",\\\"lines\\\":[],\\\"link\\\":\\\"/\\\",\\\"passthrough\\\":\\\"text\\\",\\\"maxChars\\\":1600,\\\"userContent\\\":[\\\"reason\\\",\\\"equipment\\\",\\\"message\\\",\\\"equipmentName\\\",\\\"fault\\\",\\\"contextLabel\\\"]}\",\"templates_version\":\"2026-12-11.1\"}]}",
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "n-0157-0000-4000-8000-000000000000",
+      "name": "Each template",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [2860, 0],
+      "parameters": {
+        "fieldToSplitOut": "templates",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0158-0000-4000-8000-000000000000",
+      "name": "Upsert template",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [3080, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_templates",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "template",
+              "condition": "eq",
+              "keyValue": "={{ $json.template }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "template": "={{ $json.template }}",
+            "version": "={{ $json.version }}",
+            "brevo_template_id": "={{ $json.brevo_template_id }}",
+            "definition": "={{ $json.definition }}",
+            "templates_version": "={{ $json.templates_version }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0159-0000-4000-8000-000000000000",
+      "name": "Done",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3300, 0],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\"synced\":true,\"rulesVersion\":\"2026-12-10.2\",\"templatesVersion\":\"2026-12-11.1\",\"rules\":24,\"templates\":26}",
+        "options": {}
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Run config sync": {
+      "main": [
+        [
+          {
+            "node": "Ensure rf_settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure rf_settings": {
+      "main": [
+        [
+          {
+            "node": "Ensure rf_routing_rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure rf_routing_rules": {
+      "main": [
+        [
+          {
+            "node": "Ensure rf_templates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure rf_templates": {
+      "main": [
+        [
+          {
+            "node": "Current settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Current settings": {
+      "main": [
+        [
+          {
+            "node": "Settings present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings present?": {
+      "main": [
+        [
+          {
+            "node": "Routing rules (repository)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Default settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default settings": {
+      "main": [
+        [
+          {
+            "node": "Insert default settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert default settings": {
+      "main": [
+        [
+          {
+            "node": "Routing rules (repository)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Routing rules (repository)": {
+      "main": [
+        [
+          {
+            "node": "Each rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each rule": {
+      "main": [
+        [
+          {
+            "node": "Upsert rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert rule": {
+      "main": [
+        [
+          {
+            "node": "Disable rules not in repository",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disable rules not in repository": {
+      "main": [
+        [
+          {
+            "node": "Templates (repository)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Templates (repository)": {
+      "main": [
+        [
+          {
+            "node": "Each template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each template": {
+      "main": [
+        [
+          {
+            "node": "Upsert template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert template": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

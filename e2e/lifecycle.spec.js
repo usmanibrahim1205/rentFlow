@@ -76,6 +76,8 @@ test.describe.serial('rental lifecycle end to end', () => {
   });
 
   const unitRow = (code) => vendor.getByTestId(`unit-${code}`);
+  // The reservation page is tabbed (Phase R3): units, checkout and returns are under
+  // "Rental operations"; the finance panel is under "Charges & settlement".
 
   test('1. vendor sets up equipment with two physical units', async () => {
     await vendor.goto('/vendor/login');
@@ -105,7 +107,8 @@ test.describe.serial('rental lifecycle end to end', () => {
         .textContent()
     ).replace('/equipment/', '');
     for (const code of CODES) {
-      await vendor.getByRole('link', { name: 'Add unit' }).click();
+      await vendor.getByRole('tab', { name: /^Physical units/ }).click();
+      await vendor.getByRole('link', { name: 'Add unit' }).first().click();
       await vendor.getByLabel('Asset code').fill(code);
       await vendor.getByRole('button', { name: 'Add unit' }).click();
       await expect(vendor.getByRole('heading', { level: 1, name: CAMERA })).toBeVisible();
@@ -117,7 +120,7 @@ test.describe.serial('rental lifecycle end to end', () => {
     await customer.goto(`/equipment/${slug}`);
     await customer.getByLabel('Pickup').fill(PERIOD.start);
     await customer.getByLabel('Return').fill(PERIOD.end);
-    await customer.getByLabel('Quantity').selectOption('2');
+    await customer.getByLabel('Quantity').fill('2');
     await customer.getByRole('button', { name: 'Check availability' }).click();
     await expect(customer.getByText('Available: 2 free for these dates')).toBeVisible();
     await customer.getByRole('button', { name: 'Add to rental' }).click();
@@ -142,6 +145,7 @@ test.describe.serial('rental lifecycle end to end', () => {
     await shift(vendor, reference, 30, 300); // starts in 30 min, ends in 5 h
     await vendor.reload();
     await vendor.getByRole('button', { name: 'Start preparation' }).click();
+    await vendor.getByRole('tab', { name: 'Rental operations' }).click();
     const ready = vendor.getByRole('button', { name: 'Mark ready for pickup' });
     await expect(ready).toBeDisabled();
     for (const code of CODES) {
@@ -167,9 +171,12 @@ test.describe.serial('rental lifecycle end to end', () => {
     await form.getByRole('button', { name: 'Complete checkout' }).click();
     await expect(vendor.getByText('Active rental').first()).toBeVisible();
     for (const code of CODES) await expect(unitRow(code).getByText('With customer')).toBeVisible();
+    await vendor.getByRole('tab', { name: 'Charges & settlement' }).click();
     const summary = vendor.getByTestId('finance-summary');
     await expect(summary).toContainText('Deposit held (refundable)');
-    await expect(summary).toContainText(/40,000 of Rs\s?40,000/);
+    // Held and required deposits are separate rows in the redesigned summary.
+    await expect(summary).toContainText(/Deposit held \(refundable\)\s*Rs\s?40,000/);
+    await expect(summary).toContainText(/Deposit required\s*Rs\s?40,000/);
   });
 
   test('7. customer sees the active rental and charges, without internal data', async () => {
@@ -213,6 +220,7 @@ test.describe.serial('rental lifecycle end to end', () => {
 
   test('11. partial return: one unit back, late fee finalised', async () => {
     await vendor.goto(reservationUrl);
+    await vendor.getByRole('tab', { name: 'Rental operations' }).click();
     const form = vendor.getByRole('form', { name: 'Record return' });
     await form.getByLabel(`Returning ${CODES[1]}`).uncheck();
     await form.getByRole('button', { name: 'Record return of 1 unit(s)' }).click();
@@ -255,6 +263,7 @@ test.describe.serial('rental lifecycle end to end', () => {
   });
 
   test('14. vendor decides the damage charge', async () => {
+    await vendor.getByRole('tab', { name: 'Charges & settlement' }).click();
     await expect(vendor.getByText('Charge decision needed')).toBeVisible();
     await vendor.getByLabel('Damage charge (Rs)').fill('3000');
     await vendor.getByLabel('Decision reason').fill('Cracked rear screen');
@@ -280,7 +289,7 @@ test.describe.serial('rental lifecycle end to end', () => {
     await entry.getByLabel('Entry').selectOption('deposit_refund');
     await entry.getByLabel('Amount (Rs)').fill(String(40000 - balance));
     await entry.getByRole('button', { name: 'Record entry' }).click();
-    await expect(summary).toContainText(/Rs\s?0 of Rs\s?40,000/);
+    await expect(summary).toContainText(/Deposit held \(refundable\)\s*Rs\s?0(?!\d)/);
 
     await vendor.getByRole('button', { name: 'Complete rental' }).click();
     await expect(vendor.getByText(/Completed .* settled/)).toBeVisible();

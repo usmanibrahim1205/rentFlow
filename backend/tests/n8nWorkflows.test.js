@@ -6,7 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { NotificationJob } from '../src/modules/automation/automation.models.js';
 import { processEvents } from '../src/modules/automation/worker.js';
-import { connectTestDatabase, dropTestDatabase } from './helpers.js';
+import { confirmTestPhone, connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
 import { createAutomationApp, SERVICE_TOKEN } from './automationHelpers.js';
 import { book, selection, stockedEquipment } from './reservationHelpers.js';
@@ -204,6 +204,7 @@ describe('workflow 01: lifecycle notification delivery (simulated provider respo
       }),
       200,
     );
+    await confirmTestPhone('+923001234567');
     const stock = await stockedEquipment(vendor, { units: 1 });
     await expectStatus(
       book(api, selection({ items: [{ equipment: stock.equipment.slug, quantity: 1 }] })),
