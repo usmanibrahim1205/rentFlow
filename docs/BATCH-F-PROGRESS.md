@@ -6,7 +6,8 @@ The final report will be `docs/BATCH-F-REPORT.md`.
 
 Rules that apply to every step:
 
-- No commits or pushes without explicit authorisation.
+- No commits or pushes without explicit authorisation (granted for the closure pass on
+  2026-12-12: commit and push the verified changes to `batches-a-e`).
 - No access to Azure, Cloudflare, Atlas, Google or Brevo.
 - No live WhatsApp sends.
 - Workflows are imported only into a local, isolated n8n instance.
@@ -162,6 +163,65 @@ Rules that apply to every step:
   - `lifecycle` is intermittent in full runs (3 of 4); it passes in isolation (2/2).
     Unresolved.
 
-### Stop point
+### Stop point (2026-12-11)
 
-Batch F is complete. Nothing has been committed. Batch G waits for explicit authorisation.
+Batch F was complete. The owner then committed and pushed it (`d958e24`…`16f2344`) and
+asked for a closure pass.
+
+## Closure pass (2026-12-12)
+
+Scope from the owner: fix the intermittent `lifecycle` scenario properly (no longer timeouts),
+improve W2 backlog throughput within the provider limits, repair the e2e drift and run every
+blocked test including accessibility, review the Pages/Azure templates, verify a controlled
+Express → n8n trial with rollback, delete `backend/10`, run the full regression, then commit and
+push. No deploy, Azure access, live workflows, real notifications or Gemini calls.
+
+### lifecycle and W2 throughput
+
+- Queue diagnostic in the harness: 7 due e-mail jobs at the extension step; the extension's
+  jobs were 6th–7th oldest. W2 claimed 5 per run and runs every 2 min; the harness waited 90 s.
+- Harness: `sweepUntilSettled` triggers W2 until the event's e-mails leave the queue (≤ 6 runs).
+- Product: `N8N_CLAIM_MAX_BATCH` (default 20, 1–50) bounds a claim, further limited by the
+  channel's remaining hourly/daily budget minus in-flight messages (`CHANNEL_BUDGET_USED`).
+  W2 asks for 50. New test `n8nPhase1` "backlog sweep throughput".
+- Harness 3 consecutive full runs: 22/22, 138/138 each; lifecycle done in one sweep each time.
+
+### Templates, trial and cleanup
+
+- `.gitignore`: `frontend/.env.pages` (public API URL only) is now tracked; the Azure secret env
+  files are ignored. Uploads uid 1000, `INFRA_NETWORK`, n8n hostname and Atlas IP documented.
+- Controlled trial: new `floWhatsapp` test (live gate off → waits; on → only an authorised
+  test number gets a Flo reply). Transition and rollback order in the report §17.
+- `backend/10` deleted (it held only a key length; never tracked).
+
+### Browser suite
+
+- Repaired the drifted locators (exact "Send", Quantity spinbutton, renamed explainer and alert
+  copy, 14 vendor nav links by name, exact e-mail/deposit text, specs in their own tab, the
+  conversation history landmark, extension request → shop approval, the retired `/extend`).
+- Shared helper race fixed: after "Add unit" the wait matched the form's own heading, so the
+  next navigation could cancel the save (items appeared "Currently unavailable").
+- Real defects found and fixed: raw ISO timestamp in charge reasons; 1 px overflow at 320 px
+  from the "Currently unavailable" pill; 41 axe findings (label in name, `dl` grouping); a
+  composer focus ring below 3:1; slow index rebuild in restore.
+
+- Session check: any `/auth/me` error used to sign the user out in the UI. Proven in e2e (121
+  responses of 429 once the single-IP budget ran out). Now only a 401 signs out; other errors are
+  retried, then the protected area offers Try again. The e2e single-IP budget was raised to 100,000
+  with the measurement noted; production `API_RATE_LIMIT_MAX` is now explicit in the templates for
+  the owner to review.
+- Final browser run: 115/115 (both projects, 12.0 min); axe audit 0 findings.
+- Seen once and not reproduced: `assistant` 11–12 waited more than 20 s for an in-app notification.
+
+### Regression at closure
+
+- Backend 1222/1222 (on mongoose 9.13.4), frontend 367/367, `verify:production` 14/14,
+  production-build suite 4/4, Pages build, lint clean, `npm audit` 0.
+- Flaky-under-load tests fixed at the cause: `vendorAi` waits for the analysis to be in flight
+  (not a fixed 400 ms); `accountSecurity` polls the deliberately background reset work with a
+  10 s window (it answers 202 before doing any work, so there is no completion handle).
+
+### Stop point (closure)
+
+Committed and pushed to `batches-a-e` (commits listed in the closure report). Next: controlled
+deployment and real end-to-end testing, owner-led. Batch G is not started.
