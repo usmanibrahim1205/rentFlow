@@ -10,7 +10,7 @@ import path from 'node:path';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AiProviderError, createScriptedAiProvider } from '../src/modules/ai/providers.js';
 import { Inspection } from '../src/modules/operations/inspection.model.js';
 import { LedgerEntry } from '../src/modules/operations/ledger.model.js';
@@ -400,7 +400,9 @@ describe('AI inspection assistance', () => {
       ]),
     );
     const first = analyse(vendor.api, fresh);
-    await new Promise((res) => setTimeout(res, 400));
+    // Batch F closure: wait until the first analysis is actually at the provider (in flight),
+    // instead of a fixed 400 ms that a loaded machine can miss.
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'), { timeout: 10_000 });
     const second = await analyse(vendor.api, fresh);
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('ANALYSIS_IN_PROGRESS');
