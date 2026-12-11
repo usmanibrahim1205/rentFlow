@@ -2,7 +2,7 @@ import { CircleAlert } from 'lucide-react';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { formatPKR, LEDGER_TYPE_LABELS, PAYMENT_METHOD_LABELS } from '../../lib/format.js';
-import { formatDateTime } from '../../lib/time.js';
+import { formatDateTime, formatTimestampsIn } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { customerOperationsApi } from '../operations/operations.api.js';
 
@@ -135,7 +135,11 @@ export default function CustomerFinance({ reservation }) {
                   {e.method && (
                     <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
                   )}
-                  {e.reason && <span className="block text-xs text-ink-soft">{e.reason}</span>}
+                  {e.reason && (
+                    <span className="block text-xs text-ink-soft">
+                      {formatTimestampsIn(e.reason)}
+                    </span>
+                  )}
                   <span className="block text-xs text-muted tabular-nums">
                     {formatDateTime(e.at)}
                   </span>
