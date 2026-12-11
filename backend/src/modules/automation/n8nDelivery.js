@@ -26,7 +26,7 @@ import {
   safeOutcome,
   safetyWindowClosesAt,
 } from './providerPolicy.js';
-import { conversationRecipientLimitUntil } from '../whatsapp/conversationPolicy.js';
+import { conversationCapBlock, earlierReplyInFlight } from '../whatsapp/conversationPolicy.js';
 import {
   claimJob,
   finalizeJob,
@@ -91,10 +91,14 @@ async function sentSince(match, since) {
   return row?.n ?? 0;
 }
 
-/** Channel caps for dispatched messages: a reason when the hourly/daily cap is reached. */
+/**
+ * Channel caps for PROACTIVE messages: a reason when the hourly/daily cap is reached.
+ * Batch F: Flo replies are neither limited by nor counted against these caps (they have
+ * their own circuit breakers, whatsapp/conversationPolicy.js).
+ */
 async function channelCapReason(control, channel, now) {
   const pacing = control.pacing?.[channel] ?? {};
-  const base = { channel, owner: 'n8n' };
+  const base = { channel, owner: 'n8n', origin: { $ne: 'conversation' } };
   if (pacing.maxPerHour && (await sentSince(base, new Date(now - HOUR))) >= pacing.maxPerHour) {
     return 'CHANNEL_HOURLY_LIMIT';
   }
@@ -132,13 +136,39 @@ export const WHATSAPP_SEND_WITHIN_MS = 5_000;
 const intervalMs = (control) => (control.pacing?.whatsapp?.minIntervalSeconds ?? 30) * 1000;
 const slotHolder = (job) => `${job._id}:${job.attemptCount}`;
 
-async function acquireWhatsappSlot(control, job, now) {
+/**
+ * Batch F — the SHARED transport gate. Every WhatsApp provider request takes it (proactive
+ * messages together with their 30 s slot, in ONE compare-and-set; Flo replies alone), so
+ * replies and notifications together can never burst. Reservation and settlement follow the
+ * proactive rules: reserved until checkpoint + SEND_WINDOW + gap, settled to sendAt + gap.
+ */
+const transportGapMs = (env) => env?.WHATSAPP_TRANSPORT_MIN_GAP_MS ?? 2000;
+const transportFree = (now) => ({
+  $or: [
+    { 'pacing.whatsapp.transportNextAllowedAt': null },
+    { 'pacing.whatsapp.transportNextAllowedAt': op({ $lte: now }) },
+  ],
+});
+const transportSet = (env, job, now) => ({
+  'pacing.whatsapp.transportNextAllowedAt': new Date(
+    now.getTime() + WHATSAPP_SEND_WINDOW_MS + transportGapMs(env),
+  ),
+  'pacing.whatsapp.transportHolder': slotHolder(job),
+  'pacing.whatsapp.transportTakenAt': now,
+});
+
+async function acquireWhatsappSlot(control, job, now, env) {
   const updated = await AutomationControl.findOneAndUpdate(
     {
       _id: CONTROL_ID,
-      $or: [
-        { 'pacing.whatsapp.nextAllowedAt': null },
-        { 'pacing.whatsapp.nextAllowedAt': op({ $lte: now }) },
+      $and: [
+        {
+          $or: [
+            { 'pacing.whatsapp.nextAllowedAt': null },
+            { 'pacing.whatsapp.nextAllowedAt': op({ $lte: now }) },
+          ],
+        },
+        transportFree(now),
       ],
     },
     {
@@ -148,6 +178,7 @@ async function acquireWhatsappSlot(control, job, now) {
         ),
         'pacing.whatsapp.slotHolder': slotHolder(job),
         'pacing.whatsapp.slotTakenAt': now,
+        ...transportSet(env, job, now),
       },
     },
     { projection: { _id: 1 } },
@@ -155,23 +186,93 @@ async function acquireWhatsappSlot(control, job, now) {
   if (updated) return { ok: true };
   const current = await AutomationControl.findById(CONTROL_ID, {
     'pacing.whatsapp.nextAllowedAt': 1,
+    'pacing.whatsapp.transportNextAllowedAt': 1,
   }).lean();
+  const times = [
+    current?.pacing?.whatsapp?.nextAllowedAt,
+    current?.pacing?.whatsapp?.transportNextAllowedAt,
+  ]
+    .filter(Boolean)
+    .map((d) => new Date(d).getTime());
   return {
     ok: false,
-    until:
-      current?.pacing?.whatsapp?.nextAllowedAt ?? new Date(now.getTime() + intervalMs(control)),
+    until: times.length
+      ? new Date(Math.max(...times))
+      : new Date(now.getTime() + intervalMs(control)),
   };
+}
+
+/**
+ * A Flo reply takes the transport gate only. If it is held, the checkpoint waits briefly
+ * (at most FLO_WHATSAPP_REPLY_SLOT_WAIT_MS), because the gap is seconds, not minutes.
+ */
+async function acquireTransportSlot(env, job, now) {
+  const maxWait = env?.FLO_WHATSAPP_REPLY_SLOT_WAIT_MS ?? 10_000;
+  const started = Date.now();
+  for (;;) {
+    const at = new Date(now.getTime() + (Date.now() - started));
+    const updated = await AutomationControl.findOneAndUpdate(
+      { _id: CONTROL_ID, ...transportFree(at) },
+      { $set: transportSet(env, job, at) },
+      { projection: { _id: 1 } },
+    ).lean();
+    if (updated) return { ok: true, at, waitedMs: Date.now() - started };
+    const current = await AutomationControl.findById(CONTROL_ID, {
+      'pacing.whatsapp.transportNextAllowedAt': 1,
+    }).lean();
+    const next = current?.pacing?.whatsapp?.transportNextAllowedAt
+      ? new Date(current.pacing.whatsapp.transportNextAllowedAt)
+      : at;
+    // The holder's reservation is conservative and is usually settled (shortened) by its result
+    // within a second or two, so keep polling until the deadline instead of trusting `next`.
+    const remaining = maxWait - (Date.now() - started);
+    if (remaining <= 0) return { ok: false, until: next };
+    const waitMs = Math.max(50, next.getTime() - at.getTime());
+    await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, 200, remaining)));
+  }
+}
+
+/** Settles the shared transport gate (Batch F): the same rules as the proactive slot. */
+async function settleTransportSlot(wa, holder, result, now, env) {
+  if (wa.transportHolder !== holder) return false;
+  const gap = transportGapMs(env);
+  const takenAt = new Date(wa.transportTakenAt ?? now).getTime();
+  const set = {
+    'pacing.whatsapp.transportHolder': null,
+    'pacing.whatsapp.transportTakenAt': null,
+  };
+  if (result.sendAttemptAt) {
+    const sendAt = new Date(
+      Math.min(
+        Math.max(new Date(result.sendAttemptAt).getTime(), takenAt),
+        takenAt + WHATSAPP_SEND_WINDOW_MS,
+        now.getTime(),
+      ),
+    );
+    set['pacing.whatsapp.transportLastSendAt'] = sendAt;
+    set['pacing.whatsapp.transportNextAllowedAt'] = new Date(sendAt.getTime() + gap);
+  } else if (result.errorCode === 'SEND_WINDOW_MISSED') {
+    const last = wa.transportLastSendAt ? new Date(wa.transportLastSendAt).getTime() : 0;
+    set['pacing.whatsapp.transportNextAllowedAt'] = new Date(Math.max(last + gap, now.getTime()));
+  }
+  // Otherwise (no send time reported): keep the conservative reservation.
+  const update = await AutomationControl.updateOne(
+    { _id: CONTROL_ID, 'pacing.whatsapp.transportHolder': holder },
+    { $set: set },
+  );
+  return update.modifiedCount === 1;
 }
 
 /**
  * Settles the pacing slot when the result of the message that holds it arrives
  * (see above). Only the holder can settle it; anything else changes nothing.
  */
-export async function settleWhatsappSlot(job, result, { now = new Date() } = {}) {
+export async function settleWhatsappSlot(job, result, { now = new Date(), env } = {}) {
   const control = await AutomationControl.findById(CONTROL_ID, { pacing: 1 }).lean();
   const wa = control?.pacing?.whatsapp ?? {};
   const holder = slotHolder(job);
-  if (wa.slotHolder !== holder) return { settled: false };
+  const transportSettled = await settleTransportSlot(wa, holder, result, now, env);
+  if (wa.slotHolder !== holder) return { settled: transportSettled };
   const interval = intervalMs(control);
   const takenAt = new Date(wa.slotTakenAt ?? now).getTime();
   const set = { 'pacing.whatsapp.slotHolder': null, 'pacing.whatsapp.slotTakenAt': null };
@@ -286,6 +387,7 @@ export async function claimMessages({
   templates,
   eventId,
   origin,
+  jobId,
   now = new Date(),
 }) {
   const control = await requireN8nOwner(env);
@@ -302,7 +404,8 @@ export async function claimMessages({
   // claim excludes them.
   const conversationOnly = origin === 'conversation';
   for (const channel of wanted) {
-    const block = channelBlock(control, channel, { health, now });
+    // Batch F: Flo replies are not held by quiet hours (pause, switch and health still apply).
+    const block = channelBlock(control, channel, { health, now, quietHours: !conversationOnly });
     // Legacy jobs: only the administrative pause holds them back (unchanged behaviour).
     // `origin: 'dispatch'` (Phase 2 workflows) excludes them entirely.
     if (block?.reason !== 'PAUSED' && !origin) legacyChannels.push(channel);
@@ -312,22 +415,30 @@ export async function claimMessages({
     else blocked[channel] = { reason: block.reason, until: block.until ?? null };
   }
   for (const channel of [...dispatchChannels]) {
-    const cap = await channelCapReason(control, channel, now);
+    // Proactive caps never hold replies back; replies have their own circuit breakers.
+    const capBlock = conversationOnly
+      ? channel === 'whatsapp'
+        ? await conversationCapBlock(env, null, now)
+        : null
+      : null;
+    const cap = conversationOnly ? capBlock?.reason : await channelCapReason(control, channel, now);
     if (cap) {
-      blocked[channel] = { reason: cap, until: null };
+      blocked[channel] = { reason: cap, until: capBlock?.until ?? null };
       dispatchChannels.splice(dispatchChannels.indexOf(channel), 1);
     }
   }
   const scope = {
     ...(templates && { template: op({ $in: templates }) }),
     ...(eventId && { event: eventId }),
+    // Batch F: the event-driven path claims exactly the reply it was told about.
+    ...(jobId && { _id: jobId }),
   };
   // WhatsApp: one message per claim. The pacing slot itself is taken at the
   // checkpoint (acquireWhatsappSlot); here RentFlow only avoids handing out a
   // message that could not be sent yet anyway — a slot still reserved, or
   // another WhatsApp message already between claim and result. Both checks are
   // advisory; the checkpoint's compare-and-set is the authority.
-  if (dispatchChannels.includes('whatsapp')) {
+  if (dispatchChannels.includes('whatsapp') && !conversationOnly) {
     const next = control.pacing?.whatsapp?.nextAllowedAt;
     const inFlight =
       !(next && new Date(next) > now) &&
@@ -373,8 +484,16 @@ export async function claimMessages({
     const isSecurity = job.origin === 'security';
     const isConversation = job.origin === 'conversation';
     const dispatched = job.origin === 'dispatch' || isSecurity || isConversation;
-    if (dispatched && job.channel === 'whatsapp') {
+    // Proactive WhatsApp: one message per claim (30 s slot). Replies may be claimed several
+    // at a time: the shared transport gate at the checkpoint spaces their provider requests.
+    if (dispatched && !isConversation && job.channel === 'whatsapp') {
       dispatchChannels.splice(dispatchChannels.indexOf('whatsapp'), 1);
+    }
+    if (isConversation && (await earlierReplyInFlight(job, now))) {
+      // Ordering: an earlier reply of this chat may be being sent right now.
+      await releaseUnsent(job, job.claimToken, 'ORDERING', new Date(now.getTime() + 3000));
+      blocked.whatsapp = { reason: 'ORDERING', until: new Date(now.getTime() + 3000) };
+      continue;
     }
     const reason = await suppressionReason(job, now);
     const prepared = reason ? null : await prepareMessage(job, env, { control, now });
@@ -416,12 +535,19 @@ export async function claimMessages({
       await finalizeJob(job, job.claimToken, { outcome: 'suppressed', reason: audience });
       continue;
     }
-    const until = isConversation
-      ? await conversationRecipientLimitUntil(control, job, prepared.addressHash, now)
-      : await recipientLimitUntil(control, job, now);
-    if (until) {
-      await deferJob(job, 'RECIPIENT_LIMIT', until, 'Per-recipient daily limit reached');
-      continue;
+    if (isConversation) {
+      // No per-recipient daily limit for replies; only the conversational circuit breakers.
+      const cap = await conversationCapBlock(env, job, now);
+      if (cap) {
+        await deferJob(job, cap.reason, cap.until, 'Conversational reply safety limit reached');
+        continue;
+      }
+    } else {
+      const until = await recipientLimitUntil(control, job, now);
+      if (until) {
+        await deferJob(job, 'RECIPIENT_LIMIT', until, 'Per-recipient daily limit reached');
+        continue;
+      }
     }
     items.push({
       jobId: String(job._id),
@@ -577,8 +703,10 @@ export async function checkpoint(
     // The address changed since the claim: n8n holds an outdated one.
     return stop('deferred', 'ADDRESS_CHANGED', { deferUntil: now });
   }
+  const isConversation = job.origin === 'conversation';
   const health = await providerHealthByChannel(now);
-  const block = channelBlock(control, job.channel, { health, now });
+  // Batch F: quiet hours hold proactive WhatsApp messages only, never Flo replies.
+  const block = channelBlock(control, job.channel, { health, now, quietHours: !isConversation });
   if (block?.disabled) return stop('suppressed', block.reason);
   if (block) return stop('deferred', block.reason, { deferUntil: block.until });
   if (await parkIfWindowClosed(job, now))
@@ -593,16 +721,28 @@ export async function checkpoint(
     if (refusal) return stop('suppressed', refusal);
   }
 
-  if (job.channel === 'whatsapp') {
+  let sendAt = now;
+  if (job.channel === 'whatsapp' && isConversation) {
+    // Flo reply: ordering, the conversational circuit breakers, then the shared transport
+    // gate (a short bounded wait). None uses up a delivery attempt when it says "not yet".
+    if (await earlierReplyInFlight(job, now)) {
+      return releaseUnsent(job, claimToken, 'ORDERING', new Date(now.getTime() + 3000));
+    }
+    const cap = await conversationCapBlock(env, job, now);
+    if (cap) return releaseUnsent(job, claimToken, cap.reason, cap.until);
+    const slot = await acquireTransportSlot(env, job, now);
+    if (!slot.ok) return releaseUnsent(job, claimToken, 'TRANSPORT_PACING', new Date(slot.until));
+    sendAt = slot.at;
+  } else if (job.channel === 'whatsapp') {
     // Last checks before the provider request: channel caps, then the pacing
     // slot. Neither uses up a delivery attempt when it says "not yet".
     const cap = await channelCapReason(control, 'whatsapp', now);
     if (cap) return releaseUnsent(job, claimToken, cap, new Date(now.getTime() + 15 * 60_000));
-    const slot = await acquireWhatsappSlot(control, job, now);
+    const slot = await acquireWhatsappSlot(control, job, now, env);
     if (!slot.ok) return releaseUnsent(job, claimToken, 'PACING', new Date(slot.until));
   }
 
-  const recorded = await markProviderCalled(job, now, { provider, policy: policyName });
+  const recorded = await markProviderCalled(job, sendAt, { provider, policy: policyName });
   if (!recorded) throw new ApiError(409, 'STALE_CLAIM', 'This claim is no longer current');
   const refreshed = await NotificationJob.findOneAndUpdate(
     { _id: job._id, claimToken, status: 'processing' },

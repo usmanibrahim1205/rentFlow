@@ -31,6 +31,8 @@ const contactSchema = new mongoose.Schema(
     phoneHash: { type: String, required: true },
     phone: { type: sealedSchema, required: true, select: false },
     phoneLast4: { type: String, required: true },
+    // Batch F: 'phone' (a phone-number chat) or 'lid' (a WhatsApp privacy id, never a phone).
+    idKind: { type: String, enum: ['phone', 'lid'], default: 'phone' },
     session: { type: String, required: true },
     status: { type: String, enum: ['active', 'blocked'], default: 'active' },
     firstSeenAt: { type: Date, required: true },
@@ -157,6 +159,8 @@ const linkSchema = new mongoose.Schema(
     user: { type: ObjectId, ref: 'User', required: true },
     contact: { type: ObjectId, ref: 'WhatsappContact', required: true },
     phoneLast4: { type: String, required: true },
+    // Batch F: 'phone' (a phone-number chat) or 'lid' (a WhatsApp privacy id, never a phone).
+    idKind: { type: String, enum: ['phone', 'lid'], default: 'phone' },
     status: { type: String, enum: LINK_STATUSES, default: 'active' },
     challenge: { type: ObjectId, ref: 'WhatsappLinkChallenge', required: true },
     linkedAt: { type: Date, required: true },
@@ -207,6 +211,8 @@ const challengeSchema = new mongoose.Schema(
     expiresAt: { type: Date, required: true },
     contact: { type: ObjectId, ref: 'WhatsappContact', default: null },
     phoneLast4: { type: String, default: null },
+    // Batch F: 'phone' (a phone-number chat) or 'lid' (a WhatsApp privacy id, never a phone).
+    idKind: { type: String, enum: ['phone', 'lid'], default: 'phone' },
     claimedAt: { type: Date, default: null },
     confirmBy: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
