@@ -1,4 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 
 /**
  * Phase 10D release guard for DEP-10A-01.
@@ -21,8 +23,25 @@ export const SHARP_MIN_PATCHED = '0.35.6';
 
 const require = createRequire(import.meta.url);
 
+/**
+ * The version of the sharp package that `import 'sharp'` really loads. sharp >= 0.35 no
+ * longer exports `sharp/package.json`, so its manifest is located from the resolved entry
+ * point (the nearest package.json named "sharp" above it). Reading the manifest does not
+ * load the native binary. Any failure throws: an unknown version is never treated as patched.
+ */
 export function installedSharpVersion() {
-  return require('sharp/package.json').version;
+  let dir = path.dirname(require.resolve('sharp'));
+  for (let i = 0; i < 6; i += 1) {
+    const manifest = path.join(dir, 'package.json');
+    if (existsSync(manifest)) {
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+      if (pkg.name === 'sharp' && typeof pkg.version === 'string') return pkg.version;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error('Cannot determine the installed sharp version');
 }
 
 /** Numeric x.y.z comparison (pre-release suffixes count as older than the release). */
