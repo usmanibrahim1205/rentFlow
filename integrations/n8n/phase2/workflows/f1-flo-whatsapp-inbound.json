@@ -15,7 +15,7 @@
         "authentication": "headerAuth",
         "responseMode": "onReceived",
         "options": {
-          "noResponseBody": true,
+          "responseData": "ok",
           "responseCode": {
             "values": {
               "responseCode": 200
@@ -202,6 +202,106 @@
           "waitForSubWorkflow": true
         }
       }
+    },
+    {
+      "id": "n-0445-0000-4000-8000-000000000000",
+      "name": "Replies to deliver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "          const out = [];\n          for (const item of $input.all()) {\n            const res = item.json || {};\n            const ids =\n              res.ok && res.data && Array.isArray(res.data.replyJobIds) ? res.data.replyJobIds : [];\n            for (const id of ids.slice(0, 5)) {\n              if (/^[a-f0-9]{24}$/.test(String(id))) out.push({ json: { jobId: String(id) } });\n            }\n          }\n          return out;"
+      }
+    },
+    {
+      "id": "n-0450-0000-4000-8000-000000000000",
+      "name": "Claim reply request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1980, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0446-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0447-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0448-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 1, channels: ['whatsapp'], origin: 'conversation', jobId: $json.jobId }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0449-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0451-0000-4000-8000-000000000000",
+      "name": "Claim reply (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2200, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0452-0000-4000-8000-000000000000",
+      "name": "Claimed reply",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [2420, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0453-0000-4000-8000-000000000000",
+      "name": "Send reply (S5X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2640, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS5WahaSec00000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
     }
   ],
   "connections": {
@@ -276,6 +376,61 @@
         [
           {
             "node": "Process (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Replies to deliver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replies to deliver": {
+      "main": [
+        [
+          {
+            "node": "Claim reply request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim reply request": {
+      "main": [
+        [
+          {
+            "node": "Claim reply (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim reply (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Claimed reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply (S5X)",
             "type": "main",
             "index": 0
           }

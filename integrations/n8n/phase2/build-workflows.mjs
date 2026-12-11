@@ -1152,9 +1152,12 @@ function s5() {
       const job = $('Rendered').item.json;
       const res = $json;
       if (!res.ok) return { action: 'stop', reason: res.code };
-      const wa = res.data.config.channels.whatsapp;
+      const channel = res.data.config.channels.whatsapp;
+      // Batch F: a Flo reply follows the conversational policy (no quiet hours); RentFlow's
+      // checkpoint re-decides either way. Older RentFlow versions have no `conversation` view.
+      const wa = job.conversation === true && channel.conversation ? channel.conversation : channel;
       if (!wa.deliverable) {
-        const until = res.data.config.quietHours.endsAt;
+        const until = wa === channel ? res.data.config.quietHours.endsAt : null;
         const retryAfterMs = until
           ? Math.max(60000, new Date(until).getTime() - Date.now())
           : 300000;
@@ -2601,8 +2604,9 @@ function w13() {
 // F1 receives WAHA `message` webhooks and hands the RAW body (base64) and WAHA's own
 // X-Webhook-Hmac to RentFlow, which verifies the HMAC, normalises, deduplicates, orders and
 // stores the message. Then F1 asks RentFlow to process it (shared AI engine). F2 recovers
-// messages whose processing stopped. F3 delivers Flo's replies through the SAME pipeline as
-// every other WhatsApp message (claim → S3X render → S5X checkpoint/pacing/quiet hours →
+// messages whose processing stopped. Batch F: F1 then delivers the new replies AT ONCE (claim by
+// id), and F3 is the recovery sweep; both use the SAME pipeline as every other WhatsApp message
+// (claim → S3X render → S5X checkpoint under the conversational policy + shared transport gate →
 // result), using the no-execution-data copies because replies and messages carry text.
 // n8n never decides identity, authorization, consent or content.
 function f1() {
@@ -2673,7 +2677,9 @@ function f1() {
           authentication: 'headerAuth',
           responseMode: 'onReceived',
           options: {
-            noResponseBody: true,
+            // Batch F fix: n8n HIDES (and so drops) `rawBody` whenever `noResponseBody` is set,
+            // which made F1 discard every message. A fixed, content-free answer instead.
+            responseData: 'ok',
             responseCode: { values: { responseCode: 200 } },
             // The raw bytes are needed: WAHA's HMAC covers the exact body it sent.
             rawBody: true,
@@ -2714,6 +2720,42 @@ function f1() {
         [1320, 0],
       ),
       execute('Process (S1X)', 'S1X', [1540, 0]),
+      // Batch F: event-driven delivery. The replies RentFlow just queued are claimed by id and
+      // sent at once through the single sender (S5X → checkpoint → WAHA); no schedule waits.
+      // F3 remains as the recovery sweep for anything not delivered here.
+      code(
+        'Replies to deliver',
+        function () {
+          const out = [];
+          for (const item of $input.all()) {
+            const res = item.json || {};
+            const ids =
+              res.ok && res.data && Array.isArray(res.data.replyJobIds) ? res.data.replyJobIds : [];
+            for (const id of ids.slice(0, 5)) {
+              if (/^[a-f0-9]{24}$/.test(String(id))) out.push({ json: { jobId: String(id) } });
+            }
+          }
+          return out;
+        },
+        [1760, 0],
+        { each: false },
+      ),
+      apiRequest(
+        'Claim reply request',
+        {
+          method: 'POST',
+          pathExpr: '/jobs/claim',
+          bodyExpr:
+            "({ limit: 1, channels: ['whatsapp'], origin: 'conversation', jobId: $json.jobId })",
+        },
+        [1980, 0],
+      ),
+      execute('Claim reply (S1X)', 'S1X', [2200, 0]),
+      N('Claimed reply', 'n8n-nodes-base.splitOut', 1, [2420, 0], {
+        fieldToSplitOut: 'data.items',
+        options: {},
+      }),
+      execute('Send reply (S5X)', 'S5X', [2640, 0]),
     ],
     connect([
       ['WAHA message', 'Hand over (raw body)'],
@@ -2723,6 +2765,11 @@ function f1() {
       ['Accepted?', 'Process now?'],
       ['Process now?', 'Process request', 0],
       ['Process request', 'Process (S1X)'],
+      ['Process (S1X)', 'Replies to deliver'],
+      ['Replies to deliver', 'Claim reply request'],
+      ['Claim reply request', 'Claim reply (S1X)'],
+      ['Claim reply (S1X)', 'Claimed reply'],
+      ['Claimed reply', 'Send reply (S5X)'],
     ]),
     { extra: WEBHOOK_ENTRY },
   );
@@ -2781,8 +2828,9 @@ function f3() {
       {
         method: 'POST',
         pathExpr: '/jobs/claim',
-        // One per run: the shared 30-second WhatsApp pacing slot allows no more anyway.
-        bodyExpr: "({ limit: 1, channels: ['whatsapp'], origin: 'conversation' })",
+        // Batch F: recovery of replies F1 did not deliver (paced, interrupted, held). Replies
+        // are not limited by the proactive 30 s slot; the shared transport gate spaces them.
+        bodyExpr: "({ limit: 5, channels: ['whatsapp'], origin: 'conversation' })",
       },
       [220, 0],
     ),
@@ -2795,7 +2843,7 @@ function f3() {
   ];
   return workflow(
     'F3',
-    'RentFlow F3 · flo-whatsapp-replies (one reply per claim)',
+    'RentFlow F3 · flo-whatsapp-replies (recovery sweep)',
     nodes,
     connect([
       ['Schedule', 'Heartbeat request'],
