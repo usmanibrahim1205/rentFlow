@@ -7,33 +7,42 @@ import { User } from '../users/user.model.js';
 import { WhatsappContact, WhatsappLink } from './whatsapp.models.js';
 
 /**
- * Batch E — the CONVERSATIONAL delivery policy for Flo's WhatsApp replies, kept apart from
- * the proactive notification policy so that either can change without weakening the other.
+ * The CONVERSATIONAL delivery policy for Flo's WhatsApp replies, kept apart from the
+ * proactive notification policy so that either can change without weakening the other.
  *
- * Mode `inherit_proactive_limits` (the only mode until a conversational policy is approved):
- * every safety rule of proactive WhatsApp notifications still applies to replies, because
- * replies use the same claim and pre-send checkpoint:
- *   - quiet hours 21:00–09:00 PKT (a reply waits until 09:00),
- *   - the atomic ≥ 30 s gap between any two WhatsApp sends, 40 per hour, 200 per day,
- *   - pause, channel switch, provider health, suppression list, the live-send gate,
- *   - no automatic resend of an uncertain WAHA send,
- *   - the per-recipient daily limit (`recipientLimits.whatsapp.perDay`), counted per
- *     ADDRESS here because a public sender has no account.
- * Replies add stricter rules of their own: a reply is cancelled when a newer message from
- * the same sender exists (it would answer an outdated question), when it is older than
- * FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES, when the sender opted out, or — for replies with
- * account data — when the link that authorised them is no longer active.
+ * Batch F, mode `conversational` (approved). A reply answers a message the customer has
+ * just sent, so it is delivered at once, around the clock:
+ *   - NO quiet hours, NO 30 s proactive interval, NO proactive 40/hour and 200/day caps, and
+ *     NO per-recipient daily limit. Replies are not counted against those quotas, and
+ *     notifications are not counted against the reply caps.
+ *   - A SHARED transport gate (WHATSAPP_TRANSPORT_MIN_GAP_MS, default 2 s) is taken by every
+ *     WhatsApp provider request, replies and notifications alike, so the two policies together
+ *     never burst. The gate is atomic, reserved conservatively and settled from the reported
+ *     send time, exactly like the proactive slot (n8nDelivery.js).
+ *   - Circuit breakers, not conversation limits: FLO_WHATSAPP_REPLY_MAX_PER_HOUR /
+ *     _PER_DAY (all replies) and _PER_CONTACT_HOUR (one chat). The defaults sit far above
+ *     what the inbound AI quotas let a normal conversation produce, so they only stop loops
+ *     and runaway sending.
+ * Still applied, unchanged: the global pause and the channel switch; provider health; the
+ * suppression list; the live-send gate; opt-out; account-link revalidation; dedup; the
+ * refusal of a repeated checkpoint; and no automatic resend of an uncertain WAHA send.
+ * Replies add rules of their own: a reply is cancelled when a newer message from the same
+ * sender exists (it would answer an outdated question), when it is older than
+ * FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES, when the sender opted out, or (for replies with account
+ * data) when the link that authorised them is no longer active. A reply is never sent while
+ * an earlier reply of the same chat is still in flight (ordering).
  * What it does NOT do: an incoming message is never treated as consent to notifications or
  * marketing, and the account's notification preferences are not changed.
  */
 export const CONVERSATION_POLICY = Object.freeze({
-  mode: 'inherit_proactive_limits',
-  appliesQuietHours: true,
-  appliesPacing: true,
-  appliesChannelCaps: true,
-  appliesRecipientLimit: true,
-  recipientLimitKey: 'address',
+  mode: 'conversational',
+  appliesQuietHours: false,
+  appliesProactivePacing: false,
+  appliesProactiveCaps: false,
+  appliesRecipientLimit: false,
+  sharedTransportGate: true,
   supersededByNewerMessage: true,
+  orderedPerChat: true,
 });
 
 const DAY = 24 * 3600_000;
@@ -105,27 +114,67 @@ export async function prepareConversationMessage(job, env, { control } = {}) {
   };
 }
 
-/** Per-address daily limit for a conversation reply: when it may next be sent, or null. */
-export async function conversationRecipientLimitUntil(control, job, hash, now = new Date()) {
-  const perDay = control.recipientLimits?.whatsapp?.perDay;
-  if (!perDay || !hash) return null;
-  const since = new Date(now.getTime() - DAY);
-  const rows = await NotificationJob.aggregate([
+const HOUR = 3600_000;
+
+async function repliesSentSince(match, since) {
+  const [row] = await NotificationJob.aggregate([
     {
       $match: {
+        origin: 'conversation',
         channel: 'whatsapp',
-        _id: { $ne: job._id },
-        'attempts.addressHash': hash,
+        ...match,
         'attempts.providerCalledAt': { $gte: since },
       },
     },
     { $unwind: '$attempts' },
-    {
-      $match: { 'attempts.addressHash': hash, 'attempts.providerCalledAt': { $gte: since } },
-    },
-    { $sort: { 'attempts.providerCalledAt': 1 } },
-    { $project: { at: '$attempts.providerCalledAt' } },
+    { $match: { 'attempts.providerCalledAt': { $gte: since } } },
+    { $count: 'n' },
   ]);
-  if (rows.length < perDay) return null;
-  return new Date(new Date(rows[rows.length - perDay].at).getTime() + DAY);
+  return row?.n ?? 0;
+}
+
+/**
+ * The conversational circuit breakers (never the proactive quotas). Returns
+ * `{ reason, until }` when a reply must wait, or null. `job` may be omitted for the
+ * shop-wide check only.
+ */
+export async function conversationCapBlock(env, job, now = new Date()) {
+  const t = now.getTime();
+  if ((await repliesSentSince({}, new Date(t - HOUR))) >= env.FLO_WHATSAPP_REPLY_MAX_PER_HOUR) {
+    return { reason: 'REPLY_HOURLY_LIMIT', until: new Date(t + 5 * 60_000) };
+  }
+  if ((await repliesSentSince({}, new Date(t - DAY))) >= env.FLO_WHATSAPP_REPLY_MAX_PER_DAY) {
+    return { reason: 'REPLY_DAILY_LIMIT', until: new Date(t + 30 * 60_000) };
+  }
+  const contact = job?.conversation?.contact;
+  if (
+    contact &&
+    (await repliesSentSince(
+      { 'conversation.contact': contact, _id: { $ne: job._id } },
+      new Date(t - HOUR),
+    )) >= env.FLO_WHATSAPP_REPLY_MAX_PER_CONTACT_HOUR
+  ) {
+    return { reason: 'REPLY_CONTACT_LIMIT', until: new Date(t + 5 * 60_000) };
+  }
+  return null;
+}
+
+/**
+ * Ordering within one chat: a reply waits while an EARLIER reply of the same chat is between
+ * claim and result (it may be being sent right now). Newer waiting replies supersede older
+ * waiting ones when they are queued, so only in-flight replies can be overtaken here.
+ */
+export async function earlierReplyInFlight(job, now = new Date()) {
+  const c = job.conversation;
+  if (!c?.contact) return false;
+  return Boolean(
+    await NotificationJob.exists({
+      origin: 'conversation',
+      'conversation.contact': c.contact,
+      _id: op({ $ne: job._id }),
+      'conversation.seq': op({ $lte: c.seq }),
+      status: 'processing',
+      leaseUntil: op({ $gt: now }),
+    }),
+  );
 }

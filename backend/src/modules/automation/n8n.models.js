@@ -72,6 +72,13 @@ const controlSchema = new mongoose.Schema(
         slotHolder: { type: String, default: null },
         slotTakenAt: { type: Date, default: null },
         lastSendAttemptAt: { type: Date, default: null },
+        // Batch F: the SHARED transport gate, taken by every WhatsApp provider request
+        // (proactive notifications and Flo replies alike), with the same reservation and
+        // settlement rules as the proactive slot but a short gap (WHATSAPP_TRANSPORT_MIN_GAP_MS).
+        transportNextAllowedAt: { type: Date, default: null },
+        transportHolder: { type: String, default: null },
+        transportTakenAt: { type: Date, default: null },
+        transportLastSendAt: { type: Date, default: null },
       },
       email: {
         maxPerHour: { type: Number, default: 100, min: 1, max: 1000 },

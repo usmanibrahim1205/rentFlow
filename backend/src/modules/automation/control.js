@@ -338,7 +338,13 @@ export async function controlView(control, now = new Date()) {
   const channel = (name) => {
     const c = control.channels?.[name] ?? {};
     const block = channelBlock(control, name, { health, now });
+    // Batch F: Flo replies follow the conversational policy (no quiet hours).
+    const replyBlock =
+      name === 'whatsapp' ? channelBlock(control, name, { health, now, quietHours: false }) : null;
     return {
+      ...(name === 'whatsapp' && {
+        conversation: { deliverable: !replyBlock, blockedReason: replyBlock?.reason ?? null },
+      }),
       enabled: c.enabled !== false,
       paused: Boolean(c.paused) || Boolean(control.pause?.all),
       audience: c.audience ?? 'allowlist',
@@ -363,6 +369,8 @@ export async function controlView(control, now = new Date()) {
       active: quiet.active,
       endsAt: quiet.endsAt,
       appliesTo: ['whatsapp'],
+      // Batch F: never to Flo's conversational replies.
+      exempt: ['whatsapp_conversation'],
     },
     pacing: {
       whatsapp: {

@@ -105,22 +105,29 @@ export const automationSettingsSchema = z.strictObject({
 
 // ---- n8n integration ------------------------------------------------------------------
 
-export const n8nClaimSchema = z.strictObject({
-  limit: z.number().int().min(1).max(20).default(5),
-  channels: z
-    .array(z.enum(['email', 'whatsapp']))
-    .max(2)
-    .optional(),
-  templates: z
-    .array(z.string().regex(/^[a-z_]{3,60}$/))
-    .max(40)
-    .optional(),
-  // Phase 1: only the messages a dispatched event produced.
-  eventId: objectId('eventId').optional(),
-  // Phase 2: `dispatch` = only jobs created by /dispatch (rendered by n8n, checkpointed);
-  // the env-free workflows never receive legacy jobs that RentFlow pre-rendered.
-  origin: z.enum(['dispatch', 'security', 'conversation']).optional(),
-});
+export const n8nClaimSchema = z
+  .strictObject({
+    limit: z.number().int().min(1).max(20).default(5),
+    channels: z
+      .array(z.enum(['email', 'whatsapp']))
+      .max(2)
+      .optional(),
+    templates: z
+      .array(z.string().regex(/^[a-z_]{3,60}$/))
+      .max(40)
+      .optional(),
+    // Phase 1: only the messages a dispatched event produced.
+    eventId: objectId('eventId').optional(),
+    // Phase 2: `dispatch` = only jobs created by /dispatch (rendered by n8n, checkpointed);
+    // the env-free workflows never receive legacy jobs that RentFlow pre-rendered.
+    origin: z.enum(['dispatch', 'security', 'conversation']).optional(),
+    // Batch F: event-driven delivery of one Flo reply (F1). Only with origin `conversation`.
+    jobId: objectId('jobId').optional(),
+  })
+  .refine((body) => !body.jobId || body.origin === 'conversation', {
+    message: 'jobId is only accepted with origin "conversation"',
+    path: ['jobId'],
+  });
 
 const shortId = (max = 100) =>
   z

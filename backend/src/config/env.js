@@ -372,7 +372,23 @@ const envSchema = z
     FLO_WHATSAPP_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(4000).default(1000),
     FLO_WHATSAPP_MAX_MESSAGE_AGE_MINUTES: z.coerce.number().int().min(1).max(1440).default(360),
     // A reply not sent within this time is cancelled instead of arriving out of context.
-    FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(1440).default(780),
+    // Batch F: replies are no longer held by quiet hours, so a reply that waited this long
+    // was held by a pause or a provider outage and would answer a stale question.
+    FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+    // Batch F — the conversational delivery policy (whatsapp/conversationPolicy.js). These are
+    // circuit breakers against loops and runaway sending, not conversation limits. AI usage is
+    // limited separately, by the inbound FLO_WHATSAPP_*_PER_* quotas above.
+    FLO_WHATSAPP_REPLY_MAX_PER_HOUR: z.coerce.number().int().min(10).max(5000).default(300),
+    FLO_WHATSAPP_REPLY_MAX_PER_DAY: z.coerce.number().int().min(50).max(50_000).default(2000),
+    FLO_WHATSAPP_REPLY_MAX_PER_CONTACT_HOUR: z.coerce.number().int().min(5).max(600).default(60),
+    // How long a reply's checkpoint may wait for the shared transport gap before the reply is
+    // handed back (and picked up again by F3 recovery). Kept below n8n's 15 s call timeout (S1),
+    // so a waiting checkpoint never outlives the n8n request that made it.
+    FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: z.coerce.number().int().min(0).max(10_000).default(10_000),
+    // Shared transport floor between ANY two WhatsApp provider requests (replies and
+    // notifications alike), so the two policies together can never burst. The 30-second
+    // proactive interval still applies to notifications on top of it.
+    WHATSAPP_TRANSPORT_MIN_GAP_MS: z.coerce.number().int().min(500).max(30_000).default(2000),
     FLO_WHATSAPP_PUBLIC_PER_10_MIN: z.coerce.number().int().min(1).max(100).default(6),
     FLO_WHATSAPP_PUBLIC_PER_DAY: z.coerce.number().int().min(1).max(1000).default(20),
     FLO_WHATSAPP_LINKED_PER_10_MIN: z.coerce.number().int().min(1).max(100).default(12),
@@ -514,11 +530,12 @@ const envSchema = z
             'Required when N8N_LIVE_WHATSAPP_ENABLED=true (live WhatsApp goes to test numbers only)',
         });
       }
-      if (list.some((n) => !/^\+[1-9]\d{7,14}$/.test(n))) {
+      if (list.some((n) => !/^(\+[1-9]\d{7,14}|lid:\d{6,25})$/.test(n))) {
         ctx.addIssue({
           code: 'custom',
           path: ['N8N_LIVE_WHATSAPP_TEST_RECIPIENTS'],
-          message: 'Must be a comma-separated list of E.164 numbers (+923001234567)',
+          message:
+            'Must be a comma-separated list of E.164 numbers (+923001234567) or WhatsApp privacy ids (lid:123456789012345)',
         });
       }
     }
@@ -680,6 +697,23 @@ function productionIssues(env) {
     if (local ? !isLoopbackUrl(redirect.href) : redirect.protocol !== 'https:') {
       issues.push(['GOOGLE_REDIRECT_URI', 'must use https:// in production']);
     }
+    if (redirect.pathname !== '/api/v1/auth/google/callback' || redirect.search) {
+      issues.push(['GOOGLE_REDIRECT_URI', 'must be <API origin>/api/v1/auth/google/callback']);
+    }
+  }
+  // Batch F: split hosting (frontend on a static host such as Cloudflare Pages, API on its own
+  // origin). The derived default (<APP_BASE_URL>/api/v1/…) only works when Express serves the
+  // frontend, so without FRONTEND_DIST_DIR the API callback must be named explicitly.
+  if (
+    env.GOOGLE_CLIENT_ID &&
+    env.GOOGLE_CLIENT_SECRET &&
+    !env.GOOGLE_REDIRECT_URI &&
+    !env.FRONTEND_DIST_DIR
+  ) {
+    issues.push([
+      'GOOGLE_REDIRECT_URI',
+      'is required when the frontend is not served by this API (e.g. https://api.rentflow.software/api/v1/auth/google/callback)',
+    ]);
   }
   if (
     env.EMAIL_PROVIDER === 'resend' &&

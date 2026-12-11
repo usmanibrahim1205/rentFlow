@@ -7,8 +7,12 @@ import { when } from '../automation/templates.js';
  *
  * - Text is real text (selectable, searchable) in DejaVu Sans, embedded from the
  *   `dejavu-fonts-ttf` package: no network or external assets. It covers Latin,
- *   Latin Extended, Greek and Cyrillic names; scripts that need complex shaping
- *   or right-to-left layout (e.g. Urdu) are not shaped (documented limitation).
+ *   Latin Extended, Greek and Cyrillic names.
+ * - A string containing Arabic-script letters (Urdu, Arabic, Persian names and addresses) is
+ *   drawn in Noto Naskh Arabic (SIL OFL 1.1, `@expo-google-fonts/noto-naskh-arabic`), which
+ *   has the Urdu letters DejaVu lacks (ے, ہ, ۔ …) and is shaped and laid out right to left by
+ *   fontkit. Limitation: a string mixing Urdu with Latin words is laid out as one run, and
+ *   scripts covered by neither font (e.g. CJK) still print as missing glyphs.
  * - Everything printed comes from the stored snapshot. Untrusted strings
  *   (names, reasons, references) are drawn as plain text after control and
  *   bidirectional-override characters are removed, so they cannot change the
@@ -19,6 +23,15 @@ import { when } from '../automation/templates.js';
 const require = createRequire(import.meta.url);
 const FONT_REGULAR = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
 const FONT_BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
+const FONT_ARABIC =
+  require.resolve('@expo-google-fonts/noto-naskh-arabic/400Regular/NotoNaskhArabic_400Regular.ttf');
+const FONT_ARABIC_BOLD =
+  require.resolve('@expo-google-fonts/noto-naskh-arabic/700Bold/NotoNaskhArabic_700Bold.ttf');
+// Arabic, Arabic Supplement, Arabic Extended-A and the presentation forms (Urdu uses these).
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+/** The registered font for a string: Arabic-script text gets the Naskh face of the same weight. */
+export const fontFor = (value, font = 'regular') =>
+  ARABIC_SCRIPT.test(value) ? (font === 'bold' ? 'arabic-bold' : 'arabic') : font;
 
 const COLORS = {
   forest: '#17382D',
@@ -60,6 +73,8 @@ export function renderDocumentPdf(snapshot) {
   });
   doc.registerFont('regular', FONT_REGULAR);
   doc.registerFont('bold', FONT_BOLD);
+  doc.registerFont('arabic', FONT_ARABIC);
+  doc.registerFont('arabic-bold', FONT_ARABIC_BOLD);
 
   const chunks = [];
   doc.on('data', (chunk) => chunks.push(chunk));
@@ -77,11 +92,16 @@ export function renderDocumentPdf(snapshot) {
   };
   const text = (value, x, options = {}) => {
     const { font = 'regular', size = 9, color = COLORS.ink, width, align = 'left' } = options;
-    doc.font(font).fontSize(size).fillColor(color).text(clean(value), x, y, { width, align });
+    const printed = clean(value);
+    doc
+      .font(fontFor(printed, font))
+      .fontSize(size)
+      .fillColor(color)
+      .text(printed, x, y, { width, align });
   };
   const heightOf = (value, width, size = 9, font = 'regular') =>
     doc
-      .font(font)
+      .font(fontFor(clean(value), font))
       .fontSize(size)
       .heightOfString(clean(value) || ' ', { width });
 
@@ -94,7 +114,7 @@ export function renderDocumentPdf(snapshot) {
     .fillColor(COLORS.ivory)
     .text('Equipment rentals', PAGE.margin, 52);
   doc
-    .font('bold')
+    .font(fontFor(clean(snapshot.title), 'bold'))
     .fontSize(11)
     .fillColor(COLORS.ivory)
     .text(clean(snapshot.title), PAGE.margin, 30, { width: CONTENT_WIDTH, align: 'right' });
