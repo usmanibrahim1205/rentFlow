@@ -316,17 +316,50 @@ const dispatched = (eventId) =>
   );
 
 const wahaSends = (ctx) => ctx.sim.requests.filter((x) => x.provider === 'waha').length;
-const jobOf = (eventId, channel, states) =>
-  until(
-    async () =>
-      (await jobsFor(eventId)).find(
-        (j) => j.channel === channel && (!states || states.includes(j.status)),
-      ),
-    {
-      ms: 90_000,
-      label: `${channel} job ${states ?? ''}`,
-    },
-  );
+const jobOf = async (eventId, channel, states) => {
+  try {
+    return await until(
+      async () =>
+        (await jobsFor(eventId)).find(
+          (j) => j.channel === channel && (!states || states.includes(j.status)),
+        ),
+      {
+        ms: 90_000,
+        label: `${channel} job ${states ?? ''}`,
+      },
+    );
+  } catch (error) {
+    // Say WHY the job never got there (status, deferral reason, last error), so a timeout is
+    // diagnosable instead of a bare "timed out".
+    const jobs = (await jobsFor(eventId)).map((j) => ({
+      channel: j.channel,
+      status: j.status,
+      deferral: j.deferral?.reason ?? null,
+      until: j.deferral?.until ?? null,
+      nextAttemptAt: j.nextAttemptAt ?? null,
+      lastError: j.lastError?.code ?? null,
+    }));
+    error.message += ` — jobs of event ${eventId}: ${JSON.stringify(jobs)}`;
+    throw error;
+  }
+};
+/**
+ * Batch F closure: triggers the W2 event sweep (e-mail backlog) until no job of these events is
+ * still waiting on the channel. At most `max` runs; returns how many were needed.
+ */
+async function sweepUntilSettled(ctx, eventIds, channel, max = 6) {
+  for (let run = 1; run <= max; run += 1) {
+    await ctx.trigger('event-sweep');
+    const waiting = await NotificationJob.countDocuments({
+      event: op({ $in: eventIds.map((id) => oid(id)) }),
+      channel,
+      status: op({ $in: ['pending', 'retry', 'deferred', 'processing'] }),
+    });
+    if (waiting === 0) return run;
+    await sleep(1000);
+  }
+  return max;
+}
 /** Sends every due WhatsApp message (W4 test runs) so a scenario starts from an empty queue. */
 async function drainWhatsapp(ctx) {
   await until(
@@ -2023,7 +2056,33 @@ export const scenarios = [
         await pauseEmail(false);
       }
       await due(ext);
-      await ctx.trigger('event-sweep');
+      // Diagnostic (Batch F closure): how many due e-mail jobs are queued AHEAD of these two
+      // (W2 claims 5 per run, oldest nextAttemptAt first).
+      const dueEmail = await NotificationJob.find(
+        {
+          channel: 'email',
+          owner: 'n8n',
+          origin: 'dispatch',
+          status: op({ $in: ['pending', 'retry', 'deferred'] }),
+          nextAttemptAt: op({ $lte: new Date() }),
+        },
+        { event: 1, status: 1, template: 1, 'deferral.reason': 1, nextAttemptAt: 1 },
+      )
+        .sort({ nextAttemptAt: 1, _id: 1 })
+        .lean();
+      out.extensionQueue = {
+        dueEmail: dueEmail.length,
+        aheadOfExtension: dueEmail.findIndex((j) => ext.some((e) => String(e) === String(j.event))),
+        sample: dueEmail.slice(0, 8).map((j) => ({
+          template: j.template,
+          status: j.status,
+          reason: j.deferral?.reason ?? null,
+        })),
+      };
+      // Deterministic: run the W2 sweep (as its schedule would) until both jobs have left the
+      // queue, instead of depending on where W2's 2-minute schedule falls inside the wait. Each
+      // run claims oldest-first, so a backlog ahead of these jobs is worked off first. Bounded.
+      out.extensionSweeps = await sweepUntilSettled(ctx, ext, 'email');
       const staleReturn = await jobOf(ext[0], 'email', ['suppressed', 'delivered']);
       const extJob = await jobOf(ext[1], 'email', ['delivered']);
       ctx.check(
