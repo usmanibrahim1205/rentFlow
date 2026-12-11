@@ -105,7 +105,9 @@ test.describe.serial('reservations end to end', () => {
         await vendor.getByRole('link', { name: 'Add unit' }).first().click();
         await vendor.getByLabel('Asset code').fill(`${code}-${run}-${i}`.toUpperCase());
         await vendor.getByRole('button', { name: 'Add unit' }).click();
-        await expect(vendor.getByRole('heading', { level: 1, name })).toBeVisible();
+        // Wait for the save (the form's own "Add a unit of …" heading also matched a substring).
+        await expect(vendor).not.toHaveURL(/\/units\/new$/);
+        await expect(vendor.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
       }
       return slug;
     };

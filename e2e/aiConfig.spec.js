@@ -81,7 +81,7 @@ test.describe('floating RentFlow AI chat', () => {
     await expect(chat.getByText(/Hi Chat\. What are you creating\?/)).toBeVisible();
     await chat.getByRole('button', { name: 'Help me choose equipment' }).click();
     await chat.getByLabel('Message the assistant').fill('Help me choose a camera for a wedding');
-    await chat.getByRole('button', { name: 'Send' }).click();
+    await chat.getByRole('button', { name: 'Send', exact: true }).click();
     const answers = chat.getByRole('list', { name: 'Messages' }).locator('> li');
     await expect(answers.filter({ hasText: 'RentFlow assistant' }).last()).toBeVisible();
     await expect(page).toHaveURL(/\/equipment$/);

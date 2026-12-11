@@ -95,7 +95,23 @@ test.beforeAll(async ({ browser }) => {
 test('1–2. the shell reaches every vendor route; the customer chrome never appears', async () => {
   await vendor.goto('/vendor');
   const nav = vendor.getByRole('navigation', { name: 'Vendor portal' });
-  await expect(nav.getByRole('link')).toHaveCount(12);
+  // Every vendor destination, in order (Moderation is shown only to moderators).
+  await expect(nav.getByRole('link')).toHaveText([
+    'Overview',
+    'Reservations',
+    'Calendar',
+    'Equipment',
+    'Categories',
+    'Packages',
+    'Stock summary',
+    'Messages',
+    'Reviews',
+    'Maintenance',
+    'Support',
+    'Analytics',
+    'Automation',
+    'Settings',
+  ]);
   const labels = await nav.getByRole('link').allTextContents();
   for (const label of labels) {
     await nav.getByRole('link', { name: label, exact: true }).click();

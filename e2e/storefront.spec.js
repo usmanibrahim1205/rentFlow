@@ -26,13 +26,29 @@ async function setPeriod(page, period) {
 }
 
 async function expectNoPageOverflow(page, label = page.url()) {
-  const { scroll, width } = await page.evaluate(() => ({
-    scroll: document.documentElement.scrollWidth,
-    width: window.innerWidth,
-  }));
-  expect(scroll, `${label}: page scroll width ${scroll} > viewport ${width}`).toBeLessThanOrEqual(
-    width,
-  );
+  const { scroll, width, offenders } = await page.evaluate(() => {
+    const w = window.innerWidth;
+    // On failure, name the elements reaching past the viewport that no scroll or clip container
+    // holds (diagnosis only; the assertion is unchanged).
+    const clipped = (el) => {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        if (getComputedStyle(a).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+    const offenders = [...document.querySelectorAll('body *')]
+      .filter((el) => el.getBoundingClientRect().right > w && !clipped(el))
+      .slice(0, 5)
+      .map(
+        (el) =>
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 80)} (right ${el.getBoundingClientRect().right.toFixed(1)}) "${(el.textContent ?? '').trim().slice(0, 40)}"`,
+      );
+    return { scroll: document.documentElement.scrollWidth, width: w, offenders };
+  });
+  expect(
+    scroll,
+    `${label}: page scroll width ${scroll} > viewport ${width} — ${offenders.join(', ')}`,
+  ).toBeLessThanOrEqual(width);
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -140,12 +156,12 @@ test('11–12. an unavailable selection explains why and offers the waitlist', a
   await register(page, 'Waitlist Customer', 'storefront-waitlist');
   await page.goto(`/equipment/${cameraSlug}`);
   await setPeriod(page, PERIOD);
-  await page.getByLabel('Quantity').fill('2');
+  await page.getByRole('spinbutton', { name: 'Quantity' }).fill('2');
   await page.getByRole('button', { name: 'Check availability' }).click();
   await expect(page.getByText('Only 1 available for these dates')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add to rental' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Join waitlist' }).click();
-  await expect(page.getByText(/You’re on the waitlist/)).toBeVisible();
+  await page.getByRole('button', { name: 'Notify me when available' }).click();
+  await expect(page.getByText(/Alert set. We’ll notify you/)).toBeVisible();
 });
 
 test('13. the header leads to the existing AI assistant (mock provider)', async ({ page }) => {
