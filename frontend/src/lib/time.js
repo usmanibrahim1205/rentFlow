@@ -59,6 +59,12 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', {
 });
 
 export const formatDateTime = (value) => (value ? dateTimeFormat.format(new Date(value)) : '—');
+
+/** Free text from the server (e.g. a ledger reason) with any ISO timestamp shown as a local time. */
+export const formatTimestampsIn = (text) =>
+  String(text).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z\b/g, (iso) =>
+    formatDateTime(iso),
+  );
 export const formatTime = (value) => (value ? timeFormat.format(new Date(value)) : '—');
 export const formatDay = (value) => dayFormat.format(new Date(value));
 
