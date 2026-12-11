@@ -58,6 +58,14 @@ async function registered(overrides = {}) {
 }
 
 /** The secret a delivery mechanism would receive for the user's newest challenge. */
+/**
+ * Batch F closure: /auth/password/forgot answers 202 before any work (so its timing reveals
+ * nothing) and finishes in the background with no completion handle, so the tests poll. The
+ * default 1 s polling window was too short under the full parallel suite; polling still
+ * returns as soon as the work is done.
+ */
+const BACKGROUND = { timeout: 10_000, interval: 50 };
+
 async function latestSecret(userId, purpose) {
   const job = await NotificationJob.findOne({ recipient: userId, 'security.purpose': purpose })
     .sort({ _id: -1 })
@@ -360,12 +368,12 @@ describe('password recovery', () => {
       expect(
         await AccountChallenge.countDocuments({ user: user.id, purpose: 'password_reset' }),
       ).toBe(1);
-    });
+    }, BACKGROUND);
     let audits;
     await vi.waitFor(async () => {
       audits = await SecurityAuditEvent.find({ action: 'password_reset_requested' }).lean();
       expect(audits.some((a) => a.reason === 'NO_ACTIVE_ACCOUNT' && !a.user)).toBe(true);
-    });
+    }, BACKGROUND);
     for (const a of audits) expect(JSON.stringify(a)).not.toMatch(/@example\.test/);
   });
 
@@ -390,7 +398,7 @@ describe('password recovery', () => {
     await vi.waitFor(async () => {
       token = await latestSecret(user.id, 'password_reset');
       expect(token).toBeTruthy();
-    });
+    }, BACKGROUND);
     const check = await expectStatus(
       client(ctx.app).post('/auth/password/reset/check', { token }),
       200,
