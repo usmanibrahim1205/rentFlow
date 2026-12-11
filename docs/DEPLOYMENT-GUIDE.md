@@ -6,11 +6,18 @@
 > **[unexecuted]** have never run. Read [DEPLOYMENT-ARCHITECTURE](DEPLOYMENT-ARCHITECTURE.md)
 > first.
 
+> **Batch F update (2026-12-11).** The approved hosting is Cloudflare Pages (SPA) +
+> Azure VM `rentflow-server` (Caddy → Express :5000, alongside the existing n8n, WAHA and
+> PostgreSQL infra) + MongoDB Atlas. Use the templates in `deploy/azure/` and the SPA build
+> `npm run build:pages -w frontend`. The checklist is in `docs/BATCH-F-REPORT.md` §17. The
+> same-origin Docker procedure below remains valid for a single-host deployment.
+
 ## 0. Release blockers to clear first
 
-1. **DEP-10A-01 — sharp.** A production process refuses to start with `sharp` < 0.35.6
-   (§1). Resolve it on the target host before anything else.
-2. **Hosting decision**, domain and backup destination (architecture §9).
+1. ~~**DEP-10A-01 — sharp.**~~ **Resolved in Batch F.** `sharp` is `^0.35.6` and loads on
+   the development machine. The guard is unchanged and passes by itself. §1 is kept for
+   reference.
+2. **Hosting decision**: made (see the note above). Backup destination: `BATCH-F-REPORT.md` §14.
 
 ## 1. Resolve the sharp blocker (on the Linux host) [unexecuted]
 
