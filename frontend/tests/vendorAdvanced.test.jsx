@@ -877,7 +877,11 @@ describe('vendor support, settings, profile and notifications (9E)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Settings' }, { timeout: 5000 }),
     ).toBeTruthy();
     expect(await screen.findByText(/finalised charges never change/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Automation → Reminders' })).toBeTruthy();
+    expect(
+      screen.getByRole('link', {
+        name: 'Reminder timing and waitlist cooldown Automation → Reminders',
+      }),
+    ).toBeTruthy();
     const customer = await screen.findByTestId('ai-provider-Customer assistant');
     expect(within(customer).getByText('Mock / test mode — not real AI')).toBeTruthy();
     expect(

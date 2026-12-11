@@ -45,10 +45,12 @@ export default function RentalDocuments({ load, urlFor, cacheKey }) {
           <a
             href={urlFor(d.number)}
             className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium underline-offset-4 hover:underline"
-            aria-label={`Download ${d.title} ${d.number} (PDF)`}
           >
             <Download aria-hidden="true" className="size-4" />
-            PDF
+            PDF{' '}
+            <span className="sr-only">
+              — download {d.title} {d.number}
+            </span>
           </a>
         </li>
       ))}

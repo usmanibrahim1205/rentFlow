@@ -9,27 +9,29 @@ import { linkTo } from '../../lib/routing.js';
  * `<ul className="divide-y divide-line">` so rows share hairline separators.
  *
  * `leading`: an <IconTile> or a severity icon. `trailing`: a count or a badge.
- * `label` (optional) replaces the accessible name when the visible text is
- * split across elements (e.g. "Overdue rentals: 2").
+ * The link's accessible name is its visible content (title, description, trailing), so it
+ * always contains what is shown (WCAG 2.5.3 Label in Name, Batch F closure).
  */
-export default function ActionRow({ to, leading, title, description, trailing, label, testId }) {
+export default function ActionRow({ to, leading, title, description, trailing, testId }) {
   return (
     <li>
       <Link
         {...linkTo(to)}
-        aria-label={label}
         data-testid={testId}
         className="group -mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2.5 transition-colors duration-(--duration-fast) ease-standard hover:bg-hover"
       >
         {leading}
         <span className="min-w-0 flex-1">
           <span className="block text-sm leading-5 font-medium text-ink">{title}</span>
+          {/* Separators keep the content-derived name readable ("Title Description 2"). */}
+          {description && ' '}
           {description && (
             <span className="mt-0.5 block text-[0.8125rem] leading-[1.125rem] text-muted">
               {description}
             </span>
           )}
         </span>
+        {trailing !== undefined && trailing !== null && ' '}
         {trailing !== undefined && trailing !== null && (
           <span className="shrink-0 text-right">{trailing}</span>
         )}

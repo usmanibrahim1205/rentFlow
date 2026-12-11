@@ -167,10 +167,10 @@ describe('vendor overview page', () => {
     expect((await screen.findByTestId('kpi-revenue')).textContent).toMatch(/248,500/);
     expect(screen.getByText('vs previous 6 days')).toBeTruthy();
     expect(screen.getByTestId('kpi-utilization').textContent).toBe('76%');
-    expect(screen.getByRole('link', { name: 'Active rentals: 7' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: /^Active rentals 7\b/ }).getAttribute('href')).toBe(
       '/vendor/reservations?queue=returns&status=all',
     );
-    expect(screen.getByRole('link', { name: 'Awaiting confirmation: 4' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Awaiting confirmation 4\b/ })).toBeTruthy();
     // The primary action only exists because there are requests to review.
     expect(screen.getByRole('link', { name: /Review 4 requests/ }).getAttribute('href')).toBe(
       '/vendor/reservations?status=pending_confirmation',
@@ -204,7 +204,7 @@ describe('vendor overview page', () => {
     renderApp('/vendor');
     expect(await screen.findByText('Could not load revenue figures.')).toBeTruthy();
     expect(screen.getByTestId('kpi-revenue').textContent).toBe('—');
-    expect(screen.getByRole('link', { name: 'Pickups today: 0' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Pickups today .* 0$/ })).toBeTruthy();
     expect(await screen.findByText('No pickups or returns scheduled today.')).toBeTruthy();
     expect(screen.getByText('Nothing needs attention right now.')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Open calendar/ })).toBeTruthy();

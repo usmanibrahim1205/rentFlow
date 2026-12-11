@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import Link from './Link.jsx';
 import IconTile from './IconTile.jsx';
@@ -30,6 +31,7 @@ const TONES = {
  */
 export default function Metric({ label, value, hint, to, tone = 'default', icon, testId }) {
   const t = TONES[tone] ?? TONES.default;
+  const id = useId();
   return (
     <div
       className={`relative flex min-w-0 flex-col rounded-lg px-3.5 py-3 ${t.tile} ${
@@ -38,7 +40,10 @@ export default function Metric({ label, value, hint, to, tone = 'default', icon,
           : ''
       }`}
     >
-      <dt className="flex min-w-0 items-center gap-2 pr-5 text-[0.8125rem] leading-5 font-medium text-ink-soft">
+      <dt
+        id={`${id}-label`}
+        className="flex min-w-0 items-center gap-2 pr-5 text-[0.8125rem] leading-5 font-medium text-ink-soft"
+      >
         {icon && <IconTile icon={icon} tone={t.icon} size="xs" />}
         {label}
       </dt>
@@ -56,8 +61,11 @@ export default function Metric({ label, value, hint, to, tone = 'default', icon,
         {to ? (
           <Link
             {...linkTo(to)}
+            id={`${id}-value`}
+            // Name "<value> <label>" from the visible value and the term, so it starts with the
+            // shown text (WCAG 2.5.3 Label in Name) without repeating the label in the DOM.
+            aria-labelledby={`${id}-value ${id}-label`}
             className="outline-none after:absolute after:inset-0 after:rounded-lg"
-            aria-label={`${label}: ${value}`}
           >
             {value}
           </Link>
