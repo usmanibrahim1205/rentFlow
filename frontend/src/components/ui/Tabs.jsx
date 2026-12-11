@@ -7,7 +7,7 @@ const tabClass = (active) =>
     '-mb-px inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 text-sm whitespace-nowrap',
     'transition-colors duration-(--duration-fast)',
     active
-      ? 'border-ink font-medium text-ink'
+      ? 'border-primary font-medium text-ink'
       : 'border-transparent text-muted hover:border-line-strong hover:text-ink',
   ].join(' ');
 
@@ -24,7 +24,9 @@ function Count({ value }) {
  * In-page tabs (WAI-ARIA tabs pattern) for views of the same data.
  * Controlled: `value` + `onChange(id)`. Arrow keys / Home / End move between
  * tabs (automatic activation); only the selected tab is in the tab order.
- * Render the content with <TabPanel> using the same `idBase`.
+ * Render the content with <TabPanel> using the same `idBase`. Only the
+ * selected tab carries `aria-controls`: inactive panels may be unmounted, and
+ * a reference to a missing id is invalid.
  *
  * `items`: [{ id, label, count? }]
  */
@@ -66,7 +68,7 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
             role="tab"
             id={`${base}-tab-${item.id}`}
             aria-selected={selected}
-            aria-controls={`${base}-panel-${item.id}`}
+            aria-controls={selected ? `${base}-panel-${item.id}` : undefined}
             tabIndex={selected ? 0 : -1}
             className={tabClass(selected)}
             onClick={() => onChange(item.id)}
@@ -81,13 +83,17 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
   );
 }
 
-/** The panel for one tab of <Tabs> (same `idBase`). */
-export function TabPanel({ idBase, id, children, className = '' }) {
+/**
+ * The panel for one tab of <Tabs> (same `idBase`). `hidden` keeps an inactive
+ * panel mounted but out of view, so unsaved form input survives a tab switch.
+ */
+export function TabPanel({ idBase, id, children, hidden = false, className = '' }) {
   return (
     <div
       role="tabpanel"
       id={`${idBase}-panel-${id}`}
       aria-labelledby={`${idBase}-tab-${id}`}
+      hidden={hidden}
       tabIndex={0}
       className={`focus-visible:outline-offset-4 ${className}`}
     >

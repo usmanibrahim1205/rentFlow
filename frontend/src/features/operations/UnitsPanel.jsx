@@ -47,7 +47,7 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
   }
   return (
     <form
-      className="mt-3 w-full space-y-3 border border-line bg-surface p-4"
+      className="mt-3 w-full space-y-3 rounded-lg bg-sunken/60 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         op.run(() =>
@@ -110,7 +110,7 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
   return (
     <form
       aria-label={`Inspect ${allocation.unit.assetCode}`}
-      className="mt-3 w-full space-y-3 border border-line bg-surface p-4"
+      className="mt-3 w-full space-y-3 rounded-lg bg-sunken/60 p-4"
       onSubmit={(event) => {
         event.preventDefault();
         op.run(() => operationsApi.inspect(reservation.id, allocation.unit.id, form));
@@ -260,7 +260,8 @@ export default function UnitsPanel({ reservation, onChange }) {
 
   return (
     <Panel
-      title="Equipment and units"
+      title="Units"
+      description="Preparation, inspection, replacement and photo evidence for each physical unit."
       id="units-heading"
       actions={
         <p className="text-xs text-muted tabular-nums" aria-live="polite">
@@ -368,7 +369,7 @@ export default function UnitsPanel({ reservation, onChange }) {
                                 src={assetUrl(e.url)}
                                 alt={`${e.stage} photo of ${a.unit.assetCode}`}
                                 loading="lazy"
-                                className="size-20 border border-line object-cover"
+                                className="size-20 rounded-md border border-line object-cover"
                               />
                             </a>
                           ))}

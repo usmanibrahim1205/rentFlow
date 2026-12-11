@@ -1,0 +1,458 @@
+{
+  "id": "RfF1WaInbound000",
+  "name": "RentFlow F1 · flo-whatsapp-inbound (WAHA message webhook)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0430-0000-4000-8000-000000000000",
+      "name": "WAHA message",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "waha-messages",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseData": "ok",
+          "responseCode": {
+            "values": {
+              "responseCode": 200
+            }
+          },
+          "rawBody": true
+        }
+      },
+      "webhookId": "c-0429-0000-4000-8000-000000000000",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredWahaMsgHk1",
+          "name": "WAHA → n8n Flo inbound webhook token"
+        }
+      }
+    },
+    {
+      "id": "n-0427-0000-4000-8000-000000000000",
+      "name": "Hand over (raw body)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "      // Only WAHA `message` events from someone else are forwarded; everything else stops here\n      // (RentFlow re-checks everything — this only avoids needless calls). No text is logged.\n      const out = [];\n      const items = $input.all();\n      for (let i = 0; i < items.length; i += 1) {\n        const json = items[i].json || {};\n        const headers = json.headers || {};\n        let raw;\n        try {\n          raw = await this.helpers.getBinaryDataBuffer(i, 'data');\n        } catch {\n          continue;\n        }\n        if (!raw || raw.length === 0 || raw.length > 64000) continue;\n        let event;\n        try {\n          event = JSON.parse(raw.toString('utf8'));\n        } catch {\n          continue;\n        }\n        const p = (event && event.payload) || {};\n        if (!event || event.event !== 'message' || p.fromMe === true) continue;\n        const hmac = String(headers['x-webhook-hmac'] || '').toLowerCase();\n        const algorithm = String(headers['x-webhook-hmac-algorithm'] || 'sha512').toLowerCase();\n        out.push({\n          json: {\n            event: raw.toString('base64'),\n            ...(/^[a-f0-9]{128}$/.test(hmac) && { hmac }),\n            hmacAlgorithm: algorithm === 'sha512' ? 'sha512' : 'unsupported',\n          },\n        });\n      }\n      return out;"
+      }
+    },
+    {
+      "id": "n-0435-0000-4000-8000-000000000000",
+      "name": "Inbound request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0431-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0432-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/whatsapp/inbound",
+              "type": "string"
+            },
+            {
+              "id": "a-0433-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ event: $json.event, hmacAlgorithm: 'sha512', ...($json.hmac ? { hmac: $json.hmac } : {}) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0434-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "conversation",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0436-0000-4000-8000-000000000000",
+      "name": "Hand over (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [660, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0428-0000-4000-8000-000000000000",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // Only a newly accepted message is processed here; duplicates and ignored events stop.\n      const res = $json;\n      const data = res.ok ? res.data || {} : {};\n      return data.accepted === true && /^[a-f0-9]{24}$/.test(String(data.inboundId))\n        ? { process: true, inboundId: data.inboundId }\n        : { process: false, code: res.ok ? data.reason || 'NOT_ACCEPTED' : res.code };"
+      }
+    },
+    {
+      "id": "n-0438-0000-4000-8000-000000000000",
+      "name": "Process now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1100, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0437-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.process }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0443-0000-4000-8000-000000000000",
+      "name": "Process request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0439-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0440-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "={{ `/whatsapp/inbound/${$json.inboundId}/process` }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0441-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({}) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0442-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "conversation",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0444-0000-4000-8000-000000000000",
+      "name": "Process (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1540, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0445-0000-4000-8000-000000000000",
+      "name": "Replies to deliver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "          const out = [];\n          for (const item of $input.all()) {\n            const res = item.json || {};\n            const ids =\n              res.ok && res.data && Array.isArray(res.data.replyJobIds) ? res.data.replyJobIds : [];\n            for (const id of ids.slice(0, 5)) {\n              if (/^[a-f0-9]{24}$/.test(String(id))) out.push({ json: { jobId: String(id) } });\n            }\n          }\n          return out;"
+      }
+    },
+    {
+      "id": "n-0450-0000-4000-8000-000000000000",
+      "name": "Claim reply request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1980, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0446-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0447-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/jobs/claim",
+              "type": "string"
+            },
+            {
+              "id": "a-0448-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ limit: 1, channels: ['whatsapp'], origin: 'conversation', jobId: $json.jobId }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0449-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0451-0000-4000-8000-000000000000",
+      "name": "Claim reply (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2200, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0452-0000-4000-8000-000000000000",
+      "name": "Claimed reply",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [2420, 0],
+      "parameters": {
+        "fieldToSplitOut": "data.items",
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0453-0000-4000-8000-000000000000",
+      "name": "Send reply (S5X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2640, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS5WahaSec00000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WAHA message": {
+      "main": [
+        [
+          {
+            "node": "Hand over (raw body)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand over (raw body)": {
+      "main": [
+        [
+          {
+            "node": "Inbound request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbound request": {
+      "main": [
+        [
+          {
+            "node": "Hand over (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand over (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Process now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process now?": {
+      "main": [
+        [
+          {
+            "node": "Process request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process request": {
+      "main": [
+        [
+          {
+            "node": "Process (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Replies to deliver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replies to deliver": {
+      "main": [
+        [
+          {
+            "node": "Claim reply request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim reply request": {
+      "main": [
+        [
+          {
+            "node": "Claim reply (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim reply (S1X)": {
+      "main": [
+        [
+          {
+            "node": "Claimed reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply (S5X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

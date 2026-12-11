@@ -21,6 +21,7 @@ export function testEnv(overrides = {}) {
     // Most suites register many users from one "IP"; the rate-limit test lowers these.
     REGISTER_RATE_LIMIT_MAX: '1000',
     LOGIN_RATE_LIMIT_MAX: '1000',
+    ACCOUNT_RECOVERY_RATE_LIMIT_MAX: '1000',
     ...overrides,
   });
 }
@@ -46,4 +47,13 @@ export async function dropTestDatabase() {
     await mongoose.connection.dropDatabase();
   }
   await disconnectDatabase();
+}
+
+/**
+ * Milestone C: WhatsApp goes only to a number confirmed with a WhatsApp code. Tests that are
+ * not about verification confirm their customer's number directly, as a delivered code would.
+ */
+export async function confirmTestPhone(phone) {
+  const { User } = await import('../src/modules/users/user.model.js');
+  await User.updateMany({ phone }, { $set: { phoneVerifiedAt: new Date() } });
 }

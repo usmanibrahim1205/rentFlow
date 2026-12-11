@@ -1,0 +1,831 @@
+{
+  "id": "RfS5WahaSec00000",
+  "name": "RentFlow S5 · send-whatsapp-waha (simulated or live) — account-security copy (no execution data)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0408-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0409-0000-4000-8000-000000000000",
+      "name": "Render (S3)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [220, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS3RenderSec000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0410-0000-4000-8000-000000000000",
+      "name": "Rendered",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [330, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": []
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0411-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [440, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0390-0000-4000-8000-000000000000",
+      "name": "Provider guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function wahaGuard(settings) {\n  const s = settings || {};\n  const mode = String(s.whatsapp_provider_mode || 'simulated');\n  const base = String(s.waha_base_url || '').replace(/\\/+$/, '');\n  const session = String(s.waha_session || '');\n  if (!/^[A-Za-z0-9_-]{1,64}$/.test(session))\n    return { ok: false, reason: 'waha_session must be a WAHA session name' };\n  const host = (base.match(/^https?:\\/\\/([^/:?#]+|\\[[^\\]]+\\])(:\\d+)?$/) || [])[1] || '';\n  const loopback = /^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/.test(host);\n  if (mode === 'simulated') {\n    return /^http:\\/\\//.test(base) && loopback\n      ? { ok: true, mode, base, session, environment: 'mock', providerHost: host }\n      : { ok: false, reason: 'Simulated WhatsApp may only reach the local simulator' };\n  }\n  if (mode === 'live') {\n    const privateV4 =\n      /^10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$/.test(host) ||\n      /^192\\.168\\.\\d{1,3}\\.\\d{1,3}$/.test(host) ||\n      /^172\\.(1[6-9]|2\\d|3[01])\\.\\d{1,3}\\.\\d{1,3}$/.test(host);\n    // A Docker service / container name (no dot), e.g. rentflow-waha or waha.\n    const serviceName = /^[a-z][a-z0-9-]{0,62}$/.test(host) && host !== 'localhost';\n    const https = /^https:\\/\\//.test(base);\n    if (!host || !(loopback || privateV4 || serviceName || (https && host.includes('.'))))\n      return {\n        ok: false,\n        reason:\n          'Live WhatsApp may only reach a private WAHA (loopback, service name, private IP or https)',\n      };\n    return { ok: true, mode, base, session, environment: 'live', providerHost: host };\n  }\n  return { ok: false, reason: `Unknown WhatsApp provider mode \"${mode}\"` };\n}\nfunction wahaChatId(address) {\n  const raw = String(address || '').trim();\n  // Batch F: a Flo reply to a WhatsApp privacy-id chat goes back to that LID unchanged.\n  const lid = /^lid:(\\d{6,25})$/.exec(raw);\n  if (lid) return `${lid[1]}@lid`;\n  if (!/^\\+?[\\d\\s().-]{8,24}$/.test(raw)) return null;\n  const digits = raw.replace(/\\D/g, '');\n  if (digits.length < 8 || digits.length > 15 || digits.startsWith('0')) return null;\n  return `${digits}@c.us`;\n}\n    // Stops before the checkpoint (certainly not sent) unless the WAHA endpoint matches the mode\n    // and the job is a rendered, dispatched WhatsApp message to a valid number.\n    const job = $('Rendered').item.json;\n    const g = wahaGuard($json);\n    const stop = (outcome, errorCode, errorMessage) => ({\n      action: 'abort',\n      report: {\n        jobId: job.jobId,\n        claimToken: job.claimToken,\n        outcome,\n        provider: 'waha',\n        errorCode,\n        errorMessage,\n        ...(outcome === 'retryable' && { retryAfterMs: 900000 }),\n        templateId: job.template,\n        templateVersion: job.templateVersion || null,\n      },\n    });\n    if (!g.ok) return stop('retryable', 'PROVIDER_GUARD', g.reason);\n    if (!job.render || !job.render.ok)\n      return stop(\n        'retryable',\n        job.render ? job.render.reason : 'RENDER_FAILED',\n        'Template could not be rendered',\n      );\n    if (job.channel !== 'whatsapp' || !job.checkpointRequired)\n      return stop('retryable', 'UNSUPPORTED_JOB', 'Only dispatched WhatsApp jobs are sent by S5');\n    const chatId = wahaChatId(job.recipient && job.recipient.address);\n    if (!chatId) return stop('permanent', 'INVALID_RECIPIENT', 'Not a valid WhatsApp number');\n    return {\n      action: 'continue',\n      mode: g.mode,\n      base: g.base,\n      session: g.session,\n      chatId,\n      environment: g.environment,\n      providerHost: g.providerHost,\n    };"
+      }
+    },
+    {
+      "id": "n-0413-0000-4000-8000-000000000000",
+      "name": "Continue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [880, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0412-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "continue",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0395-0000-4000-8000-000000000000",
+      "name": "Config request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0391-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "GET",
+              "type": "string"
+            },
+            {
+              "id": "a-0392-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/config",
+              "type": "string"
+            },
+            {
+              "id": "a-0393-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ null }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0394-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0414-0000-4000-8000-000000000000",
+      "name": "Config (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1320, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0396-0000-4000-8000-000000000000",
+      "name": "Channel precheck",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // Operational settings come from RentFlow (never hardcoded here): pause, quiet hours, health.\n      const job = $('Rendered').item.json;\n      const res = $json;\n      if (!res.ok) return { action: 'stop', reason: res.code };\n      const channel = res.data.config.channels.whatsapp;\n      // Batch F: a Flo reply follows the conversational policy (no quiet hours); RentFlow's\n      // checkpoint re-decides either way. Older RentFlow versions have no `conversation` view.\n      const wa = job.conversation === true && channel.conversation ? channel.conversation : channel;\n      if (!wa.deliverable) {\n        const until = wa === channel ? res.data.config.quietHours.endsAt : null;\n        const retryAfterMs = until\n          ? Math.max(60000, new Date(until).getTime() - Date.now())\n          : 300000;\n        return {\n          action: 'defer',\n          report: {\n            jobId: job.jobId,\n            claimToken: job.claimToken,\n            outcome: 'deferred',\n            provider: 'waha',\n            errorCode: wa.blockedReason || 'PAUSED',\n            errorMessage: 'WhatsApp not deliverable now',\n            retryAfterMs,\n            templateId: job.template,\n            templateVersion: job.render.templateVersion,\n          },\n        };\n      }\n      return { action: 'continue' };"
+      }
+    },
+    {
+      "id": "n-0416-0000-4000-8000-000000000000",
+      "name": "Deliverable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1760, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0415-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "continue",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0397-0000-4000-8000-000000000000",
+      "name": "WAHA session status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ `${$('Provider guard').item.json.base}/api/sessions/${encodeURIComponent($('Provider guard').item.json.session)}` }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredWahaApi001",
+          "name": "WAHA API key (simulated in Phase 2)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0398-0000-4000-8000-000000000000",
+      "name": "Session decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2200, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function wahaSessionState({ status, body }) {\n  if (status === 200 && body && typeof body === 'object')\n    return String(body.status || 'UNKNOWN')\n      .toUpperCase()\n      .replace(/[^A-Z_]/g, '_')\n      .slice(0, 40);\n  if (status === 401 || status === 403) return 'AUTH_FAILED';\n  if (status === 404) return 'SESSION_NOT_FOUND';\n  return 'UNREACHABLE';\n}\n    const job = $('Rendered').item.json;\n    const state = wahaSessionState({ status: Number($json.statusCode || 0), body: $json.body });\n    if (state === 'WORKING') return { action: 'checkpoint' };\n    return {\n      action: 'defer',\n      sessionState: state,\n      report: {\n        jobId: job.jobId,\n        claimToken: job.claimToken,\n        outcome: 'deferred',\n        provider: 'waha',\n        errorCode: `SESSION_${state}`,\n        errorMessage: 'WhatsApp session is not working',\n        retryAfterMs: 300000,\n        templateId: job.template,\n        templateVersion: job.render.templateVersion,\n      },\n    };"
+      }
+    },
+    {
+      "id": "n-0418-0000-4000-8000-000000000000",
+      "name": "Session working?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2420, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0417-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "checkpoint",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0403-0000-4000-8000-000000000000",
+      "name": "Checkpoint request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0399-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0400-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "={{ `/jobs/${$('Rendered').item.json.jobId}/sending` }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0401-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ claimToken: $('Rendered').item.json.claimToken, provider: 'waha', mode: $('Provider guard').item.json.mode, executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0402-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0419-0000-4000-8000-000000000000",
+      "name": "Checkpoint (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [2860, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0404-0000-4000-8000-000000000000",
+      "name": "Checkpoint decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3080, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const job = $('Rendered').item.json;\n      const ctx = $('Provider guard').item.json;\n      const res = $json;\n      if (!res.ok || !res.data || res.data.proceed !== true)\n        return { action: 'stop', reason: res.ok ? res.data.reason : res.code };\n      // RentFlow must have approved exactly this mode (defence in depth).\n      if (res.data.mode && res.data.mode !== ctx.mode)\n        return { action: 'stop', reason: 'MODE_MISMATCH' };\n      // Phase 2B: RentFlow took the pacing slot at this checkpoint; the WAHA request must start\n      // within sendWithinMs of this answer, or not at all (checked right before the HTTP node).\n      const sendWithinMs = Math.min(Number(res.data.sendWithinMs) || 5000, 5000);\n      return {\n        action: 'send',\n        sendBy: Date.now() + sendWithinMs,\n        jobId: job.jobId,\n        claimToken: job.claimToken,\n        template: job.template,\n        templateVersion: job.render.templateVersion,\n        environment: ctx.environment,\n        providerHost: ctx.providerHost,\n        url: `${ctx.base}/api/sendText`,\n        wahaBody: { session: ctx.session, chatId: ctx.chatId, text: job.render.whatsappText },\n      };"
+      }
+    },
+    {
+      "id": "n-0421-0000-4000-8000-000000000000",
+      "name": "Proceed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3190, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0420-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0405-0000-4000-8000-000000000000",
+      "name": "Send window guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3410, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // Immediately before the provider request: still inside the checkpoint's send window?\n      // If not, nothing is sent (certainly not sent → RentFlow hands the pacing slot back).\n      const req = $('Checkpoint decision').item.json;\n      const now = Date.now();\n      if (!(now <= Number(req.sendBy))) {\n        return {\n          action: 'late',\n          report: {\n            jobId: req.jobId,\n            claimToken: req.claimToken,\n            outcome: 'deferred',\n            provider: 'waha',\n            errorCode: 'SEND_WINDOW_MISSED',\n            errorMessage: 'Provider request not started within the checkpoint window; not sent',\n            retryAfterMs: 0,\n            templateId: req.template,\n            templateVersion: req.templateVersion,\n          },\n        };\n      }\n      return { ...req, action: 'send', sendAttemptAt: new Date(now).toISOString() };"
+      }
+    },
+    {
+      "id": "n-0423-0000-4000-8000-000000000000",
+      "name": "Inside send window?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [3520, -150],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0422-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0406-0000-4000-8000-000000000000",
+      "name": "WAHA send (never retried)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3520, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.wahaBody) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "RfCredWahaApi001",
+          "name": "WAHA API key (simulated in Phase 2)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": false
+    },
+    {
+      "id": "n-0407-0000-4000-8000-000000000000",
+      "name": "Classify WAHA answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3740, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function wahaMessageId(value) {\n  const id = typeof value === 'string' ? value : value && value._serialized;\n  const clean = String(id || '')\n    .replace(/[^\\w@.:+-]/g, '')\n    .slice(0, 200);\n  return clean || null;\n}\nfunction classifyWahaAnswer({ status, body, headers }) {\n  const b = body && typeof body === 'object' ? body : {};\n  const text = JSON.stringify(body == null ? '' : body).slice(0, 2000);\n  const report = (outcome, extra = {}) => ({ report: { outcome, ...extra } });\n  if (status === 200 || status === 201) {\n    const id = wahaMessageId(b.id) || wahaMessageId(b.key && b.key.id);\n    if (id) return report('delivered', { providerMessageId: id });\n    // Accepted without an id we can track: it may well have been sent.\n    return report('uncertain', {\n      errorCode: 'WAHA_NO_MESSAGE_ID',\n      errorMessage: 'WAHA answered without a message id; delivery state unknown',\n    });\n  }\n  // WhatsApp refused messages to new contacts (documented account states). Not sent.\n  if (/error 463\\b/.test(text))\n    return {\n      ...report('permanent', {\n        errorCode: 'WAHA_REACHOUT_TIMELOCK',\n        errorMessage: 'WhatsApp temporarily refuses messages to new contacts (463)',\n      }),\n      providerDown: true,\n    };\n  if (/error 475\\b/.test(text))\n    return {\n      ...report('permanent', {\n        errorCode: 'WAHA_MESSAGE_CAPPED',\n        errorMessage: 'WhatsApp message capping reached (475)',\n      }),\n      providerDown: true,\n    };\n  if (status === 429) {\n    const header = headers ? Number(headers['retry-after']) : NaN;\n    return report('retryable', {\n      errorCode: 'RATE_LIMITED',\n      errorMessage: 'WAHA rate limit',\n      retryAfterMs: (Number.isFinite(header) && header > 0 ? Math.min(header, 3600) : 60) * 1000,\n    });\n  }\n  if (status === 401 || status === 403)\n    return {\n      ...report('deferred', {\n        errorCode: `HTTP_${status}`,\n        errorMessage: 'WAHA rejected the API key',\n        retryAfterMs: 900000,\n      }),\n      providerDown: true,\n    };\n  if (status === 404)\n    return {\n      ...report('deferred', {\n        errorCode: 'SESSION_NOT_FOUND',\n        errorMessage: 'WAHA does not know this session',\n        retryAfterMs: 900000,\n      }),\n      providerDown: true,\n    };\n  if (status === 422)\n    return {\n      ...report('deferred', {\n        errorCode: 'SESSION_NOT_WORKING',\n        errorMessage: 'Session not working',\n        retryAfterMs: 300000,\n      }),\n      providerDown: true,\n    };\n  if (status === 400)\n    return report('permanent', {\n      errorCode: 'HTTP_400',\n      errorMessage: 'WAHA refused the request',\n    });\n  // 5xx, 408, timeouts, network errors, unknown answers: it may have been sent.\n  return report('uncertain', {\n    errorCode: status ? `HTTP_${status}` : 'TIMEOUT_OR_NETWORK',\n    errorMessage: 'No definite answer from WAHA',\n  });\n}\n    // WAHA has no idempotency: after the checkpoint, anything but a definite \"not sent\" is\n    // uncertain and is never retried automatically (waha.mjs classifyWahaAnswer).\n    const req = $('Send window guard').item.json;\n    const c = classifyWahaAnswer({\n      status: Number($json.statusCode || 0),\n      body: $json.body,\n      headers: $json.headers,\n    });\n    return {\n      ...(c.providerDown && { providerDown: true }),\n      report: {\n        jobId: req.jobId,\n        claimToken: req.claimToken,\n        provider: 'waha',\n        // When the request really started (RentFlow measures the next pacing slot from it).\n        sendAttemptAt: req.sendAttemptAt,\n        templateId: req.template,\n        templateVersion: req.templateVersion,\n        environment: req.environment,\n        providerHost: req.providerHost,\n        ...c.report,\n      },\n    };"
+      }
+    },
+    {
+      "id": "n-0425-0000-4000-8000-000000000000",
+      "name": "Not sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, 250],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0424-0000-4000-8000-000000000000",
+              "name": "report",
+              "value": "={{ $json.report }}",
+              "type": "object"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0426-0000-4000-8000-000000000000",
+      "name": "Report result (S6)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [3960, 100],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS6ReportResult",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Render (S3)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render (S3)": {
+      "main": [
+        [
+          {
+            "node": "Rendered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rendered": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Provider guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Provider guard": {
+      "main": [
+        [
+          {
+            "node": "Continue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue?": {
+      "main": [
+        [
+          {
+            "node": "Config request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config request": {
+      "main": [
+        [
+          {
+            "node": "Config (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (S1)": {
+      "main": [
+        [
+          {
+            "node": "Channel precheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel precheck": {
+      "main": [
+        [
+          {
+            "node": "Deliverable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deliverable?": {
+      "main": [
+        [
+          {
+            "node": "WAHA session status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA session status": {
+      "main": [
+        [
+          {
+            "node": "Session decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Session decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session decision": {
+      "main": [
+        [
+          {
+            "node": "Session working?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Session working?": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint request": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint (S1)": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint decision": {
+      "main": [
+        [
+          {
+            "node": "Proceed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Proceed?": {
+      "main": [
+        [
+          {
+            "node": "Send window guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send window guard": {
+      "main": [
+        [
+          {
+            "node": "Inside send window?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inside send window?": {
+      "main": [
+        [
+          {
+            "node": "WAHA send (never retried)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA send (never retried)": {
+      "main": [
+        [
+          {
+            "node": "Classify WAHA answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify WAHA answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify WAHA answer": {
+      "main": [
+        [
+          {
+            "node": "Report result (S6)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not sent": {
+      "main": [
+        [
+          {
+            "node": "Report result (S6)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

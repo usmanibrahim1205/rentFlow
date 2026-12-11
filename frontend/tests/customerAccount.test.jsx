@@ -71,6 +71,16 @@ function renderReservation(reservation, chargesBody = charges(), extra = {}) {
     ...asCustomer,
     'GET /customer/reservations/RF-ABC234': { body: { reservation } },
     'GET /customer/reservations/RF-ABC234/charges': { body: chargesBody },
+    'GET /customer/reservations/RF-ABC234/extension-requests': { body: { items: [] } },
+    'GET /customer/reservations/RF-ABC234/documents': { body: { items: [] } },
+    'GET /customer/reservations/RF-ABC234/handover-credentials': {
+      body: { purpose: null, active: null },
+    },
+    'GET /customer/reservations/RF-ABC234/timeline': {
+      body: {
+        timeline: { reference: 'RF-ABC234', historyIncomplete: false, events: [], upcoming: [] },
+      },
+    },
     ...extra,
   });
   renderApp('/account/reservations/RF-ABC234');
@@ -123,8 +133,11 @@ describe('customer account', () => {
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['My rentals', '/account/reservations'],
+      ['Messages', '/account/messages'],
+      ['Reviews', '/account/reviews'],
+      ['Wishlist', '/account/wishlist'],
       ['Notifications', '/account/notifications'],
-      ['Waitlist', '/account/waitlist'],
+      ['Availability alerts', '/account/waitlist'],
       ['Support', '/account/support'],
       ['Profile', '/account'],
     ]);
@@ -286,7 +299,7 @@ describe('reservation details', () => {
     const quote = await screen.findByTestId('extension-quote');
     expect(within(quote).getByText(/Additional charge: Rs\s?6,500/)).toBeTruthy();
     expect(within(quote).getByText(/cannot be accommodated/)).toBeTruthy();
-    expect(within(quote).queryByRole('button', { name: 'Confirm extension' })).toBeNull();
+    expect(within(quote).queryByRole('button', { name: 'Send extension request' })).toBeNull();
   });
 
   it('separates charges, deposit and an outstanding balance on a completed rental', async () => {
@@ -421,7 +434,7 @@ describe('notifications, waitlist and support', () => {
     const entry = await screen.findByTestId('waitlist-entry');
     expect(within(entry).getByText('Available — reserve now')).toBeTruthy();
     expect(within(entry).getByText(/It is not held — submit a reservation request/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'How the waitlist works' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'How availability alerts work' })).toBeTruthy();
   });
 
   it('shows the approved AI summary only when one was sent', async () => {
@@ -482,7 +495,9 @@ describe('AI assistant workspace', () => {
       await screen.findByRole('heading', { name: 'Find the right gear for your next project.' }),
     ).toBeTruthy();
     const starters = screen.getByRole('list', { name: 'Starting points' });
-    expect(within(starters).getAllByRole('button')).toHaveLength(5);
+    // Six starting points plus Batch D's “Plan an event”.
+    expect(within(starters).getAllByRole('button')).toHaveLength(7);
+    expect(within(starters).getByRole('button', { name: /Plan an event/ })).toBeTruthy();
     fireEvent.click(within(starters).getByRole('button', { name: /Compare equipment/ }));
     expect(screen.getByLabelText('Message the assistant').value).toMatch(/Compare two cameras/);
     expect(screen.getByText(/Using context: equipment comparison/)).toBeTruthy();
@@ -539,6 +554,10 @@ describe('AI assistant workspace', () => {
       'POST /customer/ai/conversations': {
         status: 201,
         body: { conversation: { id: 'c9', title: 'New conversation' } },
+      },
+      // The conversation exists (only the provider failed), so its history loads.
+      'GET /customer/ai/conversations/c9': {
+        body: { conversation: { id: 'c9', title: 'New conversation' }, messages: [] },
       },
       'POST /customer/ai/conversations/c9/messages': () => {
         attempts += 1;

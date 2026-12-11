@@ -1,8 +1,11 @@
-import { Check, CircleAlert } from 'lucide-react';
+import { Check, CircleAlert, ReceiptText, ShieldCheck, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextField from '../../components/form/TextField.jsx';
+import Card, { CardHeader, CountBadge } from '../../components/ui/Card.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
+import IconTile from '../../components/ui/IconTile.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -16,7 +19,7 @@ import {
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { operationsApi } from './operations.api.js';
-import { OperationError, Panel } from './shared.jsx';
+import { OperationError } from './shared.jsx';
 import { useOperation } from './operations.utils.js';
 
 const MANUAL_TYPES = [
@@ -46,9 +49,22 @@ const ENTRY_KIND = {
 
 const NEEDS_METHOD = new Set(['rental_payment', 'deposit_collected', 'deposit_refund', 'refund']);
 
-function Row({ label, value, strong, tone }) {
+const ROW_TINTS = {
+  'text-danger-ink': 'bg-danger-soft/55',
+  'text-success-ink': 'bg-success-soft/55',
+};
+
+/**
+ * One summary line. A `strong` line is the category's headline figure: it sits
+ * on a soft tint — the tone's own (danger / success) or `tint` — so the eye
+ * lands on it first.
+ */
+function Row({ label, value, strong, tone, tint }) {
+  const bg = tint ?? ROW_TINTS[tone] ?? 'bg-sunken/70';
   return (
-    <div className="flex justify-between gap-4 py-1">
+    <div
+      className={`flex justify-between gap-4 ${strong ? `-mx-2 my-1 rounded-md px-2 py-1.5 ${bg}` : 'py-1'}`}
+    >
       <dt className="text-ink-soft">{label}</dt>
       <dd className={`tabular-nums ${strong ? 'font-semibold' : ''} ${tone ?? ''}`}>{value}</dd>
     </div>
@@ -90,7 +106,7 @@ function EntryForm({ reservationId, onDone }) {
         );
       }}
     >
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
         <SelectField
           label="Entry"
           value={form.type}
@@ -149,8 +165,14 @@ function ChargeDecision({ reservationId, inspection, onDone }) {
   const hasDamage = inspection.result === 'fail' || inspection.damageDescription;
 
   return (
-    <div className="space-y-2 border-l-2 border-warning bg-warning-soft p-4 text-sm">
-      <p className="font-medium">Charge decision needed</p>
+    <section
+      aria-label="Charge decision"
+      className="space-y-3 rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm sm:p-5"
+    >
+      <p className="flex items-center gap-2 font-semibold text-warning-ink">
+        <CircleAlert aria-hidden="true" className="size-4" />
+        Charge decision needed
+      </p>
       <p className="text-ink-soft">
         {inspection.damageDescription && `Damage: ${inspection.damageDescription}. `}
         {inspection.faultDescription && `Fault: ${inspection.faultDescription}. `}
@@ -199,7 +221,7 @@ function ChargeDecision({ reservationId, inspection, onDone }) {
           Waive
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -210,7 +232,7 @@ function CompleteForm({ reservation, summary, onDone }) {
   return (
     <form
       aria-label="Complete rental"
-      className="space-y-3 border-t border-line pt-4"
+      className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
         op.run(() =>
@@ -221,7 +243,7 @@ function CompleteForm({ reservation, summary, onDone }) {
         );
       }}
     >
-      <h3 className="type-section">Complete rental</h3>
+      <h2 className="text-base leading-6 font-semibold text-ink">Complete rental</h2>
       <ul className="space-y-1 text-sm" aria-label="Before completing">
         {[
           [
@@ -280,7 +302,79 @@ function CompleteForm({ reservation, summary, onDone }) {
   );
 }
 
-/** Ledger-derived money position, entries, charge decisions and completion (vendor). */
+function Category({ icon, tone, title, note, children }) {
+  return (
+    <div className="min-w-0 px-4 py-4 sm:px-5">
+      <div className="flex items-center gap-2.5">
+        <IconTile icon={icon} tone={tone} size="sm" />
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      </div>
+      <dl className="mt-3 divide-y divide-line text-sm">{children}</dl>
+      {note && <p className="mt-2 text-xs text-muted">{note}</p>}
+    </div>
+  );
+}
+
+function Ledger({ entries }) {
+  if (entries.length === 0) {
+    return (
+      <EmptyState compact icon={ReceiptText} title="No ledger entries yet">
+        Charges are posted at checkout; payments and deposits appear here as they are recorded.
+      </EmptyState>
+    );
+  }
+  return (
+    <div
+      role="region"
+      aria-label="Ledger (chronological, append-only)"
+      tabIndex={0}
+      className="-mx-4 overflow-x-auto sm:-mx-5"
+    >
+      <table className="w-full min-w-[34rem] text-left text-table">
+        <caption className="sr-only">Ledger</caption>
+        <thead className="border-y border-line bg-sunken/60 text-xs text-ink-soft uppercase">
+          <tr>
+            <th className="py-2 pr-3 pl-4 font-semibold sm:pl-5">When</th>
+            <th className="py-2 pr-3 font-semibold">Kind</th>
+            <th className="py-2 pr-3 font-semibold">Entry</th>
+            <th className="py-2 pr-4 text-right font-semibold sm:pr-5">Amount</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {entries.map((e) => (
+            <tr key={e.id} className="align-top hover:bg-hover">
+              <td className="py-2 pr-3 pl-4 text-xs whitespace-nowrap text-muted tabular-nums sm:pl-5">
+                {formatDateTime(e.at)}
+              </td>
+              <td className="py-2 pr-3">
+                <StatusBadge tone={ENTRY_KIND[e.type]?.[1]} marker={false}>
+                  {ENTRY_KIND[e.type]?.[0] ?? e.type}
+                </StatusBadge>
+              </td>
+              <td className="py-2 pr-3">
+                {LEDGER_TYPE_LABELS[e.type]}
+                {e.method && (
+                  <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
+                )}
+                {e.reason && <span className="block text-xs text-ink-soft">{e.reason}</span>}
+              </td>
+              <td className="py-2 pr-4 text-right font-medium tabular-nums sm:pr-5">
+                {formatPKR(e.amount)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * Ledger-derived money position, entries, charge decisions and completion
+ * (vendor). Phase R3: rendered as the cards of the "Charges & settlement" tab —
+ * charges, payments and the refundable deposit as three separate categories.
+ * Every figure comes from the finance API; nothing is recalculated here.
+ */
 export default function FinancePanel({ reservation, onChange }) {
   const finance = useResource(
     (signal) => operationsApi.finance(reservation.id, { signal }),
@@ -288,137 +382,138 @@ export default function FinancePanel({ reservation, onChange }) {
   );
   const r = reservation;
 
-  return (
-    <Panel title="Charges and settlement" id="finance-heading">
-      {finance.status === 'error' ? (
+  if (finance.status === 'error') {
+    return (
+      <Card className="p-4 sm:p-5">
         <LoadError error={finance.error} onRetry={finance.reload} what="the charges" />
-      ) : !finance.data ? (
+      </Card>
+    );
+  }
+  if (!finance.data) {
+    return (
+      <Card className="p-4 sm:p-5">
         <LoadingState label="Loading charges" />
-      ) : (
-        <div className="space-y-5 text-sm">
-          <div data-testid="finance-summary" className="grid gap-6 md:grid-cols-3">
-            <div>
-              <h3 className="type-overline text-muted">Charges</h3>
-              <dl className="mt-1 divide-y divide-line border-y border-line">
-                <Row label="Total charges" value={formatPKR(finance.data.summary.charges)} />
-                <Row
-                  label="Late fees — finalised"
-                  value={formatPKR(finance.data.lateFees.finalized)}
-                />
-                {finance.data.lateFees.estimated > 0 && (
-                  <Row
-                    label={`Late fees — estimated if returned now (${finance.data.lateFees.overdueMinutes} min late)`}
-                    value={formatPKR(finance.data.lateFees.estimated)}
-                    tone="text-danger-ink"
-                  />
-                )}
-              </dl>
-              {finance.data.lateFees.estimated > 0 && (
-                <p className="mt-1 text-xs text-muted">
-                  Estimates are not in the totals until the return is recorded.
-                </p>
-              )}
-            </div>
-            <div>
-              <h3 className="type-overline text-muted">Payments and balance</h3>
-              <dl className="mt-1 divide-y divide-line border-y border-line">
-                <Row label="Paid" value={formatPKR(finance.data.summary.paid)} />
-                <Row
-                  label={finance.data.summary.balance < 0 ? 'Refund due' : 'Balance due'}
-                  value={formatPKR(Math.abs(finance.data.summary.balance))}
-                  strong
-                  tone={finance.data.summary.balance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
-                />
-                {!finance.data.summary.rentalChargePosted && (
-                  <Row
-                    label="Expected at pickup"
-                    value={formatPKR(finance.data.summary.expectedBalance)}
-                  />
-                )}
-              </dl>
-            </div>
-            <div>
-              <h3 className="type-overline text-muted">Security deposit</h3>
-              <dl className="mt-1 divide-y divide-line border-y border-line">
-                <Row
-                  label="Deposit held (refundable)"
-                  value={`${formatPKR(finance.data.summary.depositHeld)} of ${formatPKR(finance.data.summary.depositRequired)}`}
-                />
-              </dl>
-              <p className="mt-1 text-xs text-muted">Refundable — never counted as revenue.</p>
-            </div>
-          </div>
+      </Card>
+    );
+  }
+  const { summary, lateFees, entries, inspections } = finance.data;
 
-          {finance.data.inspections
-            .filter((i) => i.needsChargeDecision)
-            .map((inspection) => (
-              <ChargeDecision
-                key={inspection.id}
-                reservationId={r.id}
-                inspection={inspection}
-                onDone={onChange}
+  return (
+    <div className="space-y-4">
+      <Card aria-labelledby="finance-heading">
+        <CardHeader
+          id="finance-heading"
+          title="Charges and settlement"
+          description="From the append-only ledger. Estimates are shown separately and are not in any total."
+          className="px-4 pt-4 sm:px-5 sm:pt-5"
+        />
+        <div
+          data-testid="finance-summary"
+          className="mt-2 grid divide-y divide-line border-t border-line md:grid-cols-3 md:divide-x md:divide-y-0"
+        >
+          <Category
+            icon={ReceiptText}
+            tone="neutral"
+            title="Charges"
+            note={
+              lateFees.estimated > 0
+                ? 'Estimates are not in the totals until the return is recorded.'
+                : undefined
+            }
+          >
+            <Row label="Total charges" value={formatPKR(summary.charges)} strong />
+            <Row label="Late fees — finalised" value={formatPKR(lateFees.finalized)} />
+            {lateFees.estimated > 0 && (
+              <Row
+                label={`Late fees — estimated if returned now (${lateFees.overdueMinutes} min late)`}
+                value={formatPKR(lateFees.estimated)}
+                tone="text-danger-ink"
               />
-            ))}
-
-          {finance.data.entries.length > 0 && (
-            <div
-              role="region"
-              aria-label="Ledger (chronological, append-only)"
-              tabIndex={0}
-              className="overflow-x-auto"
-            >
-              <h3 className="type-overline text-muted">Ledger</h3>
-              <table className="mt-1 w-full min-w-[30rem] text-left text-table">
-                <caption className="sr-only">Ledger</caption>
-                <thead className="border-b border-ink text-xs text-ink-soft uppercase">
-                  <tr>
-                    <th className="py-1.5 pr-3 font-semibold">When</th>
-                    <th className="py-1.5 pr-3 font-semibold">Kind</th>
-                    <th className="py-1.5 pr-3 font-semibold">Entry</th>
-                    <th className="py-1.5 text-right font-semibold">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {finance.data.entries.map((e) => (
-                    <tr key={e.id}>
-                      <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted tabular-nums">
-                        {formatDateTime(e.at)}
-                      </td>
-                      <td className="py-1.5 pr-3">
-                        <StatusBadge tone={ENTRY_KIND[e.type]?.[1]} marker={false}>
-                          {ENTRY_KIND[e.type]?.[0] ?? e.type}
-                        </StatusBadge>
-                      </td>
-                      <td className="py-1.5 pr-3">
-                        {LEDGER_TYPE_LABELS[e.type]}
-                        {e.method && (
-                          <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
-                        )}
-                        {e.reason && (
-                          <span className="block text-xs text-ink-soft">{e.reason}</span>
-                        )}
-                      </td>
-                      <td className="py-1.5 text-right tabular-nums">{formatPKR(e.amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {r.allowedActions.recordPayment && <EntryForm reservationId={r.id} onDone={onChange} />}
-          {r.allowedActions.complete && (
-            <CompleteForm reservation={r} summary={finance.data.summary} onDone={onChange} />
-          )}
-          {r.completion && (
-            <p className="text-sm">
-              Completed {formatDateTime(r.completion.at)} —{' '}
-              {r.completion.financialStatus === 'settled' ? 'settled' : 'balance outstanding'}
-              {r.completion.note && `: “${r.completion.note}”`}
-            </p>
-          )}
+            )}
+          </Category>
+          <Category icon={Wallet} tone="success" title="Payments and balance">
+            <Row label="Payments received" value={formatPKR(summary.paid)} />
+            <Row
+              label={summary.balance < 0 ? 'Refund due' : 'Balance due'}
+              value={formatPKR(Math.abs(summary.balance))}
+              strong
+              tone={summary.balance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
+            />
+            {!summary.rentalChargePosted && (
+              <Row label="Expected at pickup" value={formatPKR(summary.expectedBalance)} />
+            )}
+          </Category>
+          <Category
+            icon={ShieldCheck}
+            tone="info"
+            title="Security deposit"
+            note="Refundable — never counted as revenue."
+          >
+            <Row
+              label="Deposit held (refundable)"
+              value={formatPKR(summary.depositHeld)}
+              strong
+              tint="bg-info-soft/55"
+            />
+            <Row label="Deposit required" value={formatPKR(summary.depositRequired)} />
+          </Category>
         </div>
+      </Card>
+
+      {inspections
+        .filter((i) => i.needsChargeDecision)
+        .map((inspection) => (
+          <ChargeDecision
+            key={inspection.id}
+            reservationId={r.id}
+            inspection={inspection}
+            onDone={onChange}
+          />
+        ))}
+
+      <div
+        className={`grid gap-4 ${
+          r.allowedActions.recordPayment ? 'xl:grid-cols-[minmax(0,1fr)_22rem]' : ''
+        }`}
+      >
+        <Card aria-labelledby="ledger-heading" className="p-4 sm:p-5">
+          <CardHeader
+            id="ledger-heading"
+            title="Transaction ledger"
+            description="Chronological and append-only — corrections are new entries."
+            badge={entries.length > 0 && <CountBadge count={entries.length} label="entries" />}
+            className="mb-4"
+          />
+          <Ledger entries={entries} />
+        </Card>
+        {r.allowedActions.recordPayment && (
+          <Card aria-labelledby="entry-heading" className="p-4 sm:p-5">
+            <CardHeader
+              id="entry-heading"
+              title="Record an entry"
+              description="Payment, deposit movement, refund or adjustment."
+              className="mb-4"
+            />
+            <EntryForm reservationId={r.id} onDone={onChange} />
+          </Card>
+        )}
+      </div>
+
+      {r.allowedActions.complete && (
+        <Card className="p-4 sm:p-5">
+          <CompleteForm reservation={r} summary={summary} onDone={onChange} />
+        </Card>
       )}
-    </Panel>
+      {r.completion && (
+        <Card className="flex items-start gap-3 p-4 text-sm sm:p-5">
+          <IconTile icon={Check} tone="success" size="sm" />
+          <p className="pt-1.5">
+            Completed {formatDateTime(r.completion.at)} —{' '}
+            {r.completion.financialStatus === 'settled' ? 'settled' : 'balance outstanding'}
+            {r.completion.note && `: “${r.completion.note}”`}
+          </p>
+        </Card>
+      )}
+    </div>
   );
 }

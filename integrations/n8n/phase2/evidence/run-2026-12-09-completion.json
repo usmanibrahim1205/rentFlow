@@ -1,0 +1,3987 @@
+{
+  "startedAt": "2026-12-08T22:07:56.956Z",
+  "n8nVersion": "2.49.6",
+  "node": "v26.13.0",
+  "database": "n8n: SQLite (isolated temp folder); RentFlow: in-memory MongoDB replica set",
+  "scenarios": [
+    {
+      "name": "setup-config-sync",
+      "title": "W0 config sync: data tables created/filled from the repository; repeat-safe",
+      "verifies": [
+        "Routing and template data tables",
+        "Repeat-safe initialisation"
+      ],
+      "checks": [
+        {
+          "label": "W0 run 1 succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-08.1",
+                "templatesVersion": "2026-12-09.1",
+                "rules": 20,
+                "templates": 21
+              }
+            ]
+          }
+        },
+        {
+          "label": "W0 run 2 (repeat) succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-08.1",
+                "templatesVersion": "2026-12-09.1",
+                "rules": 20,
+                "templates": 21
+              }
+            ]
+          }
+        },
+        {
+          "label": "isolated DB: owner n8n, routing n8n",
+          "pass": true
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "first": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-08.1",
+            "templatesVersion": "2026-12-09.1",
+            "rules": 20,
+            "templates": 21
+          }
+        ],
+        "second": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-08.1",
+            "templatesVersion": "2026-12-09.1",
+            "rules": 20,
+            "templates": 21
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 2,
+        "byWorkflowModeStatus": {
+          "W0:webhook:success": 2
+        }
+      },
+      "durationMs": 2813
+    },
+    {
+      "name": "signing",
+      "title": "Secure v2 signing through native n8n nodes; replay, scope and credential checks",
+      "verifies": [
+        "Secure v2 request signing",
+        "Replayed requests rejected",
+        "Invalid or insufficiently scoped credentials"
+      ],
+      "checks": [
+        {
+          "label": "valid signed request accepted (200)",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "code": null,
+            "ok": true
+          }
+        },
+        {
+          "label": "identical replay refused (401 REQUEST_REPLAYED)",
+          "pass": true,
+          "detail": {
+            "status": 401,
+            "code": "REQUEST_REPLAYED",
+            "ok": false
+          }
+        },
+        {
+          "label": "receipts credential on ops endpoint refused (403 SCOPE_FORBIDDEN)",
+          "pass": true,
+          "detail": {
+            "status": 403,
+            "code": "SCOPE_FORBIDDEN",
+            "ok": false
+          }
+        },
+        {
+          "label": "unknown token refused (401)",
+          "pass": true,
+          "detail": {
+            "status": 401,
+            "code": "SERVICE_UNAUTHENTICATED",
+            "ok": false
+          }
+        },
+        {
+          "label": "signature bound to path (401 SIGNATURE_INVALID)",
+          "pass": true,
+          "detail": {
+            "status": 401,
+            "code": "SIGNATURE_INVALID",
+            "ok": false
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "valid": {
+          "status": 200,
+          "code": null,
+          "ok": true
+        },
+        "replay": {
+          "status": 401,
+          "code": "REQUEST_REPLAYED",
+          "ok": false
+        },
+        "receiptsScope": {
+          "status": 403,
+          "code": "SCOPE_FORBIDDEN",
+          "ok": false
+        },
+        "unknownToken": {
+          "status": 401,
+          "code": "SERVICE_UNAUTHENTICATED",
+          "ok": false
+        },
+        "wrongPath": {
+          "status": 401,
+          "code": "SIGNATURE_INVALID",
+          "ok": false
+        }
+      },
+      "n8nExecutions": {
+        "count": 1,
+        "byWorkflowModeStatus": {
+          "T1:webhook:success": 1
+        }
+      },
+      "durationMs": 329
+    },
+    {
+      "name": "webhook-intake",
+      "title": "Event → RentFlow webhook push → W1 → S2 route → dispatch → S3/S4 email; W4/S5 WhatsApp",
+      "verifies": [
+        "Event-driven webhook intake",
+        "Routing and template selection",
+        "Repeat-safe dispatch"
+      ],
+      "checks": [
+        {
+          "label": "email delivered via Brevo simulator with message id",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "template version recorded",
+          "pass": true,
+          "detail": {
+            "templateVersion": "1",
+            "templateId": "reservation_received"
+          }
+        },
+        {
+          "label": "Brevo request carried api-key and idempotency key in body headers",
+          "pass": true,
+          "detail": {
+            "seq": 1,
+            "at": "2026-12-08T22:09:23.725Z",
+            "provider": "brevo",
+            "behaviour": "accept",
+            "idempotencyKey": "98a2e828-2cc5-59e7-87ea-caaeb977fd11",
+            "apiKeyPresent": true,
+            "recipientHash": "5f244022a05d0795",
+            "templateId": null,
+            "subjectHash": "f7fdeb41d5e8a207",
+            "htmlBytes": 648,
+            "textBytes": 385,
+            "senderHash": "4f1450b52bb26f3d",
+            "linkHashes": [
+              "e8c2ede11a5c7bcb"
+            ],
+            "codeHashes": [],
+            "tags": [
+              "rentflow",
+              "reservation_received"
+            ],
+            "correlation": "rentflow_job:6b188013241bae99664bda90",
+            "fields": [
+              "headers",
+              "htmlContent",
+              "sender",
+              "subject",
+              "tags",
+              "textContent",
+              "to"
+            ],
+            "messageId": "<549a9c9d-2c46-4a9f-8db1-16cae284ef2b@smtp-relay.sim.invalid>",
+            "accepted": true
+          }
+        },
+        {
+          "label": "W4 test run returned",
+          "pass": true,
+          "detail": 200
+        },
+        {
+          "label": "WhatsApp delivered via WAHA simulator",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "exactly one provider acceptance per channel",
+          "pass": true,
+          "detail": {
+            "email": 1,
+            "whatsapp": 1
+          }
+        },
+        {
+          "label": "event dispatched by n8n routing with the n8n-chosen template",
+          "pass": true,
+          "detail": {
+            "template": "reservation_received",
+            "templateVersion": "1",
+            "channels": [
+              "email",
+              "whatsapp"
+            ],
+            "messages": [
+              {
+                "channel": "email",
+                "jobId": "6b188013241bae99664bda90",
+                "status": "pending",
+                "origin": "dispatch"
+              },
+              {
+                "channel": "whatsapp",
+                "jobId": "6b188013241bae99664bda91",
+                "status": "pending",
+                "origin": "dispatch"
+              }
+            ],
+            "skipped": []
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "jobs": [
+          {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        ],
+        "event": {
+          "state": "dispatched",
+          "notify": "pushed"
+        }
+      },
+      "n8nExecutions": {
+        "count": 18,
+        "byWorkflowModeStatus": {
+          "W1:webhook:success": 1,
+          "S1:integrated:success": 9,
+          "S2:integrated:success": 1,
+          "S4:integrated:success": 1,
+          "S3:integrated:success": 2,
+          "S6:integrated:success": 2,
+          "W4:webhook:success": 1,
+          "S5:integrated:success": 1
+        }
+      },
+      "durationMs": 2401
+    },
+    {
+      "name": "missed-webhook-fallback",
+      "title": "Lost webhook push → the scheduled W2 sweep (schedule trigger, every 2 min) dispatches the event",
+      "verifies": [
+        "Scheduled fallback after a missed webhook"
+      ],
+      "checks": [
+        {
+          "label": "push failed; the event waits in state ready (not discarded)",
+          "pass": true,
+          "detail": {
+            "attempts": 1,
+            "lastAttemptAt": "2026-12-08T22:09:25.787Z",
+            "notifiedAt": null,
+            "nextAt": "2026-12-08T22:09:55.797Z",
+            "lastError": "HARNESS_DROPPED"
+          }
+        },
+        {
+          "label": "dispatched by a schedule-mode W2 execution",
+          "pass": true,
+          "detail": [
+            {
+              "id": 27,
+              "mode": "trigger",
+              "status": "success"
+            }
+          ]
+        },
+        {
+          "label": "the e-mail was delivered exactly once",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "waitedSeconds": 114,
+        "notify": {
+          "attempts": 1,
+          "lastAttemptAt": "2026-12-08T22:09:25.787Z",
+          "notifiedAt": null,
+          "nextAt": "2026-12-08T22:09:55.797Z",
+          "lastError": "HARNESS_DROPPED"
+        },
+        "claimedBy": "n8n",
+        "w2ScheduleExecutions": 1
+      },
+      "n8nExecutions": {
+        "count": 21,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 14,
+          "W2:trigger:success": 1,
+          "W4:trigger:success": 1,
+          "S2:integrated:success": 1,
+          "W7:trigger:success": 1,
+          "S4:integrated:success": 1,
+          "S3:integrated:success": 1,
+          "S6:integrated:success": 1
+        }
+      },
+      "durationMs": 114789
+    },
+    {
+      "name": "concurrent-intake",
+      "title": "Same event pushed three times while two sweeps run concurrently → one dispatch, one message",
+      "verifies": [
+        "Concurrent webhook and sweep processing",
+        "Repeat-safe dispatch"
+      ],
+      "checks": [
+        {
+          "label": "all pushes accepted by W1 (202)",
+          "pass": true,
+          "detail": [
+            202,
+            202,
+            202,
+            200,
+            200
+          ]
+        },
+        {
+          "label": "exactly one e-mail job (unique job key)",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          ]
+        },
+        {
+          "label": "exactly one provider acceptance",
+          "pass": true,
+          "detail": {
+            "delta": 1
+          }
+        },
+        {
+          "label": "event dispatched once",
+          "pass": true,
+          "detail": {
+            "claimCount": 1
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "webhookAndSweepStatuses": [
+          202,
+          202,
+          202,
+          200,
+          200
+        ],
+        "claimCount": 1,
+        "jobs": [
+          {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 22,
+        "byWorkflowModeStatus": {
+          "W1:webhook:success": 3,
+          "W2:webhook:success": 2,
+          "S1:integrated:success": 11,
+          "S2:integrated:success": 1,
+          "S4:integrated:success": 1,
+          "S3:integrated:success": 1,
+          "S6:integrated:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 12471
+    },
+    {
+      "name": "signed-push-security",
+      "title": "Signed event pushes (Phase 2B): valid push accepted once; unsigned, wrong-key, expired, tampered, alg-none, overlong, body-tampered and replayed pushes rejected; a rejected push is recovered by the sweep",
+      "verifies": [
+        "Signed event pushes",
+        "Expired signatures rejected",
+        "Replayed signatures rejected",
+        "Tampered payloads rejected",
+        "Missed-webhook recovery"
+      ],
+      "checks": [
+        {
+          "label": "rejected natively by the Webhook node (no execution): unsigned 401; wrong key, expired, tampered claims, alg none 403",
+          "pass": true,
+          "detail": {
+            "unsigned": 401,
+            "wrongKey": 403,
+            "expired": 403,
+            "tamperedClaims": 403,
+            "algNone": 403,
+            "overlongLifetime": 401,
+            "tamperedBody": 401,
+            "extraBodyField": 401
+          }
+        },
+        {
+          "label": "rejected by W1 claim checks (401): lifetime > 60 s, body ≠ signed claims, extra body field",
+          "pass": true,
+          "detail": {
+            "unsigned": 401,
+            "wrongKey": 403,
+            "expired": 403,
+            "tamperedClaims": 403,
+            "algNone": 403,
+            "overlongLifetime": 401,
+            "tamperedBody": 401,
+            "extraBodyField": 401
+          }
+        },
+        {
+          "label": "no rejected push claimed the event (still ready, never claimed)",
+          "pass": true,
+          "detail": {
+            "state": "ready",
+            "claimCount": 0
+          }
+        },
+        {
+          "label": "valid signed push accepted (202) → dispatched, one e-mail",
+          "pass": true,
+          "detail": {
+            "status": 202,
+            "jobs": [
+              {
+                "channel": "email",
+                "status": "delivered",
+                "owner": "n8n",
+                "origin": "dispatch",
+                "provider": "brevo",
+                "templateVersion": "1",
+                "attempts": 1,
+                "providerCalls": 1,
+                "providerMessageId": "present",
+                "lastError": null,
+                "suppressedReason": "",
+                "providerStatus": "accepted"
+              }
+            ]
+          }
+        },
+        {
+          "label": "identical push replayed → 409, no second claim",
+          "pass": true,
+          "detail": {
+            "status": 409,
+            "claimCount": 1
+          }
+        },
+        {
+          "label": "the replay is reported (W12 → RentFlow), without the token",
+          "pass": true,
+          "detail": [
+            {
+              "workflow": "w1-event-intake-signed-webhook-push",
+              "message": "Event push rejected: replayed"
+            }
+          ]
+        },
+        {
+          "label": "rejected (expired) push → event kept → W2 sweep dispatched it; one e-mail",
+          "pass": true,
+          "detail": {
+            "pushStatus": 403,
+            "email": {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "rejected": {
+          "unsigned": 401,
+          "wrongKey": 403,
+          "expired": 403,
+          "tamperedClaims": 403,
+          "algNone": 403,
+          "overlongLifetime": 401,
+          "tamperedBody": 401,
+          "extraBodyField": 401
+        },
+        "valid": {
+          "status": 202,
+          "replayStatus": 409,
+          "claimCount": 1
+        },
+        "recovery": {
+          "pushStatus": 403,
+          "email": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      },
+      "n8nExecutions": {
+        "count": 34,
+        "byWorkflowModeStatus": {
+          "W1:webhook:error": 4,
+          "W12:error:success": 4,
+          "S1:integrated:success": 16,
+          "W1:webhook:success": 1,
+          "S2:integrated:success": 2,
+          "S4:integrated:success": 2,
+          "S3:integrated:success": 2,
+          "S6:integrated:success": 2,
+          "W2:webhook:success": 1
+        }
+      },
+      "durationMs": 9047
+    },
+    {
+      "name": "policy-gates",
+      "title": "Consent, allowlist, channel switch-off and pause are decided by RentFlow and obeyed by n8n",
+      "verifies": [
+        "Consent and suppression enforcement",
+        "Channel disable and pause behaviour"
+      ],
+      "checks": [
+        {
+          "label": "no WhatsApp consent → no WhatsApp message",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          ]
+        },
+        {
+          "label": "recipient outside the allowlist → nothing sent",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "label": "WhatsApp switched off → suppressed or not planned, never sent",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          ]
+        },
+        {
+          "label": "paused e-mail waits (no provider call)",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "after unpausing, the same job is delivered",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "noConsent": {
+          "jobs": [
+            {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          ],
+          "skipped": [
+            {
+              "channel": "whatsapp",
+              "reason": "NO_CONSENT"
+            }
+          ]
+        },
+        "notAllowlisted": {
+          "jobs": [],
+          "skipped": [
+            {
+              "channel": "email",
+              "reason": "NOT_ALLOWLISTED"
+            },
+            {
+              "channel": "whatsapp",
+              "reason": "NO_CONSENT"
+            }
+          ]
+        },
+        "channelDisabled": [
+          {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        ],
+        "pausedThenResumed": {
+          "channel": "email",
+          "status": "delivered",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": "brevo",
+          "templateVersion": "1",
+          "attempts": 1,
+          "providerCalls": 1,
+          "providerMessageId": "present",
+          "lastError": null,
+          "suppressedReason": "",
+          "providerStatus": "accepted"
+        }
+      },
+      "n8nExecutions": {
+        "count": 44,
+        "byWorkflowModeStatus": {
+          "W1:webhook:success": 4,
+          "S1:integrated:success": 23,
+          "S2:integrated:success": 4,
+          "S4:integrated:success": 3,
+          "S3:integrated:success": 3,
+          "S6:integrated:success": 3,
+          "W4:webhook:success": 2,
+          "W2:webhook:success": 2
+        }
+      },
+      "durationMs": 19947
+    },
+    {
+      "name": "provider-health",
+      "title": "WAHA session status (W9 webhook, W7 probe, S5 pre-send check) and Brevo account probe",
+      "verifies": [
+        "Provider-health transitions"
+      ],
+      "checks": [
+        {
+          "label": "W9 session.status webhook recorded WAHA unavailable",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "state": "unavailable",
+            "detail": "session SCAN_QR_CODE (webhook)"
+          }
+        },
+        {
+          "label": "while unavailable: WhatsApp waits, no send attempted",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "W7 probe recorded WAHA healthy again",
+          "pass": true,
+          "detail": {
+            "state": "healthy",
+            "detail": "session WORKING (simulated)"
+          }
+        },
+        {
+          "label": "after recovery the waiting message is delivered once",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "S5 session check (STOPPED) → not sent, waits",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "SESSION_STOPPED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "deferred message delivered after the session recovered",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "W7 Brevo probe: auth failure → unavailable → healthy",
+          "pass": true,
+          "detail": {
+            "bad": "account check HTTP 401 (simulated)",
+            "good": "account reachable (simulated)"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "wahaTransitions": {
+          "webhookStatus": 200,
+          "down": "session SCAN_QR_CODE (webhook)",
+          "up": "session WORKING (simulated)"
+        },
+        "preSendCheck": {
+          "waited": {
+            "channel": "whatsapp",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "SESSION_STOPPED",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "delivered": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        "brevo": {
+          "bad": "account check HTTP 401 (simulated)",
+          "good": "account reachable (simulated)"
+        }
+      },
+      "n8nExecutions": {
+        "count": 63,
+        "byWorkflowModeStatus": {
+          "W9:webhook:success": 1,
+          "S1:integrated:success": 35,
+          "W1:webhook:success": 2,
+          "S2:integrated:success": 2,
+          "S4:integrated:success": 2,
+          "S3:integrated:success": 5,
+          "W4:webhook:success": 4,
+          "S6:integrated:success": 5,
+          "W7:webhook:success": 4,
+          "S5:integrated:success": 3
+        }
+      },
+      "durationMs": 10525
+    },
+    {
+      "name": "quiet-hours",
+      "title": "WhatsApp quiet hours read from RentFlow (PKT): inside, end boundary, start boundary",
+      "verifies": [
+        "Quiet-hour boundaries"
+      ],
+      "checks": [
+        {
+          "label": "inside quiet hours: WhatsApp waits; e-mail is not affected",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "at the end minute (03:12 PKT) sending resumes",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "at the start minute (03:12 PKT) WhatsApp waits",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "inside": {
+          "window": {
+            "enabled": true,
+            "end": "03:16",
+            "start": "03:10",
+            "timezone": "Asia/Karachi"
+          },
+          "job": {
+            "channel": "whatsapp",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        "endBoundary": {
+          "end": "03:12",
+          "job": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        "startBoundary": {
+          "start": "03:12",
+          "job": {
+            "channel": "whatsapp",
+            "status": "pending",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 0,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        }
+      },
+      "n8nExecutions": {
+        "count": 28,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 14,
+          "S6:integrated:success": 3,
+          "W4:trigger:success": 1,
+          "W1:webhook:success": 1,
+          "S2:integrated:success": 1,
+          "S4:integrated:success": 1,
+          "S3:integrated:success": 2,
+          "W4:webhook:success": 2,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1,
+          "S5:integrated:success": 1
+        }
+      },
+      "durationMs": 13656
+    },
+    {
+      "name": "whatsapp-pacing",
+      "title": "Six concurrent W4 runs, 30 s interval: one send at a time; provider requests ≥ 30 s apart (Phase 2B: slot at the checkpoint)",
+      "verifies": [
+        "WhatsApp pacing under concurrency",
+        "Pacing measured at the actual outbound send attempt",
+        "No delivery attempt used by pacing"
+      ],
+      "checks": [
+        {
+          "label": "6 concurrent dispatcher runs → exactly 1 WhatsApp send",
+          "pass": true,
+          "detail": {
+            "triggers": [
+              200,
+              200,
+              200,
+              200,
+              200,
+              200
+            ],
+            "sends": 1
+          }
+        },
+        {
+          "label": "application side: consecutive send attempts (n8n, immediately before the WAHA request) ≥ 30 s apart",
+          "pass": true,
+          "detail": {
+            "sendAttempt": [
+              32.864,
+              33.158
+            ],
+            "providerArrival": [
+              32.857,
+              33.159
+            ],
+            "checkpoint": [
+              32.89,
+              33.147
+            ],
+            "claim": [
+              33.562,
+              33.117
+            ]
+          }
+        },
+        {
+          "label": "provider side: consecutive request arrivals at the simulator ≥ 30 s apart (loopback, observed)",
+          "pass": true,
+          "detail": {
+            "sendAttempt": [
+              32.864,
+              33.158
+            ],
+            "providerArrival": [
+              32.857,
+              33.159
+            ],
+            "checkpoint": [
+              32.89,
+              33.147
+            ],
+            "claim": [
+              33.562,
+              33.117
+            ]
+          }
+        },
+        {
+          "label": "pacing used no delivery attempt: every delivered job has exactly one attempt",
+          "pass": true,
+          "detail": [
+            {
+              "event": "6b1880c91737d084f9009d2d",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            },
+            {
+              "event": "6b1880c91737d084f9009d33",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            },
+            {
+              "event": "6b1880c91737d084f9009d39",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            }
+          ]
+        },
+        {
+          "label": "exactly 3 WAHA requests for 3 messages (no duplicate under concurrency)",
+          "pass": true,
+          "detail": {
+            "requests": 3
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "concurrentTriggers": [
+          200,
+          200,
+          200,
+          200,
+          200,
+          200
+        ],
+        "timeline": [
+          {
+            "event": "6b1880c91737d084f9009d2d",
+            "claimedAt": "2026-12-08T22:12:28.728Z",
+            "checkpointAt": "2026-12-08T22:12:29.749Z",
+            "sendAttemptAt": "2026-12-08T22:12:29.842Z",
+            "providerArrivalAt": "2026-12-08T22:12:29.855Z"
+          },
+          {
+            "event": "6b1880c91737d084f9009d39",
+            "claimedAt": "2026-12-08T22:13:02.290Z",
+            "checkpointAt": "2026-12-08T22:13:02.639Z",
+            "sendAttemptAt": "2026-12-08T22:13:02.706Z",
+            "providerArrivalAt": "2026-12-08T22:13:02.712Z"
+          },
+          {
+            "event": "6b1880c91737d084f9009d33",
+            "claimedAt": "2026-12-08T22:13:35.407Z",
+            "checkpointAt": "2026-12-08T22:13:35.786Z",
+            "sendAttemptAt": "2026-12-08T22:13:35.864Z",
+            "providerArrivalAt": "2026-12-08T22:13:35.871Z"
+          }
+        ],
+        "gapsSeconds": {
+          "sendAttempt": [
+            32.864,
+            33.158
+          ],
+          "providerArrival": [
+            32.857,
+            33.159
+          ],
+          "checkpoint": [
+            32.89,
+            33.147
+          ],
+          "claim": [
+            33.562,
+            33.117
+          ]
+        },
+        "sendAttemptToArrivalMs": [
+          13,
+          6,
+          7
+        ]
+      },
+      "n8nExecutions": {
+        "count": 154,
+        "byWorkflowModeStatus": {
+          "S2:integrated:success": 2,
+          "S1:integrated:success": 79,
+          "S4:integrated:success": 3,
+          "S3:integrated:success": 7,
+          "S6:integrated:success": 6,
+          "W4:webhook:success": 48,
+          "S5:integrated:success": 4,
+          "W2:trigger:success": 1,
+          "W4:trigger:success": 1,
+          "W7:trigger:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 76107
+    },
+    {
+      "name": "whatsapp-pacing-delays",
+      "title": "Artificial delays: 6 s between claim and send; 7 s (late → not sent) and 3 s between checkpoint and send",
+      "verifies": [
+        "Variable workflow execution delays",
+        "Pacing measured at the actual outbound send attempt",
+        "Send-window guard (late request never sent)",
+        "No delivery attempt used when deferred for pacing"
+      ],
+      "checks": [
+        {
+          "label": "claim→send delay really happened (≥ 6 s for the first message)",
+          "pass": true,
+          "detail": {
+            "claimToSendA": 6.763
+          }
+        },
+        {
+          "label": "despite the delay, the next send attempt is ≥ 30 s after the delayed one (app and provider)",
+          "pass": true,
+          "detail": {
+            "sendAttempt": [
+              30.396
+            ],
+            "providerArrival": [
+              30.393
+            ],
+            "checkpoint": [
+              30.431
+            ],
+            "claim": [
+              36.804
+            ]
+          }
+        },
+        {
+          "label": "late request (7 s > 5 s window): no WAHA request, job deferred, attempt budget kept",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "SEND_WINDOW_MISSED",
+            "suppressedReason": "",
+            "providerStatus": null,
+            "maxAttempts": 7
+          }
+        },
+        {
+          "label": "late request: the pacing slot is handed back (no holder, not reserved ahead)",
+          "pass": true,
+          "detail": {
+            "lastSendAttemptAt": "2026-12-08T22:14:20.404Z",
+            "maxPerDay": 1000,
+            "maxPerHour": 200,
+            "minIntervalSeconds": 30,
+            "nextAllowedAt": "2026-12-08T22:14:50.404Z",
+            "slotHolder": null,
+            "slotTakenAt": null
+          }
+        },
+        {
+          "label": "checkpoint→send delay really happened (≥ 3 s) and the next slot opens 30 s after the SEND, not the checkpoint",
+          "pass": true,
+          "detail": {
+            "cpToSend": 3.087,
+            "nextAllowedAt": "2026-12-08T22:15:25.760Z",
+            "sendAttemptAt": "2026-12-08T22:14:55.760Z"
+          }
+        },
+        {
+          "label": "after a delayed send, the next request is ≥ 30 s later (app and provider)",
+          "pass": true,
+          "detail": {
+            "sendAttempt": [
+              30.485
+            ],
+            "providerArrival": [
+              30.477
+            ],
+            "checkpoint": [
+              33.499
+            ],
+            "claim": [
+              33.484
+            ]
+          }
+        },
+        {
+          "label": "attempts: A, B, D one each (pacing used none); C two (the late one never called WAHA)",
+          "pass": true,
+          "detail": [
+            {
+              "event": "6b1881151737d084f9009d6d",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            },
+            {
+              "event": "6b1881151737d084f9009d73",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            },
+            {
+              "event": "6b1881401737d084f9009d95",
+              "status": "delivered",
+              "attempts": 2,
+              "providerCalls": 1,
+              "lastError": null
+            },
+            {
+              "event": "6b1881611737d084f9009dad",
+              "status": "delivered",
+              "attempts": 1,
+              "providerCalls": 1,
+              "lastError": null
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "claimToSendDelay": {
+          "timeline": [
+            {
+              "event": "6b1881151737d084f9009d6d",
+              "claimedAt": "2026-12-08T22:13:43.245Z",
+              "checkpointAt": "2026-12-08T22:13:49.908Z",
+              "sendAttemptAt": "2026-12-08T22:13:50.008Z",
+              "providerArrivalAt": "2026-12-08T22:13:50.018Z"
+            },
+            {
+              "event": "6b1881151737d084f9009d73",
+              "claimedAt": "2026-12-08T22:14:20.049Z",
+              "checkpointAt": "2026-12-08T22:14:20.339Z",
+              "sendAttemptAt": "2026-12-08T22:14:20.404Z",
+              "providerArrivalAt": "2026-12-08T22:14:20.411Z"
+            }
+          ],
+          "gapsSeconds": {
+            "sendAttempt": [
+              30.396
+            ],
+            "providerArrival": [
+              30.393
+            ],
+            "checkpoint": [
+              30.431
+            ],
+            "claim": [
+              36.804
+            ]
+          },
+          "claimToSendASeconds": 6.763,
+          "phase2RuleEarliestB": "2026-12-08T22:14:13.245Z",
+          "phase2RuleGapSeconds": 23.237000000000002
+        },
+        "checkpointToSendDelay": {
+          "lateJob": {
+            "channel": "whatsapp",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "SEND_WINDOW_MISSED",
+            "suppressedReason": "",
+            "providerStatus": null,
+            "maxAttempts": 7
+          },
+          "delayedSendSeconds": 3.087,
+          "timeline": [
+            {
+              "event": "6b1881401737d084f9009d95",
+              "claimedAt": "2026-12-08T22:14:52.370Z",
+              "checkpointAt": "2026-12-08T22:14:52.673Z",
+              "sendAttemptAt": "2026-12-08T22:14:55.760Z",
+              "providerArrivalAt": "2026-12-08T22:14:55.774Z"
+            },
+            {
+              "event": "6b1881611737d084f9009dad",
+              "claimedAt": "2026-12-08T22:15:25.854Z",
+              "checkpointAt": "2026-12-08T22:15:26.172Z",
+              "sendAttemptAt": "2026-12-08T22:15:26.245Z",
+              "providerArrivalAt": "2026-12-08T22:15:26.251Z"
+            }
+          ],
+          "gapsSeconds": {
+            "sendAttempt": [
+              30.485
+            ],
+            "providerArrival": [
+              30.477
+            ],
+            "checkpoint": [
+              33.499
+            ],
+            "claim": [
+              33.484
+            ]
+          },
+          "checkpointOnlyRuleGapSeconds": 26.913
+        }
+      },
+      "n8nExecutions": {
+        "count": 177,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 91,
+          "S2:integrated:success": 3,
+          "S4:integrated:success": 4,
+          "S3:integrated:success": 9,
+          "W4:webhook:success": 45,
+          "S6:integrated:success": 9,
+          "S5:integrated:success": 5,
+          "W3:trigger:success": 1,
+          "W4:trigger:success": 2,
+          "T4:webhook:success": 4,
+          "W2:trigger:success": 1,
+          "W7:trigger:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 108033
+    },
+    {
+      "name": "brevo-retries",
+      "title": "Brevo simulator: transient errors, 429, timeouts, duplicate key, retry window, auth and invalid recipient",
+      "verifies": [
+        "Brevo retries within and outside the safe window"
+      ],
+      "checks": [
+        {
+          "label": "503, 503 → retried with the same key → delivered once",
+          "pass": true,
+          "detail": [
+            "http503",
+            "http503",
+            "accept"
+          ]
+        },
+        {
+          "label": "429 Retry-After 2 → waited, retried same key → delivered",
+          "pass": true,
+          "detail": [
+            "rate429",
+            "accept"
+          ]
+        },
+        {
+          "label": "timeout after acceptance → same key → Brevo duplicate → delivered, ONE acceptance",
+          "pass": true,
+          "detail": {
+            "requests": [
+              "timeoutAfter",
+              "duplicate"
+            ],
+            "accepted": 1,
+            "job": {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          }
+        },
+        {
+          "label": "timeout before acceptance → same key → delivered once",
+          "pass": true,
+          "detail": [
+            "timeoutBefore",
+            "accept"
+          ]
+        },
+        {
+          "label": "invalid recipient (400) → failed, not retried",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "failed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_400",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "persistent 5xx (3 tries) → job waits for a later retry (inside window)",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "email",
+              "status": "retry",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "HTTP_500",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": [
+              "http500",
+              "http500",
+              "http500"
+            ],
+            "sameKey": true,
+            "accepted": 0,
+            "raw": {
+              "_id": "6b1881ad241bae99664bdab4",
+              "jobKey": "6b1881ab1737d084f9009e07:email:6b1880111737d084f9009c43",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-08T22:16:13.189Z",
+                  "providerCalledAt": "2026-12-08T22:16:13.418Z",
+                  "sendAttemptAt": null,
+                  "finishedAt": "2026-12-08T22:16:19.636Z",
+                  "outcome": "retryable",
+                  "provider": "brevo",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "HTTP_500",
+                  "errorMessage": "No definite answer from Brevo [Retried with the same brevo idempotency key inside its deduplication window]",
+                  "idempotentProvider": true,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "661",
+                  "addressHash": "67d6c7cba7911313111baa6782bf33019d54b9a9fb4338794d873f21d4b8fb00"
+                }
+              ],
+              "channel": "email",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-08T22:16:13.094Z",
+              "deferral": {
+                "count": 0,
+                "reason": null,
+                "until": null
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1881ab1737d084f9009e07",
+              "finalizedClaimToken": "mexyG4lTNaQMPssE-pKqCPK6dF7F5Rj5",
+              "idempotencyKey": "rentflow-0afaf6b1aab1c177cb440fbc36e676f726fb11f0",
+              "idempotencyProvider": "brevo",
+              "idempotencyWindowStartedAt": "2026-12-08T22:16:13.418Z",
+              "lastError": {
+                "code": "HTTP_500",
+                "message": "No definite answer from Brevo [Retried with the same brevo idempotency key inside its deduplication window]",
+                "retryable": true
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 6,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-08T22:16:47.397Z",
+              "notBefore": "2026-12-08T22:16:13.088Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "brevo",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1880111737d084f9009c43",
+              "reservation": "6b1881ab1737d084f9009e04",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "retry",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-08T22:16:19.636Z",
+              "vars": {
+                "reference": "RF-36MZY7",
+                "reservationId": "6b1881ab1737d084f9009e04",
+                "startAt": "2026-12-19T05:16:11.552Z",
+                "endAt": "2026-12-19T11:16:11.552Z",
+                "equipment": "1 × LED panel 26",
+                "holdExpiresAt": "2026-12-08T22:46:11.630Z"
+              },
+              "waitlistEntry": null
+            },
+            "key": "e329daaf-c95a-54ad-8b0b-733954c9e855"
+          }
+        },
+        {
+          "label": "a later execution retried with the SAME idempotency key → delivered (attempt 2)",
+          "pass": true,
+          "detail": {
+            "attempts": 2,
+            "requests": [
+              "accept"
+            ]
+          }
+        },
+        {
+          "label": "outside the safe window → uncertain for review, Brevo NOT called again",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "uncertain",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "IDEMPOTENCY_WINDOW_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "401 from Brevo → deferred (not failed), one request",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_401",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "transient503": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": [
+            "http503",
+            "http503",
+            "accept"
+          ],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "rateLimited": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": [
+            "rate429",
+            "accept"
+          ],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "timeoutAfterAcceptance": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "timeoutAfter",
+            "duplicate"
+          ],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "timeoutBeforeAcceptance": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": [
+            "timeoutBefore",
+            "accept"
+          ],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "invalidRecipient": {
+          "job": {
+            "channel": "email",
+            "status": "failed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_400",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "invalidRecipient"
+          ],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "persistent5xx": {
+          "job": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_500",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "http500",
+            "http500",
+            "http500"
+          ],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "laterRetry": {
+          "channel": "email",
+          "status": "delivered",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": "brevo",
+          "templateVersion": "1",
+          "attempts": 2,
+          "providerCalls": 2,
+          "providerMessageId": "present",
+          "lastError": null,
+          "suppressedReason": "",
+          "providerStatus": "accepted"
+        },
+        "outsideWindow": {
+          "job": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_500",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "http500",
+            "http500",
+            "http500"
+          ],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "outsideWindowParked": {
+          "channel": "email",
+          "status": "uncertain",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": null,
+          "templateVersion": "1",
+          "attempts": 2,
+          "providerCalls": 1,
+          "providerMessageId": null,
+          "lastError": "IDEMPOTENCY_WINDOW_EXPIRED",
+          "suppressedReason": "",
+          "providerStatus": null
+        },
+        "authFailure": {
+          "job": {
+            "channel": "email",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_401",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "auth401"
+          ],
+          "sameKey": true,
+          "accepted": 0
+        }
+      },
+      "n8nExecutions": {
+        "count": 93,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 50,
+          "S4:integrated:success": 9,
+          "S3:integrated:success": 9,
+          "S6:integrated:success": 9,
+          "S2:integrated:success": 7,
+          "W1:webhook:success": 3,
+          "W4:trigger:success": 1,
+          "W2:webhook:success": 2,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1,
+          "W7:webhook:success": 1
+        }
+      },
+      "durationMs": 64054
+    },
+    {
+      "name": "waha-failures",
+      "title": "WAHA simulator: 400, 429, 422 session error, timeout after acceptance (never auto-retried)",
+      "verifies": [
+        "WAHA uncertain outcomes without automatic retry"
+      ],
+      "checks": [
+        {
+          "label": "400 → failed permanently, one request",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "whatsapp",
+              "status": "failed",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "waha",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "HTTP_400",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": [
+              "http400"
+            ],
+            "accepted": 0,
+            "raw": {
+              "_id": "6b1881c2241bae99664bdab8",
+              "jobKey": "6b1881c11737d084f9009e37:whatsapp:6b1880111737d084f9009c14",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-08T22:16:34.669Z",
+                  "providerCalledAt": "2026-12-08T22:16:35.056Z",
+                  "sendAttemptAt": "2026-12-08T22:16:35.163Z",
+                  "finishedAt": "2026-12-08T22:16:35.268Z",
+                  "outcome": "permanent",
+                  "provider": "waha",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "HTTP_400",
+                  "errorMessage": "WAHA refused the request",
+                  "idempotentProvider": false,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "716",
+                  "addressHash": "1370096b349e40b4dfd60d1f0c96f7c31a6831e85cb61e1bf2e18e2cbc06dec0"
+                }
+              ],
+              "channel": "whatsapp",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-08T22:16:34.232Z",
+              "deferral": {
+                "count": 0,
+                "reason": null,
+                "until": null
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1881c11737d084f9009e37",
+              "finalizedClaimToken": "uWJ3t6bwC6dPDoXBNIB8Kt8Hd8qxr94L",
+              "idempotencyKey": "rentflow-bf975c58061db2eb0c3d8c31f6add59f122e00e6",
+              "idempotencyProvider": "waha",
+              "idempotencyWindowStartedAt": "2026-12-08T22:16:35.056Z",
+              "lastError": {
+                "code": "HTTP_400",
+                "message": "WAHA refused the request",
+                "retryable": false
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 6,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-08T22:16:34.219Z",
+              "notBefore": "2026-12-08T22:16:34.219Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "waha",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1880111737d084f9009c14",
+              "reservation": "6b1881c11737d084f9009e34",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "failed",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-08T22:16:35.276Z",
+              "vars": {
+                "reference": "RF-RCFQAF",
+                "reservationId": "6b1881c11737d084f9009e34",
+                "startAt": "2026-12-20T02:16:33.430Z",
+                "endAt": "2026-12-20T08:16:33.430Z",
+                "equipment": "1 × LED panel 29",
+                "holdExpiresAt": "2026-12-08T22:46:33.487Z"
+              },
+              "waitlistEntry": null
+            },
+            "before": 49
+          }
+        },
+        {
+          "label": "429 → retry later (definitely not sent)",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "whatsapp",
+              "status": "retry",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "waha",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "RATE_LIMITED",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": [
+              "rate429"
+            ],
+            "accepted": 0,
+            "raw": {
+              "_id": "6b1881c5241bae99664bdaba",
+              "jobKey": "6b1881c31737d084f9009e4b:whatsapp:6b1880111737d084f9009c14",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-08T22:16:37.621Z",
+                  "providerCalledAt": "2026-12-08T22:16:38.051Z",
+                  "sendAttemptAt": "2026-12-08T22:16:38.177Z",
+                  "finishedAt": "2026-12-08T22:16:38.279Z",
+                  "outcome": "retryable",
+                  "provider": "waha",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "RATE_LIMITED",
+                  "errorMessage": "WAHA rate limit",
+                  "idempotentProvider": false,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "734",
+                  "addressHash": "1370096b349e40b4dfd60d1f0c96f7c31a6831e85cb61e1bf2e18e2cbc06dec0"
+                }
+              ],
+              "channel": "whatsapp",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-08T22:16:37.231Z",
+              "deferral": {
+                "count": 0,
+                "reason": null,
+                "until": null
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1881c31737d084f9009e4b",
+              "finalizedClaimToken": "OhRFuCccZuTRHYclViJhuyOcQm7scb2u",
+              "idempotencyKey": "rentflow-2e2e9d2d14fc3479bc4b041112fb5d9fd875797f",
+              "idempotencyProvider": "waha",
+              "idempotencyWindowStartedAt": "2026-12-08T22:16:38.051Z",
+              "lastError": {
+                "code": "RATE_LIMITED",
+                "message": "WAHA rate limit",
+                "retryable": true
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 6,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-08T22:17:07.628Z",
+              "notBefore": "2026-12-08T22:16:37.220Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "waha",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1880111737d084f9009c14",
+              "reservation": "6b1881c31737d084f9009e48",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "retry",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-08T22:16:38.288Z",
+              "vars": {
+                "reference": "RF-TQGM3S",
+                "reservationId": "6b1881c31737d084f9009e48",
+                "startAt": "2026-12-20T09:16:35.332Z",
+                "endAt": "2026-12-20T15:16:35.332Z",
+                "equipment": "1 × LED panel 30",
+                "holdExpiresAt": "2026-12-08T22:46:35.401Z"
+              },
+              "waitlistEntry": null
+            },
+            "before": 51
+          }
+        },
+        {
+          "label": "after 429 the next execution delivers it once",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 2,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "422 session error → deferred (definitely not sent)",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "whatsapp",
+              "status": "deferred",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "waha",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "SESSION_NOT_WORKING",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": [
+              "notConnected"
+            ],
+            "accepted": 0,
+            "raw": {
+              "_id": "6b1881c9241bae99664bdabc",
+              "jobKey": "6b1881c81737d084f9009e63:whatsapp:6b1880111737d084f9009c1e",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-08T22:16:42.231Z",
+                  "providerCalledAt": "2026-12-08T22:16:42.590Z",
+                  "sendAttemptAt": "2026-12-08T22:16:42.649Z",
+                  "finishedAt": "2026-12-08T22:16:42.735Z",
+                  "outcome": "deferred",
+                  "provider": "waha",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "SESSION_NOT_WORKING",
+                  "errorMessage": "Session not working",
+                  "idempotentProvider": false,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "760",
+                  "addressHash": "f21d5c864852630b2efb1c2dc35c64233313d88cb182bd2e79d210b7e868a355"
+                }
+              ],
+              "channel": "whatsapp",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-08T22:16:41.768Z",
+              "deferral": {
+                "count": 1,
+                "reason": "SESSION_NOT_WORKING",
+                "until": "2026-12-08T22:21:42.735Z"
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1881c81737d084f9009e63",
+              "finalizedClaimToken": "INZ_fTDlGs2YzOSx4EwuhBr91zhzO0Ff",
+              "idempotencyKey": "rentflow-97a214bc2af783767ee31289682ffe98f681722b",
+              "idempotencyProvider": "waha",
+              "idempotencyWindowStartedAt": "2026-12-08T22:16:42.590Z",
+              "lastError": {
+                "code": "SESSION_NOT_WORKING",
+                "message": "Session not working",
+                "retryable": true
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 7,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-08T22:21:42.735Z",
+              "notBefore": "2026-12-08T22:16:41.756Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "waha",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1880111737d084f9009c1e",
+              "reservation": "6b1881c81737d084f9009e60",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "deferred",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-08T22:16:42.744Z",
+              "vars": {
+                "reference": "RF-864BQZ",
+                "reservationId": "6b1881c81737d084f9009e60",
+                "startAt": "2026-12-20T16:16:40.499Z",
+                "endAt": "2026-12-20T22:16:40.499Z",
+                "equipment": "1 × LED panel 31",
+                "holdExpiresAt": "2026-12-08T22:46:40.559Z"
+              },
+              "waitlistEntry": null
+            },
+            "before": 54
+          }
+        },
+        {
+          "label": "deferred message delivered later",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 2,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "timeout after WAHA accepted → uncertain",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "waha",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "TIMEOUT_OR_NETWORK",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": [
+              "timeoutAfter"
+            ],
+            "accepted": 1,
+            "raw": {
+              "_id": "6b1881ce241bae99664bdabe",
+              "jobKey": "6b1881cd1737d084f9009e7b:whatsapp:6b1880111737d084f9009c14",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-08T22:16:46.516Z",
+                  "providerCalledAt": "2026-12-08T22:16:46.947Z",
+                  "sendAttemptAt": "2026-12-08T22:16:47.020Z",
+                  "finishedAt": "2026-12-08T22:16:55.129Z",
+                  "outcome": "uncertain",
+                  "provider": "waha",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "TIMEOUT_OR_NETWORK",
+                  "errorMessage": "No definite answer from WAHA",
+                  "idempotentProvider": false,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "790",
+                  "addressHash": "1370096b349e40b4dfd60d1f0c96f7c31a6831e85cb61e1bf2e18e2cbc06dec0"
+                }
+              ],
+              "channel": "whatsapp",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-08T22:16:46.292Z",
+              "deferral": {
+                "count": 0,
+                "reason": null,
+                "until": null
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1881cd1737d084f9009e7b",
+              "finalizedClaimToken": "olEe_KJAWGMs7tuL-mADLaICkiV9a3Rj",
+              "idempotencyKey": "rentflow-c52fbaf2ef37b2591c0966a878ea26c710b6f12f",
+              "idempotencyProvider": "waha",
+              "idempotencyWindowStartedAt": "2026-12-08T22:16:46.947Z",
+              "lastError": {
+                "code": "TIMEOUT_OR_NETWORK",
+                "message": "No definite answer from WAHA",
+                "retryable": false
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 6,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-08T22:16:46.279Z",
+              "notBefore": "2026-12-08T22:16:46.279Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "waha",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1880111737d084f9009c14",
+              "reservation": "6b1881cd1737d084f9009e78",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "uncertain",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-08T22:16:55.138Z",
+              "vars": {
+                "reference": "RF-VWCFWC",
+                "reservationId": "6b1881cd1737d084f9009e78",
+                "startAt": "2026-12-20T23:16:45.248Z",
+                "endAt": "2026-12-21T05:16:45.248Z",
+                "equipment": "1 × LED panel 32",
+                "holdExpiresAt": "2026-12-08T22:46:45.300Z"
+              },
+              "waitlistEntry": null
+            },
+            "before": 57
+          }
+        },
+        {
+          "label": "uncertain WAHA message is never retried automatically",
+          "pass": true,
+          "detail": {
+            "status": "uncertain",
+            "wahaRequests": 1
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "invalidChat400": {
+          "job": {
+            "channel": "whatsapp",
+            "status": "failed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_400",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "http400"
+          ],
+          "accepted": 0
+        },
+        "rateLimited429": {
+          "job": {
+            "channel": "whatsapp",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "RATE_LIMITED",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "rate429"
+          ],
+          "accepted": 0
+        },
+        "sessionError422": {
+          "job": {
+            "channel": "whatsapp",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "SESSION_NOT_WORKING",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "notConnected"
+          ],
+          "accepted": 0
+        },
+        "timeoutAfterAcceptance": {
+          "job": {
+            "channel": "whatsapp",
+            "status": "uncertain",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "TIMEOUT_OR_NETWORK",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": [
+            "timeoutAfter"
+          ],
+          "accepted": 1
+        }
+      },
+      "n8nExecutions": {
+        "count": 98,
+        "byWorkflowModeStatus": {
+          "W1:webhook:success": 4,
+          "S1:integrated:success": 50,
+          "S2:integrated:success": 4,
+          "S4:integrated:success": 4,
+          "S3:integrated:success": 10,
+          "W4:webhook:success": 9,
+          "S6:integrated:success": 10,
+          "S5:integrated:success": 6,
+          "W7:webhook:success": 1
+        }
+      },
+      "durationMs": 26797
+    },
+    {
+      "name": "receipts",
+      "title": "Provider receipts via W8/W9: duplicates, out-of-order, wrong token, hard bounce and complaint suppression",
+      "verifies": [
+        "Duplicate and out-of-order receipts",
+        "Hard-bounce and complaint suppression"
+      ],
+      "checks": [
+        {
+          "label": "identical receipt stored once",
+          "pass": true,
+          "detail": [
+            "delivered",
+            "accepted"
+          ]
+        },
+        {
+          "label": "older \"accepted\" after \"delivered\" does not move the status back",
+          "pass": true,
+          "detail": {
+            "state": "delivered",
+            "rank": 3,
+            "at": "2026-12-08T22:17:00.000Z"
+          }
+        },
+        {
+          "label": "\"opened\" is not a delivery receipt (ignored)",
+          "pass": true,
+          "detail": [
+            "delivered",
+            "request"
+          ]
+        },
+        {
+          "label": "wrong webhook token refused by n8n (403), nothing recorded",
+          "pass": true,
+          "detail": {
+            "wrong": 403
+          }
+        },
+        {
+          "label": "WhatsApp: duplicate read stored once; read stays read after a late server ack",
+          "pass": true,
+          "detail": {
+            "receipts": [
+              "read",
+              "sent"
+            ],
+            "state": "read"
+          }
+        },
+        {
+          "label": "hard bounce → address suppressed",
+          "pass": true,
+          "detail": {
+            "reason": "hard_bounce"
+          }
+        },
+        {
+          "label": "next e-mail to the bounced address is not sent (skipped at dispatch or suppressed), Brevo not called",
+          "pass": true,
+          "detail": {
+            "skippedAtDispatch": [
+              {
+                "channel": "email",
+                "reason": "SUPPRESSED_ADDRESS"
+              }
+            ]
+          }
+        },
+        {
+          "label": "complaint (spam) → address suppressed",
+          "pass": true,
+          "detail": {
+            "reason": "spam"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "webhookStatuses": [
+          200,
+          200,
+          200,
+          200
+        ],
+        "wrongTokenStatus": 403,
+        "brevoReceipts": [
+          "delivered",
+          "accepted"
+        ],
+        "wahaReceipts": [
+          "read",
+          "sent"
+        ],
+        "wahaState": "read",
+        "bounceJob": {
+          "skippedAtDispatch": [
+            {
+              "channel": "email",
+              "reason": "SUPPRESSED_ADDRESS"
+            }
+          ]
+        }
+      },
+      "n8nExecutions": {
+        "count": 22,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 12,
+          "S4:integrated:success": 2,
+          "S3:integrated:success": 2,
+          "S6:integrated:success": 2,
+          "S2:integrated:success": 2,
+          "W1:webhook:success": 1,
+          "W8:webhook:success": 1
+        }
+      },
+      "durationMs": 16033
+    },
+    {
+      "name": "workflow-errors",
+      "title": "Malformed push → W12 error report; missing routing rule / template → reported, event kept, later dispatched",
+      "verifies": [
+        "Workflow error reporting",
+        "Missing rules and templates handled safely"
+      ],
+      "checks": [
+        {
+          "label": "malformed push (signed, body mismatch): W1 answers 401 and W12 reports it to RentFlow",
+          "pass": true,
+          "detail": {
+            "status": 401,
+            "workflow": "w1-event-intake-signed-webhook-push",
+            "message": "Event push rejected: body-mismatch"
+          }
+        },
+        {
+          "label": "ruleMissing: reported (ROUTING_RULE_MISSING); event neither dispatched nor discarded",
+          "pass": true,
+          "detail": {
+            "state": "claimed",
+            "toggled": 200
+          }
+        },
+        {
+          "label": "ruleMissing: after the fix the same event is dispatched and delivered",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "templateMissing: reported (TEMPLATE_MISSING); event neither dispatched nor discarded",
+          "pass": true,
+          "detail": {
+            "state": "claimed",
+            "toggled": 200
+          }
+        },
+        {
+          "label": "templateMissing: after the fix the same event is dispatched and delivered",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "malformedPush": {
+          "workflow": "w1-event-intake-signed-webhook-push",
+          "node": "Reject event push",
+          "message": "Event push rejected: body-mismatch"
+        },
+        "ruleMissing": {
+          "report": "Event 6b1881ed1737d084f9009ec0 (reservation.created) not dispatched: ROUTING_RULE_MISSING. It stays claimable and is retried until RentFlow's handoff limit, then marked failed.",
+          "finally": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        "templateMissing": {
+          "report": "Event 6b1881ef1737d084f9009ed3 (reservation.created) not dispatched: TEMPLATE_MISSING. It stays claimable and is retried until RentFlow's handoff limit, then marked failed.",
+          "finally": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      },
+      "n8nExecutions": {
+        "count": 56,
+        "byWorkflowModeStatus": {
+          "W1:webhook:error": 1,
+          "W12:error:success": 1,
+          "S1:integrated:success": 28,
+          "T2:webhook:success": 4,
+          "W1:webhook:success": 2,
+          "S2:integrated:success": 4,
+          "W2:trigger:success": 1,
+          "W4:trigger:success": 1,
+          "W2:webhook:success": 2,
+          "W7:trigger:success": 1,
+          "S5:integrated:success": 1,
+          "S3:integrated:success": 3,
+          "S4:integrated:success": 2,
+          "S6:integrated:success": 3,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 6228
+    },
+    {
+      "name": "lifecycle",
+      "title": "Pickup reminder via W3 (repeat-safe); cancellation and extension make waiting reminders stale",
+      "verifies": [
+        "Existing reminder, cancellation and extension behaviour"
+      ],
+      "checks": [
+        {
+          "label": "W3 → pickup reminder delivered (template pickup_reminder)",
+          "pass": true,
+          "detail": {
+            "w3": 200,
+            "job": {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": "accepted"
+            }
+          }
+        },
+        {
+          "label": "second W3 run does not duplicate the reminder",
+          "pass": true,
+          "detail": {
+            "count": 1
+          }
+        },
+        {
+          "label": "cancelled before sending → pickup reminder suppressed as not relevant",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "suppressed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "Reservation is cancelled",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "cancellation e-mail delivered (reservation_cancelled)",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        {
+          "label": "extended before sending → old return reminder suppressed as not relevant",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "suppressed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "Return time changed (extension)",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "extension confirmation delivered (extension_confirmation)",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "pickupReminder": {
+          "channel": "email",
+          "status": "delivered",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": "brevo",
+          "templateVersion": "1",
+          "attempts": 1,
+          "providerCalls": 1,
+          "providerMessageId": "present",
+          "lastError": null,
+          "suppressedReason": "",
+          "providerStatus": "accepted"
+        },
+        "cancellation": {
+          "reminder": {
+            "channel": "email",
+            "status": "suppressed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "Reservation is cancelled",
+            "providerStatus": null
+          },
+          "cancellation": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        "extension": {
+          "returnReminder": {
+            "channel": "email",
+            "status": "suppressed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "Return time changed (extension)",
+            "providerStatus": null
+          },
+          "extension": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      },
+      "n8nExecutions": {
+        "count": 132,
+        "byWorkflowModeStatus": {
+          "W3:webhook:success": 4,
+          "S1:integrated:success": 70,
+          "W1:webhook:success": 13,
+          "S2:integrated:success": 13,
+          "S4:integrated:success": 10,
+          "S3:integrated:success": 10,
+          "S6:integrated:success": 10,
+          "W2:webhook:success": 2
+        }
+      },
+      "durationMs": 13906
+    },
+    {
+      "name": "crash-recovery",
+      "title": "n8n killed mid-send (before checkpoint, after Brevo acceptance, after/before WAHA acceptance), restarted",
+      "verifies": [
+        "n8n shutdown and restart",
+        "Crash before checkpoint",
+        "Crash after checkpoint",
+        "Crash after provider acceptance before reporting",
+        "Recovery without loss or duplication"
+      ],
+      "checks": [
+        {
+          "label": "at the kill: e-mail checkpointed (provider called), WhatsApp claimed without checkpoint",
+          "pass": true,
+          "detail": {
+            "emailAfterAcceptance": {
+              "channel": "email",
+              "status": "processing",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "whatsappBeforeCheckpoint": {
+              "channel": "whatsapp",
+              "status": "processing",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 0,
+              "providerMessageId": null,
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          }
+        },
+        {
+          "label": "recovery: Brevo job inside its window → retry (same key)",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "LEASE_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "recovery: WhatsApp job never sent → retry",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "LEASE_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "after restart: e-mail completed via the same key (Brevo duplicate), still ONE acceptance",
+          "pass": true,
+          "detail": [
+            "timeoutAfter",
+            "duplicate"
+          ]
+        },
+        {
+          "label": "after restart: WhatsApp delivered exactly once",
+          "pass": true,
+          "detail": {
+            "accepted": 1
+          }
+        },
+        {
+          "label": "round 2 at the kill: WhatsApp checkpointed (provider called), still processing",
+          "pass": true,
+          "detail": {
+            "channel": "whatsapp",
+            "status": "processing",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "round 2 at the kill: pacing slot held conservatively (checkpoint + 10 s window + interval)",
+          "pass": true,
+          "detail": {
+            "lastSendAttemptAt": "2026-12-08T22:18:11.375Z",
+            "maxPerDay": 1000,
+            "maxPerHour": 200,
+            "minIntervalSeconds": 1,
+            "nextAllowedAt": "2026-12-08T22:18:24.241Z",
+            "slotHolder": "6b188224241bae99664bdad7:1",
+            "slotTakenAt": "2026-12-08T22:18:13.241Z",
+            "checkpointAt": "2026-12-08T22:18:13.241Z"
+          }
+        },
+        {
+          "label": "round 3: the next WhatsApp checkpoint waited for the crashed message’s reservation",
+          "pass": true,
+          "detail": {
+            "reservationAfterCrash": "2026-12-08T22:18:24.241Z",
+            "round3CheckpointAt": "2026-12-08T22:18:43.277Z"
+          }
+        },
+        {
+          "label": "recovery: both WAHA jobs → uncertain (no idempotency), none retried",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          ]
+        },
+        {
+          "label": "after restart: uncertain WAHA jobs are not resent",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          ]
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "atKill": {
+          "emailAfterAcceptance": {
+            "channel": "email",
+            "status": "processing",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "whatsappBeforeCheckpoint": {
+            "channel": "whatsapp",
+            "status": "processing",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        "recovered": {
+          "email": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "LEASE_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "whatsapp": {
+            "channel": "whatsapp",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 0,
+            "providerMessageId": null,
+            "lastError": "LEASE_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        "restartSeconds": 25,
+        "round1": {
+          "email": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 2,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "emailRequests": [
+            "timeoutAfter",
+            "duplicate"
+          ],
+          "whatsapp": {
+            "channel": "whatsapp",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "waha",
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        },
+        "round2": {
+          "wahaRequests": [
+            "timeoutAfter (accepted)",
+            "holdNoAccept"
+          ],
+          "jobs": [
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            {
+              "channel": "whatsapp",
+              "status": "uncertain",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": null,
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "LEASE_EXPIRED",
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          ],
+          "pacingReservationAfterCrash": "2026-12-08T22:18:24.241Z",
+          "round3CheckpointAt": "2026-12-08T22:18:43.277Z"
+        },
+        "interruptedExecutions": [
+          {
+            "id": 839,
+            "workflow": "W1",
+            "status": "error"
+          },
+          {
+            "id": 1045,
+            "workflow": "W4",
+            "status": "crashed"
+          },
+          {
+            "id": 1047,
+            "workflow": "S5",
+            "status": "crashed"
+          },
+          {
+            "id": 1050,
+            "workflow": "W1",
+            "status": "crashed"
+          },
+          {
+            "id": 1052,
+            "workflow": "S2",
+            "status": "crashed"
+          },
+          {
+            "id": 1055,
+            "workflow": "S4",
+            "status": "crashed"
+          },
+          {
+            "id": 1094,
+            "workflow": "W4",
+            "status": "crashed"
+          },
+          {
+            "id": 1096,
+            "workflow": "S5",
+            "status": "crashed"
+          },
+          {
+            "id": 1116,
+            "workflow": "W4",
+            "status": "crashed"
+          },
+          {
+            "id": 1120,
+            "workflow": "S5",
+            "status": "crashed"
+          }
+        ],
+        "killTimes": {
+          "round1": "2026-12-08T22:17:44.010Z",
+          "round2": "2026-12-08T22:18:15.231Z",
+          "round3": "2026-12-08T22:18:45.080Z"
+        }
+      },
+      "n8nExecutions": {
+        "count": 112,
+        "byWorkflowModeStatus": {
+          "W4:webhook:success": 7,
+          "S1:integrated:success": 55,
+          "S5:integrated:success": 2,
+          "S3:integrated:success": 10,
+          "S6:integrated:success": 6,
+          "W1:webhook:success": 3,
+          "S2:integrated:success": 3,
+          "S4:integrated:success": 4,
+          "W4:webhook:crashed": 3,
+          "S5:integrated:crashed": 3,
+          "W1:webhook:crashed": 1,
+          "S2:integrated:crashed": 1,
+          "S4:integrated:crashed": 1,
+          "W12:error:success": 9,
+          "W2:webhook:success": 1,
+          "W4:trigger:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 100596
+    },
+    {
+      "name": "ownership-switch",
+      "title": "Ownership back to Express: n8n refused, Express (capture) delivers, history kept; then back to n8n",
+      "verifies": [
+        "Single delivery ownership",
+        "Safe ownership transfer",
+        "History preserved",
+        "Local capture works"
+      ],
+      "checks": [
+        {
+          "label": "while n8n owned delivery, the Express sender delivered nothing",
+          "pass": true,
+          "detail": {
+            "captured": 0,
+            "cycleDelivered": 0
+          }
+        },
+        {
+          "label": "Express owner: new message delivered by the Express (capture) sender",
+          "pass": true,
+          "detail": [
+            {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "express",
+              "origin": "planner",
+              "provider": "capture",
+              "templateVersion": null,
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": "present",
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          ]
+        },
+        {
+          "label": "n8n made no provider calls after losing ownership",
+          "pass": true,
+          "detail": {
+            "before": {
+              "email": 4,
+              "whatsapp": 2
+            },
+            "after": {
+              "email": 4,
+              "whatsapp": 2
+            }
+          }
+        },
+        {
+          "label": "n8n delivery history preserved",
+          "pass": true,
+          "detail": {
+            "history": 63
+          }
+        },
+        {
+          "label": "back to n8n: delivered through n8n again",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "n8nTestRunsWhileExpress": {
+          "sweep": 200,
+          "whatsapp": 200
+        },
+        "capturedMessages": 1,
+        "n8nDeliveredHistory": 63,
+        "expressJobs": [
+          {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "express",
+            "origin": "planner",
+            "provider": "capture",
+            "templateVersion": null,
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 34,
+        "byWorkflowModeStatus": {
+          "W2:webhook:success": 1,
+          "S1:integrated:success": 20,
+          "W4:webhook:success": 1,
+          "W2:trigger:success": 1,
+          "W3:trigger:success": 1,
+          "W4:trigger:success": 1,
+          "W5:trigger:success": 1,
+          "W7:trigger:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1,
+          "W1:webhook:success": 1,
+          "S2:integrated:success": 1,
+          "S4:integrated:success": 1,
+          "S3:integrated:success": 1,
+          "S6:integrated:success": 1
+        }
+      },
+      "durationMs": 7199
+    },
+    {
+      "name": "security-delivery",
+      "title": "Account-security messages (Milestone A): W13 claims only security jobs, delivers the one-time link through the no-execution-data copies, and the link works once",
+      "verifies": [
+        "Security jobs are delivered by W13 only",
+        "One-time link arrives intact; nothing secret stays on the job",
+        "Signed data-less wake-up; forged wake-up refused"
+      ],
+      "checks": [
+        {
+          "label": "verification job queued for n8n as a security job",
+          "pass": true,
+          "detail": {
+            "owner": "n8n",
+            "template": "account_email_verification"
+          }
+        },
+        {
+          "label": "delivered exactly once through Brevo (simulated)",
+          "pass": true,
+          "detail": {
+            "status": "delivered",
+            "brevoRequests": 1
+          }
+        },
+        {
+          "label": "the one-time link arrived intact (digest match; the simulator keeps no text)",
+          "pass": true,
+          "detail": {
+            "links": 1
+          }
+        },
+        {
+          "label": "sealed link wiped from the job once delivered",
+          "pass": true,
+          "detail": {
+            "secretPresent": false
+          }
+        },
+        {
+          "label": "the delivered link confirms the address once, then is refused",
+          "pass": true,
+          "detail": {
+            "first": 200,
+            "second": 400,
+            "secondCode": "TOKEN_USED"
+          }
+        },
+        {
+          "label": "reset link delivered after the signed wake-up",
+          "pass": true,
+          "detail": {
+            "seconds": 1,
+            "w13WebhookRuns": 1,
+            "brevoRequests": 1
+          }
+        },
+        {
+          "label": "wake-up signed with an unknown key is refused",
+          "pass": true,
+          "detail": {
+            "status": 403
+          }
+        },
+        {
+          "label": "sent by n8n (owner n8n, provider brevo); the Express sender captured nothing",
+          "pass": true,
+          "detail": {
+            "owner": "n8n",
+            "provider": "brevo",
+            "captured": 0
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "job": {
+          "status": "delivered",
+          "template": "account_email_verification"
+        },
+        "webhookRuns": 1
+      },
+      "n8nExecutions": {
+        "count": 0,
+        "byWorkflowModeStatus": {}
+      },
+      "durationMs": 62473
+    },
+    {
+      "name": "security-final",
+      "title": "Environment access blocked in n8n; no secret in the n8n database, log or workflow exports",
+      "verifies": [
+        "Environment access blocked",
+        "No secrets in exports, data tables or execution data"
+      ],
+      "checks": [
+        {
+          "label": "$env access in a Code node is denied",
+          "pass": true,
+          "detail": {
+            "blocked": true,
+            "message": "access to env vars denied"
+          }
+        },
+        {
+          "label": "process.env does not expose the host environment",
+          "pass": true,
+          "detail": {
+            "blocked": true,
+            "message": "process is not defined"
+          }
+        },
+        {
+          "label": "no outbound credential (RentFlow core/receipts, Brevo, WAHA) in n8n DB / WAL / log / exports",
+          "pass": true,
+          "detail": {
+            "scanned": 51,
+            "hits": [
+              {
+                "file": "database.sqlite",
+                "secret": "brevoWebhook"
+              },
+              {
+                "file": "database.sqlite",
+                "secret": "testTrigger"
+              },
+              {
+                "file": "database.sqlite-wal",
+                "secret": "testTrigger"
+              }
+            ]
+          }
+        },
+        {
+          "label": "event push signing secret: in no n8n DB page, WAL, log, export, execution row or data table",
+          "pass": true,
+          "detail": {
+            "scanned": 51,
+            "hits": []
+          }
+        },
+        {
+          "label": "every event push token (JWT) found in n8n execution data is already consumed by RentFlow (replay refused) or expired",
+          "pass": true,
+          "detail": {
+            "tokensFound": 55,
+            "wakeUpTokensFound": 1,
+            "byWorkflow": {
+              "S1": 55,
+              "W13": 1
+            },
+            "notExpired": [],
+            "unexpiredButConsumed": 0,
+            "lifetimes": [
+              60
+            ]
+          }
+        },
+        {
+          "label": "W13 wake-up tokens (no data, 60 s): no execution row keeps them once unsaved runs are hard-deleted",
+          "pass": true,
+          "detail": {
+            "wakeUpTokens": 1,
+            "rowsAfter": 0
+          }
+        },
+        {
+          "label": "one-time links/codes (Milestone A): no execution row holds them once unsaved runs are hard-deleted",
+          "pass": true,
+          "detail": {
+            "secrets": 1,
+            "rowsBefore": 2,
+            "rowsAfter": 0
+          }
+        },
+        {
+          "label": "provider webhook tokens (Brevo/WAHA): no execution row keeps them once n8n hard-deletes unsaved runs",
+          "pass": true,
+          "detail": {
+            "beforePrune": [
+              {
+                "secret": "brevoWebhook",
+                "rows": 0
+              },
+              {
+                "secret": "wahaWebhook",
+                "rows": 0
+              }
+            ],
+            "afterPrune": [
+              {
+                "secret": "brevoWebhook",
+                "rows": 0
+              },
+              {
+                "secret": "wahaWebhook",
+                "rows": 0
+              }
+            ]
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "envProbe": {
+          "viaEnv": {
+            "blocked": true,
+            "message": "access to env vars denied"
+          },
+          "viaProcess": {
+            "blocked": true,
+            "message": "process is not defined"
+          }
+        },
+        "scannedFiles": [
+          "database.sqlite",
+          "database.sqlite-wal",
+          "n8n.log",
+          "s1-rentflow-api.json",
+          "s1x-rentflow-api-security.json",
+          "s2-route-event.json",
+          "s3-render-message.json",
+          "s3x-render-message-security.json",
+          "s4-send-email-brevo.json",
+          "s4x-send-email-security.json",
+          "s5-send-whatsapp-waha.json",
+          "s5x-send-whatsapp-security.json",
+          "s6-report-result.json",
+          "t1-auth-probe.json",
+          "t2-rule-toggle.json",
+          "t3-env-probe.json",
+          "t4-setting-set.json",
+          "w0-config-sync.json",
+          "w1-event-intake.json",
+          "w12-error-handler.json",
+          "w13-security-delivery.json",
+          "w2-event-sweep.json",
+          "w3-reminder-scheduler.json",
+          "w4-whatsapp-dispatcher.json",
+          "w5-waitlist-evaluator.json",
+          "w6-delivery-recovery.json",
+          "w7-provider-health.json",
+          "w8-brevo-receipts.json",
+          "w9-waha-receipts.json",
+          "s1-rentflow-api.json",
+          "s1x-rentflow-api-security.json",
+          "s2-route-event.json",
+          "s3-render-message.json",
+          "s3x-render-message-security.json",
+          "s4-send-email-brevo.json",
+          "s4x-send-email-security.json",
+          "s5-send-whatsapp-waha.json",
+          "s5x-send-whatsapp-security.json",
+          "s6-report-result.json",
+          "w0-config-sync.json",
+          "w1-event-intake.json",
+          "w12-error-handler.json",
+          "w13-security-delivery.json",
+          "w2-event-sweep.json",
+          "w3-reminder-scheduler.json",
+          "w4-whatsapp-dispatcher.json",
+          "w5-waitlist-evaluator.json",
+          "w6-delivery-recovery.json",
+          "w7-provider-health.json",
+          "w8-brevo-receipts.json",
+          "w9-waha-receipts.json"
+        ],
+        "hits": [
+          {
+            "file": "database.sqlite",
+            "secret": "brevoWebhook"
+          },
+          {
+            "file": "database.sqlite",
+            "secret": "testTrigger"
+          },
+          {
+            "file": "database.sqlite-wal",
+            "secret": "testTrigger"
+          }
+        ],
+        "webhookTokenRows": {
+          "beforePrune": [
+            {
+              "secret": "brevoWebhook",
+              "rows": 0
+            },
+            {
+              "secret": "wahaWebhook",
+              "rows": 0
+            }
+          ],
+          "afterPrune": [
+            {
+              "secret": "brevoWebhook",
+              "rows": 0
+            },
+            {
+              "secret": "wahaWebhook",
+              "rows": 0
+            }
+          ]
+        },
+        "webhookTokenBytesAfterPrune": [
+          {
+            "file": "database.sqlite",
+            "secret": "brevoWebhook"
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 7,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 4,
+          "W4:trigger:success": 1,
+          "W13:trigger:success": 1,
+          "S1X:integrated:success": 1
+        }
+      },
+      "durationMs": 150618
+    }
+  ],
+  "finishedAt": "2026-12-08T22:22:57.286Z",
+  "summary": {
+    "scenarios": 20,
+    "passed": 20,
+    "checks": 122,
+    "checksPassed": 122
+  }
+}

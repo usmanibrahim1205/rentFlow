@@ -5,12 +5,17 @@ import { Category } from '../inventory/category.model.js';
 import { Equipment } from '../inventory/equipment.model.js';
 import { catalogService } from '../inventory/catalog.service.js';
 import { packagesService } from '../packages/packages.js';
-import { customerSummary } from '../operations/serializers.js';
+import { customerEntry, customerSummary } from '../operations/serializers.js';
+import { Reservation } from '../reservations/reservation.model.js';
+import { effectiveStatus } from '../operations/lifecycle.js';
+import { durationLabel, proposalView } from './proposals.js';
 import { getOperationalSettings } from '../operations/settings.model.js';
 import { customerReservation } from '../reservations/serializers.js';
 import { waitlistService } from '../automation/waitlist.js';
 import { getAutomationSettings } from '../automation/settings.js';
 import { escapeRegex } from '../../utils/query.js';
+import { eventToolDefinitions } from './eventPlanner/eventTools.js';
+import { documentSummary } from '../billing/documents.service.js';
 
 /**
  * The ONLY capabilities the AI model has. Every tool:
@@ -23,8 +28,11 @@ import { escapeRegex } from '../../utils/query.js';
  *    availability logic is re-implemented here;
  *  - returns explicit allowlisted fields with bounded sizes (no asset codes,
  *    unit ids, internal notes, other customers or evidence);
- *  - is read-only. There is no tool that creates, cancels, extends, pays or
- *    sends anything.
+ *  - is read-only, with ONE exception: `prepareRentalRequest` stores a
+ *    quoted proposal for the session customer. It reserves nothing — only the
+ *    customer's own click on the confirmation card (POST
+ *    /customer/ai/proposals/:id/confirm, not a model tool) submits a request.
+ *    There is no tool that cancels, extends, pays or sends anything.
  *
  * Tool results also feed `ctx.verified`: the set of facts the structured
  * answer may cite (equipment, quotes, availability, the customer's own
@@ -223,6 +231,69 @@ function quoteView(quote) {
   };
 }
 
+/**
+ * Public catalogue search (active equipment in active categories), ranked by how well
+ * the words match. Returns model-facing views (verified copies are remembered), or
+ * null for an unknown category. Shared by searchEquipment and findEventEquipment.
+ */
+async function searchCatalogue({ query, category, brand, maxDailyRate, limit = 5 }, ctx) {
+  const categories = await activeCategoryIds();
+  const allowed = category ? categories.filter((c) => c.slug === category) : categories;
+  if (category && allowed.length === 0) return null;
+  const terms = searchTerms(query);
+  const filter = {
+    status: 'active',
+    category: op({ $in: allowed.map((c) => c._id) }),
+    ...(maxDailyRate && { 'pricing.dailyRate': op({ $lte: maxDailyRate }) }),
+    ...(brand && { brand: new RegExp(`^${escapeRegex(brand)}$`, 'i') }),
+  };
+  const categoryNames = new Map(allowed.map((c) => [String(c._id), c.name.toLowerCase()]));
+  if (terms.length) {
+    const matchingCategories = allowed
+      .filter((c) => terms.some((t) => c.name.toLowerCase().includes(t) || c.slug.includes(t)))
+      .map((c) => c._id);
+    const patterns = terms.map((t) => new RegExp(escapeRegex(t), 'i'));
+    filter.$or = [
+      ...patterns.flatMap((p) => [
+        { name: p },
+        { brand: p },
+        { model: p },
+        { description: p },
+        { 'specifications.value': p },
+        { 'specifications.key': p },
+      ]),
+      ...(matchingCategories.length ? [{ category: op({ $in: matchingCategories }) }] : []),
+    ];
+  }
+  const docs = await Equipment.find(filter)
+    .populate('category', 'name slug status')
+    .sort({ name: 1, _id: 1 })
+    .limit(60);
+  const score = (doc) => {
+    const hay = [
+      doc.name,
+      doc.brand,
+      doc.model,
+      doc.description,
+      categoryNames.get(String(doc.category?._id)) ?? '',
+      ...(doc.specifications ?? []).map((s) => `${s.key} ${s.value}`),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return terms.reduce(
+      (n, t) => n + (doc.name.toLowerCase().includes(t) ? 3 : hay.includes(t) ? 1 : 0),
+      0,
+    );
+  };
+  const ranked = docs
+    .map((doc) => ({ doc, s: score(doc) }))
+    .filter((r) => terms.length === 0 || r.s > 0)
+    .sort((a, b) => b.s - a.s || a.doc.name.localeCompare(b.doc.name))
+    .slice(0, limit)
+    .map((r) => remember(ctx, equipmentView(r.doc, ctx.storage)));
+  return ranked;
+}
+
 // ---- tool definitions ----------------------------------------------------------------------
 
 const TOOLS = [
@@ -238,6 +309,7 @@ const TOOLS = [
           description: 'Search words, e.g. "mirrorless camera" or "wireless microphone"',
         },
         category: { type: 'string', description: 'Optional category slug from listCategories' },
+        brand: { type: 'string', description: 'Optional brand, e.g. Sony' },
         maxDailyRate: {
           type: 'integer',
           description: 'Optional budget: maximum daily rate in PKR',
@@ -249,66 +321,14 @@ const TOOLS = [
     schema: z.strictObject({
       query: z.string().trim().min(1).max(120),
       category: slugSchema.optional(),
+      brand: z.string().trim().min(1).max(60).optional(),
       maxDailyRate: z.number().int().min(1).max(10_000_000).optional(),
       limit: z.number().int().min(1).max(8).default(5),
     }),
-    async run({ query, category, maxDailyRate, limit }, ctx) {
-      const categories = await activeCategoryIds();
-      const allowed = category ? categories.filter((c) => c.slug === category) : categories;
-      if (category && allowed.length === 0) {
-        return { ok: true, data: { results: [], note: 'Unknown category' } };
-      }
-      const terms = searchTerms(query);
-      const filter = {
-        status: 'active',
-        category: op({ $in: allowed.map((c) => c._id) }),
-        ...(maxDailyRate && { 'pricing.dailyRate': op({ $lte: maxDailyRate }) }),
-      };
-      const categoryNames = new Map(allowed.map((c) => [String(c._id), c.name.toLowerCase()]));
-      if (terms.length) {
-        const matchingCategories = allowed
-          .filter((c) => terms.some((t) => c.name.toLowerCase().includes(t) || c.slug.includes(t)))
-          .map((c) => c._id);
-        const patterns = terms.map((t) => new RegExp(escapeRegex(t), 'i'));
-        filter.$or = [
-          ...patterns.flatMap((p) => [
-            { name: p },
-            { brand: p },
-            { model: p },
-            { description: p },
-            { 'specifications.value': p },
-            { 'specifications.key': p },
-          ]),
-          ...(matchingCategories.length ? [{ category: op({ $in: matchingCategories }) }] : []),
-        ];
-      }
-      const docs = await Equipment.find(filter)
-        .populate('category', 'name slug status')
-        .sort({ name: 1, _id: 1 })
-        .limit(60);
-      const score = (doc) => {
-        const hay = [
-          doc.name,
-          doc.brand,
-          doc.model,
-          doc.description,
-          categoryNames.get(String(doc.category?._id)) ?? '',
-          ...(doc.specifications ?? []).map((s) => `${s.key} ${s.value}`),
-        ]
-          .join(' ')
-          .toLowerCase();
-        return terms.reduce(
-          (n, t) => n + (doc.name.toLowerCase().includes(t) ? 3 : hay.includes(t) ? 1 : 0),
-          0,
-        );
-      };
-      const ranked = docs
-        .map((doc) => ({ doc, s: score(doc) }))
-        .filter((r) => terms.length === 0 || r.s > 0)
-        .sort((a, b) => b.s - a.s || a.doc.name.localeCompare(b.doc.name))
-        .slice(0, limit)
-        .map((r) => remember(ctx, equipmentView(r.doc, ctx.storage)));
-      return { ok: true, data: { notice: UNTRUSTED, results: ranked } };
+    async run(args, ctx) {
+      const results = await searchCatalogue(args, ctx);
+      if (results === null) return { ok: true, data: { results: [], note: 'Unknown category' } };
+      return { ok: true, data: { notice: UNTRUSTED, results } };
     },
   },
   {
@@ -611,15 +631,61 @@ const TOOLS = [
     },
   },
   {
+    name: 'getMyAccount',
+    description:
+      "The signed-in customer's own account summary: name, member since, verification state and reservation counts by stage.",
+    parameters: { type: 'object', properties: {} },
+    schema: z.strictObject({}),
+    requiresCustomer: true,
+    async run(_args, ctx) {
+      // Allowlist: never the password hash, tokens, OTP throttles, phone digits or ids.
+      const u = ctx.user;
+      const docs = await Reservation.find({ customer: u._id })
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(200);
+      const counts = {
+        current: 0,
+        pending: 0,
+        upcoming: 0,
+        completed: 0,
+        cancelled: 0,
+        rejected: 0,
+        expired: 0,
+      };
+      for (const doc of docs) {
+        const group = statusGroup(effectiveStatus(doc, ctx.now));
+        if (group in counts) counts[group] += 1;
+      }
+      const data = {
+        name: text(u.fullName, 100),
+        firstName: text(
+          String(u.fullName ?? '')
+            .trim()
+            .split(/\s+/)[0],
+          60,
+        ),
+        email: text(u.email, 254),
+        memberSince: u.createdAt ? pkt(u.createdAt) : null,
+        emailVerified: Boolean(u.emailVerifiedAt),
+        phoneOnFile: Boolean(u.phone),
+        reservations: { total: docs.length, ...counts },
+        note: 'Counts cover the most recent 200 reservations. Use getMyReservations for details.',
+      };
+      ctx.verified.account = data;
+      return { ok: true, data };
+    },
+  },
+  {
     name: 'getMyReservations',
-    description: "The signed-in customer's own reservations (most recent first).",
+    description:
+      "The signed-in customer's own reservations (most recent first), with status, dates, duration, charges, deposit and any customer-visible reason.",
     parameters: {
       type: 'object',
       properties: {
         status: {
           type: 'string',
           description:
-            'Optional: all, open, pending_confirmation, confirmed, active, overdue, completed, cancelled',
+            'Optional: all, current (out now), upcoming (confirmed, not started), pending (awaiting shop confirmation), previous (finished), open, pending_confirmation, confirmed, active, overdue, completed, cancelled, rejected, expired',
         },
       },
     },
@@ -627,6 +693,10 @@ const TOOLS = [
       status: z
         .enum([
           'all',
+          'current',
+          'upcoming',
+          'pending',
+          'previous',
           'open',
           'pending_confirmation',
           'confirmed',
@@ -644,25 +714,40 @@ const TOOLS = [
     }),
     requiresCustomer: true,
     async run({ status }, ctx) {
+      const group = GROUP_FILTERS[status];
       const { items } = await ctx.services.reservations.listForCustomer(ctx.user, {
-        status,
+        status: group ? 'all' : status,
         page: 1,
-        limit: 10,
+        limit: group ? 50 : 10,
       });
-      const rows = items.map((doc) => {
-        const view = customerReservation(doc, ctx.now);
-        ctx.verified.references.add(view.reference);
-        return {
-          reference: view.reference,
-          status: view.status,
-          startAt: view.startAt,
-          endAt: view.endAt,
-          pickupTime: pkt(view.startAt),
-          returnTime: pkt(view.endAt),
-          items: view.items.map((i) => `${i.quantity} × ${text(i.equipment.name, 80)}`),
-          totalPayable: view.pricing.totalPayable,
-        };
-      });
+      const rows = items
+        .map((doc) => customerReservation(doc, ctx.now))
+        .filter((view) => !group || group.has(statusGroup(view.status)))
+        .slice(0, 10)
+        .map((view) => {
+          ctx.verified.references.add(view.reference);
+          const row = {
+            reference: view.reference,
+            status: view.status,
+            stage: statusGroup(view.status),
+            startAt: view.startAt,
+            endAt: view.endAt,
+            pickupTime: pkt(view.startAt),
+            returnTime: pkt(view.endAt),
+            duration: durationLabel(view.pricing.billableHours ?? 0),
+            items: view.items.map((i) => `${i.quantity} × ${text(i.equipment.name, 80)}`),
+            rentalCharge: view.pricing.rentalSubtotal,
+            refundableDeposit: view.pricing.depositTotal,
+            totalPayable: view.pricing.totalPayable,
+            // Only the reason the shop gave the customer (rejections, cancellations).
+            reason: ['rejected', 'cancelled'].includes(view.status)
+              ? text(view.statusReason, 200) || null
+              : null,
+            requestedTime: pkt(view.createdAt),
+          };
+          ctx.verified.reservationRows.set(row.reference, row);
+          return row;
+        });
       return { ok: true, data: { reservations: rows } };
     },
   },
@@ -719,6 +804,18 @@ const TOOLS = [
             overdueMinutes: view.lateFees.overdueMinutes,
           },
           completion: r.completion,
+          // The customer's statement (the same entries as the reservation's Charges tab).
+          paymentStatus:
+            summary.balance > 0 ? 'balance_due' : summary.balance < 0 ? 'credit' : 'settled',
+          statement: view.entries
+            .slice(-12)
+            .map(customerEntry)
+            .map((e) => ({
+              type: e.type,
+              amount: e.amount,
+              method: e.method,
+              time: pkt(e.at),
+            })),
           permittedActions: {
             cancelOnline: r.canCancel,
             requestExtension: r.canExtend,
@@ -726,6 +823,21 @@ const TOOLS = [
         };
         // Facts about THIS reservation: amounts in an answer that cites it must come from here.
         ctx.verified.rentals.set(r.reference, { canExtend: r.canExtend, status: r.status, data });
+        ctx.verified.reservationRows.set(r.reference, {
+          reference: r.reference,
+          status: r.status,
+          stage: statusGroup(r.status),
+          pickupTime: data.pickupTime,
+          returnTime: data.returnTime,
+          duration: durationLabel(r.pricing.billableHours ?? 0),
+          items: r.items.map((i) => `${i.quantity} × ${text(i.equipment.name, 80)}`),
+          rentalCharge: r.pricing.rentalSubtotal,
+          refundableDeposit: r.pricing.depositTotal,
+          totalPayable: r.pricing.totalPayable,
+          reason: ['rejected', 'cancelled'].includes(r.status) ? data.statusReason || null : null,
+          balance: summary.balance,
+          paymentStatus: data.paymentStatus,
+        });
         return { ok: true, data };
       } catch (error) {
         return toolError(error);
@@ -798,7 +910,143 @@ const TOOLS = [
       };
     },
   },
+  {
+    name: 'prepareRentalRequest',
+    description:
+      'Prepare (NOT submit) a rental request for the signed-in customer once the equipment or package, quantities and both dates are known. RentFlow checks availability, calculates the authoritative price and shows the customer a confirmation card. Nothing is reserved until the customer presses Confirm on that card.',
+    parameters: {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { equipment: { type: 'string' }, quantity: { type: 'integer' } },
+            required: ['equipment', 'quantity'],
+          },
+        },
+        packages: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { package: { type: 'string' }, quantity: { type: 'integer' } },
+            required: ['package', 'quantity'],
+          },
+        },
+        startAt: { type: 'string', description: 'ISO 8601 start with offset' },
+        endAt: { type: 'string', description: 'ISO 8601 end with offset' },
+      },
+      required: ['startAt', 'endAt'],
+    },
+    schema: z.strictObject({
+      items: z
+        .array(z.strictObject({ equipment: slugSchema, quantity: z.number().int().min(1).max(20) }))
+        .max(8)
+        .default([]),
+      packages: z
+        .array(z.strictObject({ package: slugSchema, quantity: z.number().int().min(1).max(10) }))
+        .max(4)
+        .default([]),
+      startAt: isoDate,
+      endAt: isoDate,
+      notes: z.string().trim().max(300).optional(),
+    }),
+    requiresCustomer: true,
+    async run({ items, packages, startAt, endAt, notes }, ctx) {
+      if (items.length + packages.length === 0) {
+        return {
+          ok: false,
+          error: { code: 'EMPTY_SELECTION', message: 'Select at least one item or package' },
+        };
+      }
+      const dup = (list, key) => new Set(list.map((l) => l[key])).size !== list.length;
+      if (dup(items, 'equipment') || dup(packages, 'package')) {
+        return {
+          ok: false,
+          error: { code: 'INVALID_ARGUMENTS', message: 'List each item once with its quantity' },
+        };
+      }
+      if (!ctx.services.proposals) {
+        return { ok: false, error: { code: 'UNAVAILABLE', message: 'Not available here' } };
+      }
+      try {
+        const doc = await ctx.services.proposals.prepare(
+          ctx.user, // from the session (or the verified WhatsApp link), never from the model
+          {
+            conversation: ctx.conversationId ?? null,
+            items,
+            packages,
+            startAt,
+            endAt,
+            customerNotes: notes ? text(notes, 300).replace(/[<>]/g, '') : '',
+            // Batch E: a WhatsApp proposal is confirmed on the website (longer validity).
+            ...(ctx.channel === 'whatsapp' && {
+              channel: 'whatsapp',
+              waContact: ctx.actor?.contactId ?? null,
+              ttlMs: ctx.proposalTtlMs ?? undefined,
+            }),
+          },
+          ctx.now,
+        );
+        const view = proposalView(doc, ctx.now);
+        ctx.verified.proposal = view;
+        ctx.verified.periods.add(`${view.startAt}|${view.endAt}`);
+        for (const a of view.availability) {
+          ctx.verified.availability.set(`${a.equipment}|${view.startAt}|${view.endAt}`, a);
+        }
+        // Items in the proposal are verified catalogue facts (cards, slugs in the answer).
+        const missing = view.lines
+          .map((l) => l.equipment)
+          .filter((s) => !ctx.verified.equipment.has(s));
+        if (missing.length) {
+          for (const d of await loadPublicEquipment(missing))
+            remember(ctx, equipmentView(d, ctx.storage));
+        }
+        return {
+          ok: true,
+          data: {
+            status: view.status, // proposed | unavailable
+            confirmable: view.confirmable,
+            period: view.period,
+            duration: view.duration,
+            lines: view.lines.map((l) => ({
+              equipment: l.equipment,
+              name: l.name,
+              package: l.package?.name ?? null,
+              quantity: l.quantity,
+              billing: l.billing,
+              rentalCharge: l.rentalCharge,
+              deposit: l.deposit,
+            })),
+            availability: view.availability.map(({ name: _n, ...a }) => a),
+            totals: view.totals,
+            note: view.confirmable
+              ? 'NOT submitted. RentFlow shows the customer a confirmation card; nothing is reserved until they press Confirm there. Never say it is booked, reserved or approved.'
+              : 'Not available for this period: nothing can be submitted. Offer other dates, a smaller quantity or alternatives (searchEquipment).',
+          },
+        };
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  },
 ];
+
+/** Customer-facing stage of a reservation status. */
+export function statusGroup(status) {
+  if (['active', 'overdue', 'partially_returned'].includes(status)) return 'current';
+  if (status === 'pending_confirmation') return 'pending';
+  if (['confirmed', 'preparing', 'ready_for_pickup'].includes(status)) return 'upcoming';
+  if (['awaiting_inspection', 'completed'].includes(status)) return 'completed';
+  return status; // cancelled | rejected | expired
+}
+
+const GROUP_FILTERS = {
+  current: new Set(['current']),
+  upcoming: new Set(['upcoming']),
+  pending: new Set(['pending']),
+  previous: new Set(['completed', 'cancelled', 'rejected', 'expired']),
+};
 
 /** The final answer. Its arguments are validated by responses.js. */
 export const RESPOND_TOOL = {
@@ -953,6 +1201,71 @@ export const RESPOND_TOOL = {
   },
 };
 
+// Batch D: the event planner's tools (bounded multi-need search; priced plan estimates).
+TOOLS.push(
+  ...eventToolDefinitions({
+    searchCatalogue,
+    equipmentView,
+    remember,
+    loadPublicEquipment,
+    toolError,
+  }),
+);
+
+// Batch E: financial documents for a linked customer on WhatsApp. Lists what exists (the
+// immutable document service); the PDF itself is downloaded only on the website after a
+// normal sign-in. No document contents, no URLs with tokens.
+TOOLS.push({
+  name: 'getMyDocuments',
+  description:
+    "The signed-in customer's own available invoices and receipts (one rental by reference, or their recent rentals). Lists them only; downloads happen on the website.",
+  parameters: {
+    type: 'object',
+    properties: { reference: { type: 'string' } },
+  },
+  schema: z.strictObject({ reference: referenceSchema.optional() }),
+  requiresCustomer: true,
+  channels: ['whatsapp'],
+  async run({ reference }, ctx) {
+    if (!ctx.services.documents) {
+      return { ok: false, error: { code: 'UNAVAILABLE', message: 'Not available here' } };
+    }
+    try {
+      const refs = reference
+        ? [reference]
+        : (
+            await Reservation.find({ customer: ctx.user._id }, { reference: 1 })
+              .sort({ createdAt: -1 })
+              .limit(3)
+              .lean()
+          ).map((r) => r.reference);
+      const rentals = [];
+      for (const ref of refs) {
+        const docs = (await ctx.services.documents.forCustomer(ctx.user, ref)).map(documentSummary);
+        ctx.verified.references.add(ref);
+        const list = docs.slice(0, 6).map((d) => ({
+          number: d.number,
+          type: d.type,
+          title: text(d.title, 80),
+          issuedAt: pkt(d.issuedAt),
+          total: d.total,
+        }));
+        for (const d of list) ctx.verified.documents.push({ reference: ref, ...d });
+        rentals.push({ reference: ref, documents: list });
+      }
+      return {
+        ok: true,
+        data: {
+          rentals,
+          note: 'Documents are downloaded on the website (account → rental → documents) after signing in. Never invent document numbers; a receipt exists only for a recorded payment.',
+        },
+      };
+    } catch (error) {
+      return toolError(error);
+    }
+  },
+});
+
 export const AI_TOOLS = Object.freeze(TOOLS);
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
@@ -971,10 +1284,18 @@ const COMPACT = {
   searchPackages: 'Vendor-defined packages.',
   getRentalPolicies:
     'Late fee, turnaround, hold, cancellation, extension, deposit, waitlist rules.',
-  getMyReservations: "The customer's own reservations.",
+  getMyAccount: 'Own account summary.',
+  getMyReservations: 'Own reservations; status: current|upcoming|pending|previous|<status>.',
   getMyRentalDetails: "One of the customer's own reservations: status, times, charges, deposit.",
   getExtensionQuote: 'Quote (only) for extending an own active rental.',
   getMyWaitlist: "The customer's own waitlist entries.",
+  getMyDocuments: 'Own invoices/receipts (list only; downloads on the website).',
+  prepareRentalRequest:
+    'Prepare (NOT submit) a request for known items, quantities and dates; the customer confirms on a card.',
+  findEventEquipment:
+    'Event planning: ONE bounded search for several needs at once (≤6 needs × ≤4 results) plus matching packages.',
+  planEvent:
+    'Event planning: build a priced plan ESTIMATE (validated listings, quote, availability, budget, alternatives, limitations). Reserves nothing; call again to replace the plan.',
   respond:
     'Final answer, called once. Cite only slugs/references from tool results; RentFlow adds verified prices, quotes and availability itself.',
 };
@@ -1002,18 +1323,43 @@ function compactSchema(schema) {
  * pages keep the full set. Authorization never depends on this: the omitted tools are
  * still customer-scoped and read-only if called.
  */
-const CATALOGUE_INTENTS = new Set(['package', 'missing_essentials', 'compare', 'alternatives']);
+const CATALOGUE_INTENTS = new Set([
+  'package',
+  'missing_essentials',
+  'compare',
+  'alternatives',
+  'event',
+]);
 const RECORD_TOOLS = new Set([
+  'getMyAccount',
   'getMyReservations',
   'getMyRentalDetails',
   'getExtensionQuote',
   'getMyWaitlist',
+  'getMyDocuments',
 ]);
 
-export function toolDeclarations(intent = null) {
-  const tools = CATALOGUE_INTENTS.has(intent)
-    ? TOOLS.filter((t) => !RECORD_TOOLS.has(t.name))
-    : TOOLS;
+/**
+ * Event tools (Batch D) are declared only when the conversation is about an event: the
+ * "Plan an event" intent, or the customer's own words mention one (`eventTools`). Other
+ * chats keep their previous declaration size. As above, this is efficiency only.
+ */
+const EVENT_TOOLS = new Set(['findEventEquipment', 'planEvent']);
+
+export function toolDeclarations(
+  intent = null,
+  { eventTools = false, channel = 'web', linked = true } = {},
+) {
+  const withEvents = eventTools || intent === 'event';
+  const tools = TOOLS.filter(
+    (t) =>
+      !(CATALOGUE_INTENTS.has(intent) && RECORD_TOOLS.has(t.name)) &&
+      (withEvents || !EVENT_TOOLS.has(t.name)) &&
+      // Batch E: channel-specific tools only on their channel; a public WhatsApp sender
+      // is not offered account tools at all (they would be refused anyway).
+      (!t.channels || t.channels.includes(channel)) &&
+      (linked || !t.requiresCustomer || t.publicOwnerAllowed),
+  );
   return [...tools, RESPOND_TOOL].map(({ name, description, parameters }) => ({
     name,
     description: COMPACT[name] ?? description,
@@ -1022,14 +1368,40 @@ export function toolDeclarations(intent = null) {
 }
 
 /** A fresh per-request context: who is asking and what has been verified. */
-export function createToolContext({ user, services, storage, holdMinutes, now = new Date() }) {
+export function createToolContext({
+  user,
+  services,
+  storage,
+  holdMinutes,
+  conversationId = null,
+  customerTexts = [],
+  now = new Date(),
+  // Batch E: the channel and a SERVER-BUILT actor. On WhatsApp `user` is the linked
+  // customer (re-validated before the turn) or null for a public sender; `publicOwner`
+  // owns public event plans ({ waContact }). The model never sets either.
+  channel = 'web',
+  actor = null,
+  publicOwner = null,
+  proposalTtlMs = null,
+}) {
   return {
     user,
+    channel,
+    actor,
+    publicOwner,
+    proposalTtlMs,
     services,
     storage,
     holdMinutes,
+    conversationId,
+    // The customer's own words in this conversation (planEvent: nothing inferred).
+    customerTexts,
     now,
     verified: {
+      account: null,
+      eventPlan: null,
+      reservationRows: new Map(),
+      proposal: null,
       equipment: new Map(),
       packages: new Map(),
       quotes: [],
@@ -1039,6 +1411,8 @@ export function createToolContext({ user, services, storage, holdMinutes, now = 
       references: new Set(),
       rentals: new Map(),
       hasWaitlist: false,
+      // Batch E (WhatsApp): the customer's own financial documents that were listed.
+      documents: [],
       // Every number in any tool result: amounts the answer may mention.
       numbers: new Set(),
     },
@@ -1058,8 +1432,29 @@ export async function executeTool(call, ctx) {
       error: { code: 'UNKNOWN_TOOL', message: `No tool named ${text(call.name, 60)}` },
     };
   }
+  // Batch E: channel-specific tools exist only on their channel.
+  if (tool.channels && !tool.channels.includes(ctx.channel ?? 'web')) {
+    return {
+      ok: false,
+      error: { code: 'UNKNOWN_TOOL', message: `No tool named ${text(call.name, 60)}` },
+    };
+  }
   if (tool.requiresCustomer && ctx.user?.role !== 'customer') {
-    return { ok: false, error: { code: 'FORBIDDEN', message: 'Customer account required' } };
+    // A public WhatsApp sender may build an event plan ESTIMATE owned by its contact;
+    // every account tool stays refused (the model cannot change who is asking).
+    if (!(tool.publicOwnerAllowed && ctx.publicOwner?.waContact && !ctx.user)) {
+      ctx.onAuthorizationFailure?.(tool.name);
+      return {
+        ok: false,
+        error: {
+          code: 'FORBIDDEN',
+          message:
+            ctx.channel === 'whatsapp'
+              ? 'Needs a linked RentFlow account: tell the sender how to connect WhatsApp in account settings.'
+              : 'Customer account required',
+        },
+      };
+    }
   }
   const parsed = tool.schema.safeParse(call.args ?? {});
   if (!parsed.success) {

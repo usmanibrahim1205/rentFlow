@@ -8,6 +8,8 @@
  * `caption` is required (visually hidden unless `showCaption`): it names the
  *   table for assistive technology.
  * `density`: 'compact' (vendor default, 40px rows) | 'comfortable' (48px).
+ * `variant`: 'rule' (default: flush, carbon header rule) | 'card' (Phase R3:
+ *   edge-to-edge inside a vendor Card — tinted header strip, 16px side gutters).
  * Wide tables scroll horizontally inside a keyboard-focusable region, never
  * the page. Rows are not clickable as a whole: put a link in the primary cell
  * (keyboard and screen-reader users need a real link).
@@ -23,11 +25,13 @@ export default function DataTable({
   density = 'compact',
   empty = 'Nothing to show.',
   minWidth,
+  variant = 'rule',
 }) {
+  const card = variant === 'card';
   const cellY = density === 'compact' ? 'py-2' : 'py-3';
   const cellClass = (column) =>
     [
-      `px-3 ${cellY} first:pl-0 last:pr-0`,
+      card ? `px-3 ${cellY} first:pl-4 last:pr-4` : `px-3 ${cellY} first:pl-0 last:pr-0`,
       column.numeric || column.align === 'right' ? 'text-right tabular-nums' : 'text-left',
       column.hideBelow ? HIDE[column.hideBelow] : '',
     ].join(' ');
@@ -46,7 +50,7 @@ export default function DataTable({
           {caption}
         </caption>
         <thead>
-          <tr className="border-b border-ink">
+          <tr className={card ? 'border-b border-line bg-sunken/60' : 'border-b border-ink'}>
             {columns.map((column) => (
               <th
                 key={column.key}

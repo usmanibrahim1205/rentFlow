@@ -3,6 +3,7 @@ import { op } from '../../utils/query.js';
 import { reservationEvent } from '../automation/events.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { flagLateReturnRisk, flagTurnaroundRisks } from './attention.js';
+import { flagMissedPickups } from './missedPickup.js';
 import { getOperationalSettings } from './settings.model.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -100,7 +101,9 @@ export async function detectRisks({ now = new Date() } = {}) {
 export async function runOperationsSweep({ now = new Date() } = {}) {
   const overdue = await markOverdueRentals({ now });
   const flagged = await detectRisks({ now });
-  return { overdue, flagged };
+  // Business state (automation Phase 1): independent of n8n and of the automation worker.
+  const missedPickups = await flagMissedPickups({ now });
+  return { overdue, flagged, missedPickups };
 }
 
 /** Periodic sweep (overlapping runs skipped, errors logged and retried next tick). */
@@ -110,9 +113,10 @@ export function startOperationsSweeper({ intervalMs, logger = console }) {
     if (running) return;
     running = true;
     try {
-      const { overdue, flagged } = await runOperationsSweep();
+      const { overdue, flagged, missedPickups } = await runOperationsSweep();
       if (overdue > 0) logger.log(`Marked ${overdue} rental(s) overdue.`);
       if (flagged > 0) logger.log(`Flagged ${flagged} reservation risk(s).`);
+      if (missedPickups > 0) logger.log(`Flagged ${missedPickups} missed pickup(s).`);
     } catch (error) {
       logger.error(`Operations sweep failed: ${error.message}`);
     } finally {

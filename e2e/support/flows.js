@@ -75,7 +75,9 @@ export async function createEquipment(
       .textContent()
   ).replace('/equipment/', '');
   for (const code of codes) {
-    await page.getByRole('link', { name: 'Add unit' }).click();
+    // Units live in the detail page's "Physical units" tab; saving returns to Overview.
+    await page.getByRole('tab', { name: /^Physical units/ }).click();
+    await page.getByRole('link', { name: 'Add unit' }).first().click();
     await page.getByLabel('Asset code').fill(code);
     await page.getByRole('button', { name: 'Add unit' }).click();
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();

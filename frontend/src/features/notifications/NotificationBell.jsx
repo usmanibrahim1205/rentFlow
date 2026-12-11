@@ -54,10 +54,10 @@ export default function NotificationBell({ tone = 'default' }) {
     >
       <Bell aria-hidden="true" className="size-5" strokeWidth={1.75} />
       {unread > 0 && (
-        // Lime count with carbon text (14:1); the count is also in the label.
+        // Brand count: lime/carbon 14:1 (storefront), forest/ivory 11.5:1 (vendor); the count is also in the label.
         <span
           data-testid="unread-count"
-          className={`absolute top-0.5 right-0.5 min-w-4 rounded-xs bg-lime px-1 text-center text-[10px] leading-4 font-semibold text-carbon tabular-nums ring-2 ${tone === 'inverse' ? 'ring-inverse' : 'ring-surface'}`}
+          className={`absolute top-0.5 right-0.5 min-w-4 rounded-xs bg-brand px-1 text-center text-[10px] leading-4 font-semibold text-on-brand tabular-nums ring-2 ${tone === 'inverse' ? 'ring-inverse' : 'ring-surface'}`}
         >
           {unread > 99 ? '99+' : unread}
         </span>

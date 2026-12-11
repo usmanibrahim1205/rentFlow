@@ -25,6 +25,7 @@ import {
   setStatus,
   syncRentalStatus,
 } from './lifecycle.js';
+import { consumeInTx as consumeHandover } from './handover.service.js';
 import { openMaintenanceInTx } from './maintenance.service.js';
 import { getOperationalSettings } from './settings.model.js';
 import { reservationEvent } from '../automation/events.js';
@@ -217,6 +218,10 @@ export function createRentalService() {
       if (listed.some((a) => a.state !== 'prepared')) {
         throw new ApiError(409, 'PREPARATION_INCOMPLETE', 'Every unit must be prepared first');
       }
+      // Batch B: a scanned / entered pickup credential is consumed with this checkout.
+      if (input.handover) {
+        await consumeHandover(session, doc, 'pickup', input.handover, { actor: vendor._id, now });
+      }
 
       // Early pickup must not take units another booking needs before our start.
       if (doc.startAt > now) {
@@ -381,6 +386,10 @@ export function createRentalService() {
         );
       }
       const policy = await ensurePolicy(doc, session, now);
+      // Batch B: a scanned / entered return credential is consumed with this return.
+      if (input.handover) {
+        await consumeHandover(session, doc, 'return', input.handover, { actor: vendor._id, now });
+      }
 
       const unitIds = listed.map((a) => a.unit);
       const moved = await EquipmentUnit.updateMany(

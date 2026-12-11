@@ -11,6 +11,7 @@ import {
   textParagraph,
 } from '../inventory/inventory.schemas.js';
 import '../inventory/category.model.js';
+import { signalInventoryAvailable } from '../inventory/availabilitySignals.js';
 import { Equipment } from '../inventory/equipment.model.js';
 import { chooseSlug, slugInUse } from '../inventory/slug.js';
 import { isBookable } from '../reservations/availability.js';
@@ -72,7 +73,7 @@ const listQuery = z.object({
 // ---- service -------------------------------------------------------------------
 
 const EQUIPMENT_FIELDS = 'name slug brand model status category pricing images';
-const populateComponents = {
+export const populateComponents = {
   path: 'components.equipment',
   select: EQUIPMENT_FIELDS,
   populate: { path: 'category', select: 'name slug status' },
@@ -165,7 +166,12 @@ export const packagesService = {
       throw new ApiError(409, 'INVALID_STATE', 'Package is not archived');
     await assertValidComponents(pkg.components);
     pkg.set({ status: 'active', archivedAt: null });
-    return save(pkg);
+    const restored = await save(pkg);
+    await signalInventoryAvailable(
+      restored.components.map((c) => c.equipment?._id ?? c.equipment),
+      { reason: 'package_restored' },
+    );
+    return restored;
   },
 
   /** Active packages whose every component is currently bookable. */
@@ -232,6 +238,11 @@ export function publicPackage(pkg, storage) {
         name: c.equipment.name,
         brand: c.equipment.brand,
         model: c.equipment.model,
+        // Public catalogue category (same fields as /catalog/equipment), so the
+        // storefront can show and filter packages by what they include.
+        category: c.equipment.category?.slug
+          ? { name: c.equipment.category.name, slug: c.equipment.category.slug }
+          : null,
         primaryImage: c.equipment.images?.[0]
           ? { url: storage.urlFor(c.equipment.images[0].key) }
           : null,

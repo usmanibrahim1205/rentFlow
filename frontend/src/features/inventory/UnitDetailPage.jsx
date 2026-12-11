@@ -1,3 +1,22 @@
+import {
+  ArrowLeft,
+  Ban,
+  Box,
+  CalendarDays,
+  CalendarPlus,
+  CircleCheck,
+  ClipboardCheck,
+  Gauge,
+  Hash,
+  History as HistoryIcon,
+  Lock,
+  NotebookPen,
+  Pencil,
+  Tag,
+  UserRound,
+  Warehouse,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -6,8 +25,7 @@ import LoadingState from '../../components/feedback/LoadingState.jsx';
 import ActionError from '../../components/ui/ActionError.jsx';
 import ConfirmButton from '../../components/ui/ConfirmButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
-import SectionHeader from '../../components/ui/SectionHeader.jsx';
+import Card, { CardHeader } from '../../components/ui/Card.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
 import {
@@ -28,14 +46,37 @@ const ACTIONS = {
   retired: { label: 'Retire unit', variant: 'danger' },
 };
 
-function Detail({ label, children }) {
+const DETAIL_ICON_TONES = {
+  success: 'text-success-ink',
+  warning: 'text-warning-ink',
+  info: 'text-info-ink',
+};
+
+/** One unit fact. `icon` marks its kind; `tone` colours the icon when the fact is a state. */
+function Detail({ label, icon: Icon, tone, children }) {
   return (
-    <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_1fr] sm:gap-3">
-      <dt className="text-ink-soft">{label}</dt>
+    <div className="grid gap-1 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="flex items-start gap-2 text-ink-soft">
+        {Icon && (
+          <Icon
+            aria-hidden="true"
+            strokeWidth={1.75}
+            className={`mt-0.5 size-4 shrink-0 ${DETAIL_ICON_TONES[tone] ?? 'text-muted'}`}
+          />
+        )}
+        {label}
+      </dt>
       <dd className="break-words whitespace-pre-line">{children || '—'}</dd>
     </div>
   );
 }
+
+const CUSTODY_ICONS = {
+  in_stock: Warehouse,
+  checked_out: UserRound,
+  awaiting_inspection: ClipboardCheck,
+};
+const CUSTODY_TONES = { checked_out: 'info', awaiting_inspection: 'warning' };
 
 /** Recorded inspections and maintenance for this unit (read-only, from the existing indicators endpoint). */
 function History({ unitId }) {
@@ -105,15 +146,29 @@ export default function UnitDetailPage() {
   }
 
   return (
-    <div className="max-w-4xl pb-12">
-      <PageHeader
-        back={{ to: `/vendor/inventory/${equipment.id}`, label: equipment.name }}
-        eyebrow="Physical unit"
-        title={<span className="font-mono">{unit.assetCode}</span>}
-        meta={
-          <>
-            <StatusBadge status={unit.status}>{UNIT_STATUS_LABELS[unit.status]}</StatusBadge>
-            <span>
+    <div className="max-w-5xl space-y-4 pt-4 pb-10 sm:pt-6">
+      <Link
+        to={`/vendor/inventory/${equipment.id}`}
+        className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted underline-offset-4 hover:text-ink hover:underline"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        {equipment.name}
+      </Link>
+
+      <Card aria-labelledby="unit-title" className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium tracking-wide text-muted uppercase">Physical unit</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h1
+                id="unit-title"
+                className="font-mono text-[1.375rem] leading-8 font-semibold tracking-tight break-all text-ink sm:text-2xl"
+              >
+                {unit.assetCode}
+              </h1>
+              <StatusBadge status={unit.status}>{UNIT_STATUS_LABELS[unit.status]}</StatusBadge>
+            </div>
+            <p className="mt-1 text-sm text-ink-soft">
               Unit of{' '}
               <Link
                 to={`/vendor/inventory/${equipment.id}`}
@@ -121,108 +176,135 @@ export default function UnitDetailPage() {
               >
                 {equipment.name}
               </Link>
-            </span>
-          </>
-        }
-        actions={
-          <Link to={`/vendor/units/${unit.id}/edit`} className={buttonClass('secondary')}>
+            </p>
+          </div>
+          <Link
+            to={`/vendor/units/${unit.id}/edit`}
+            className={`${buttonClass('secondary')} min-h-9`}
+          >
+            <Pencil aria-hidden="true" />
             {retired ? 'Edit notes' : 'Edit details'}
           </Link>
-        }
-      />
+        </div>
+      </Card>
 
-      <section aria-labelledby="state-heading">
-        <SectionHeader
-          id="state-heading"
-          title="Status and custody"
-          rule={false}
-          description="Three separate things: whether the unit may be rented (status), where it is now (custody), and whether it is free for particular dates (decided per booking, not shown here)."
-        />
-        <dl className="divide-y divide-line border-y border-line text-sm">
-          <Detail label="Operational status">
-            {retired
-              ? `Retired on ${formatDate(unit.retiredAt)} — kept for records, never returned to service.`
-              : unit.status === 'maintenance'
-                ? 'Out of service for maintenance; not offered to customers.'
-                : 'In service; offered to customers.'}
-          </Detail>
-          <Detail label="Custody">
-            {CUSTODY_LABELS[unit.physicalState] ?? unit.physicalState}
-            {unit.custodyReservation && (
-              <>
-                {' · '}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card aria-labelledby="state-heading" className="p-4 sm:p-5">
+          <CardHeader
+            id="state-heading"
+            title="Status and custody"
+            description="Three separate things: whether the unit may be rented (status), where it is now (custody), and whether it is free for particular dates (decided per booking, not shown here)."
+          />
+          <dl className="mt-3 divide-y divide-line text-sm">
+            <Detail
+              label="Operational status"
+              icon={retired ? Ban : unit.status === 'maintenance' ? Wrench : CircleCheck}
+              tone={retired ? undefined : unit.status === 'maintenance' ? 'warning' : 'success'}
+            >
+              {retired
+                ? `Retired on ${formatDate(unit.retiredAt)} — kept for records, never returned to service.`
+                : unit.status === 'maintenance'
+                  ? 'Out of service for maintenance; not offered to customers.'
+                  : 'In service; offered to customers.'}
+            </Detail>
+            <Detail
+              label="Custody"
+              icon={CUSTODY_ICONS[unit.physicalState] ?? Warehouse}
+              tone={CUSTODY_TONES[unit.physicalState]}
+            >
+              {CUSTODY_LABELS[unit.physicalState] ?? unit.physicalState}
+              {unit.custodyReservation && (
+                <>
+                  {' · '}
+                  <Link
+                    to={`/vendor/reservations/${unit.custodyReservation}`}
+                    className="underline underline-offset-4"
+                  >
+                    Open the rental
+                  </Link>
+                </>
+              )}
+            </Detail>
+            <Detail label="Status changed" icon={HistoryIcon}>
+              {formatDate(unit.statusChangedAt)}
+            </Detail>
+          </dl>
+          <div className="mt-4 space-y-3 border-t border-line pt-4">
+            <ActionError error={actionError} />
+            <div className="flex flex-wrap gap-2">
+              {unit.allowedTransitions.map((status) =>
+                status === 'retired' ? (
+                  <ConfirmButton
+                    key={status}
+                    variant="danger"
+                    prompt="Retiring cannot be undone."
+                    confirmLabel="Retire permanently"
+                    onConfirm={() => changeStatus(status)}
+                  >
+                    {ACTIONS[status].label}
+                  </ConfirmButton>
+                ) : (
+                  <button
+                    key={status}
+                    type="button"
+                    className={buttonClass(ACTIONS[status].variant)}
+                    onClick={() => changeStatus(status)}
+                  >
+                    {ACTIONS[status].label}
+                  </button>
+                ),
+              )}
+              {!retired && (
                 <Link
-                  to={`/vendor/reservations/${unit.custodyReservation}`}
-                  className="underline underline-offset-4"
+                  {...linkTo(`/vendor/maintenance?unit=${unit.id}`)}
+                  className={buttonClass('ghost')}
                 >
-                  Open the rental
+                  Report a fault
                 </Link>
-              </>
-            )}
-          </Detail>
-          <Detail label="Status changed">{formatDate(unit.statusChangedAt)}</Detail>
-        </dl>
-        <div className="mt-4 space-y-3">
-          <ActionError error={actionError} />
-          <div className="flex flex-wrap gap-3">
-            {unit.allowedTransitions.map((status) =>
-              status === 'retired' ? (
-                <ConfirmButton
-                  key={status}
-                  variant="danger"
-                  prompt="Retiring cannot be undone."
-                  confirmLabel="Retire permanently"
-                  onConfirm={() => changeStatus(status)}
-                >
-                  {ACTIONS[status].label}
-                </ConfirmButton>
-              ) : (
-                <button
-                  key={status}
-                  type="button"
-                  className={buttonClass(ACTIONS[status].variant)}
-                  onClick={() => changeStatus(status)}
-                >
-                  {ACTIONS[status].label}
-                </button>
-              ),
-            )}
+              )}
+            </div>
             {!retired && (
-              <Link
-                {...linkTo(`/vendor/maintenance?unit=${unit.id}`)}
-                className={buttonClass('ghost')}
-              >
-                Report a fault
-              </Link>
+              <p className="text-xs text-muted">
+                Reporting a fault opens a maintenance record; units with a customer cannot be put on
+                hold until they are returned.
+              </p>
             )}
           </div>
-          {!retired && (
-            <p className="type-caption text-muted">
-              Reporting a fault opens a maintenance record; units with a customer cannot be put on
-              hold until they are returned.
-            </p>
-          )}
-        </div>
-      </section>
+        </Card>
 
-      <section aria-labelledby="details-heading" className="pt-8">
-        <SectionHeader id="details-heading" title="Identification and condition" />
-        <dl className="divide-y divide-line border-y border-line text-sm">
-          <Detail label="Equipment">{equipment.name}</Detail>
-          <Detail label="Asset code">
-            <span className="font-mono">{unit.assetCode}</span>
-          </Detail>
-          <Detail label="Serial number">{unit.serialNumber}</Detail>
-          <Detail label="Acquired on">{unit.acquiredOn && formatDate(unit.acquiredOn)}</Detail>
-          <Detail label="Added to RentFlow">{formatDate(unit.createdAt)}</Detail>
-          <Detail label="Condition grade">{CONDITION_LABELS[unit.conditionGrade]}</Detail>
-          <Detail label="Condition notes">{unit.conditionNotes}</Detail>
-          <Detail label="Internal notes">{unit.internalNotes}</Detail>
-        </dl>
-      </section>
+        <Card aria-labelledby="details-heading" className="p-4 sm:p-5">
+          <CardHeader id="details-heading" title="Identification and condition" />
+          <dl className="mt-3 divide-y divide-line text-sm">
+            <Detail label="Equipment" icon={Box}>
+              {equipment.name}
+            </Detail>
+            <Detail label="Asset code" icon={Tag}>
+              <span className="font-mono">{unit.assetCode}</span>
+            </Detail>
+            <Detail label="Serial number" icon={Hash}>
+              {unit.serialNumber}
+            </Detail>
+            <Detail label="Acquired on" icon={CalendarDays}>
+              {unit.acquiredOn && formatDate(unit.acquiredOn)}
+            </Detail>
+            <Detail label="Added to RentFlow" icon={CalendarPlus}>
+              {formatDate(unit.createdAt)}
+            </Detail>
+            <Detail label="Condition grade" icon={Gauge}>
+              {CONDITION_LABELS[unit.conditionGrade]}
+            </Detail>
+            <Detail label="Condition notes" icon={NotebookPen}>
+              {unit.conditionNotes}
+            </Detail>
+            <Detail label="Internal notes" icon={Lock}>
+              {unit.internalNotes}
+            </Detail>
+          </dl>
+        </Card>
+      </div>
 
-      <section aria-labelledby="history-heading" className="pt-8">
-        <SectionHeader
+      <Card aria-labelledby="history-heading" className="p-4 sm:p-5">
+        <CardHeader
           id="history-heading"
           title="Inspection and maintenance history"
           actions={
@@ -234,8 +316,10 @@ export default function UnitDetailPage() {
             </Link>
           }
         />
-        <History unitId={unit.id} />
-      </section>
+        <div className="mt-3">
+          <History unitId={unit.id} />
+        </div>
+      </Card>
     </div>
   );
 }

@@ -14,8 +14,8 @@ export default function PeriodPicker({ period, onChange, showErrors = true }) {
     : null;
 
   return (
-    <div>
-      <div className="grid gap-4 min-[480px]:grid-cols-2">
+    <div className="@container">
+      <div className="grid gap-4 min-[480px]:grid-cols-2 md:max-lg:grid-cols-1 md:max-lg:@md:grid-cols-2">
         <DateTimeField
           label="Pickup"
           name="start"

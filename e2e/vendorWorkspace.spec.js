@@ -133,6 +133,8 @@ test('21–22. an affected reservation is flagged and resolved by an explicit re
   await expect(attention).toBeVisible();
   await expect(attention).toContainText('Nothing was changed automatically');
 
+  // Unit replacement lives under the reservation's "Rental operations" tab.
+  await vendor.getByRole('tab', { name: 'Rental operations' }).click();
   const row = vendor.getByTestId(`unit-${confirmed.allocations[0].unit.assetCode}`);
   await row.getByRole('button', { name: 'Replace unit' }).click();
   await row
@@ -173,6 +175,7 @@ test('15–16. vendor extension quote reports a conflict without offering to con
   }
 
   await vendor.goto(`/vendor/reservations/${id}`);
+  await vendor.getByRole('tab', { name: 'Rental operations' }).click();
   await expect(vendor.getByText(/out · 0 returned/)).toBeVisible();
   const form = vendor.getByRole('form', { name: 'Extend rental' });
   await form.getByLabel('New return time (PKT)').fill(karachi(endsAt + 12 * HOUR));
@@ -205,6 +208,8 @@ test('26. a completed rental can still show an outstanding balance', async () =>
     );
   }
   await vendor.goto(`/vendor/reservations/${id}`);
+  // Completion lives under the reservation's "Charges & settlement" tab.
+  await vendor.getByRole('tab', { name: 'Charges & settlement' }).click();
   const checklist = vendor.getByRole('list', { name: 'Before completing' });
   await expect(checklist).toContainText('unpaid');
   const complete = vendor.getByRole('form', { name: 'Complete rental' });

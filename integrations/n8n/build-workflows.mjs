@@ -1,5 +1,6 @@
 /**
- * Generates the importable n8n workflow JSON files in ./workflows.
+ * LEGACY (Phase 10B). Superseded by integrations/n8n/phase2 — do not activate these
+ * alongside the Phase 2 workflows. Generates the importable n8n workflow JSON files in ./workflows.
  *
  *   node integrations/n8n/build-workflows.mjs
  *
@@ -252,8 +253,14 @@ function workflow(name, nodes, connections, notes) {
   // `n8n execute --id <id>` on the CLI); it feeds the same first node as the schedule.
   const scheduleNode = nodes.find((n) => n.type === 'n8n-nodes-base.scheduleTrigger');
   const manual = node('Run now', 'n8n-nodes-base.manualTrigger', 1, [0, 200], {});
+  // LEGACY (Phase 10B). These workflows need N8N_BLOCK_ENV_ACCESS_IN_NODE=false and the
+  // `planner` job contract; they are incompatible with the Phase 2 n8n workflows
+  // (integrations/n8n/phase2). Their schedule is switched off so that activating one by
+  // mistake starts nothing; they are kept (not deleted) for reference and for the
+  // Phase 10B verification, which runs them by hand ("Run now").
+  scheduleNode.disabled = true;
   return {
-    name,
+    name: `LEGACY (Phase 10B, do not activate) – ${name}`,
     nodes: [...nodes, manual],
     connections: { ...connections, 'Run now': connections[scheduleNode.name] },
     active: false, // activate manually after configuring credentials
@@ -262,7 +269,15 @@ function workflow(name, nodes, connections, notes) {
       saveDataErrorExecution: 'all',
       saveDataSuccessExecution: 'none',
     },
-    meta: { templateCredsSetupCompleted: false, rentflow: { notes } },
+    meta: {
+      templateCredsSetupCompleted: false,
+      rentflow: {
+        notes,
+        legacy: true,
+        replacedBy: 'integrations/n8n/phase2 (see docs/AUTOMATION-N8N-PHASE2.md)',
+        incompatibleWith: 'Phase 2 workflows; N8N_BLOCK_ENV_ACCESS_IN_NODE=true',
+      },
+    },
     pinData: {},
     tags: [],
   };

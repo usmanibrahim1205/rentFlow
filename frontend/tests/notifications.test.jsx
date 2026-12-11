@@ -203,6 +203,80 @@ describe('notification preferences', () => {
     });
   });
 
+  it('confirms a saved number with a WhatsApp code and shows the consent history', async () => {
+    const saved = {
+      ...prefs,
+      phone: '+923001234567',
+      phoneVerified: false,
+      phoneVerifiedAt: null,
+      notificationPreferences: {
+        ...prefs.notificationPreferences,
+        whatsappOptIn: true,
+        whatsappOptInAt: '2026-12-01T05:00:00Z',
+      },
+    };
+    let tries = 0;
+    const fetchMock = mockApi({
+      ...signedInCustomer,
+      'GET /users/me/preferences': { body: { preferences: saved } },
+      'GET /users/me/consents': {
+        body: {
+          items: [
+            {
+              id: 'c1',
+              action: 'whatsapp_consent_granted',
+              label: 'WhatsApp updates switched on',
+              at: '2026-12-01T05:00:00Z',
+            },
+          ],
+        },
+      },
+      'POST /users/me/phone/verification': {
+        status: 202,
+        body: { verification: { sent: true, channel: 'whatsapp' } },
+      },
+      'POST /users/me/phone/verify': () => {
+        tries += 1;
+        if (tries === 1)
+          return {
+            status: 400,
+            body: {
+              error: {
+                code: 'CODE_INCORRECT',
+                message: 'That code is not correct.',
+                details: { attemptsLeft: 4 },
+              },
+            },
+          };
+        return {
+          body: {
+            preferences: {
+              ...saved,
+              phoneVerified: true,
+              phoneVerifiedAt: '2026-12-09T06:00:00Z',
+            },
+          },
+        };
+      },
+    });
+    renderApp('/account');
+    const form = await screen.findByRole('form', { name: 'Notification preferences' });
+    expect(within(form).getByText('Not confirmed')).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: 'Send code on WhatsApp' }));
+    const field = await within(form).findByLabelText('6-digit code');
+    fireEvent.change(field, { target: { value: '12a3456' } });
+    expect(field.value).toBe('123456');
+    fireEvent.click(within(form).getByRole('button', { name: 'Confirm number' }));
+    expect(await within(form).findByText('That code is not correct. 4 tries left.')).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: 'Confirm number' }));
+    expect(await within(form).findByText('Confirmed')).toBeTruthy();
+    expect(bodyOf(callsTo(fetchMock, 'POST /users/me/phone/verify')[1])).toEqual({
+      code: '123456',
+    });
+    expect(within(form).getByText('Consent history')).toBeTruthy();
+    expect(within(form).getByLabelText(/Offers and news on WhatsApp/).checked).toBe(false);
+  });
+
   it('is not shown to vendors', async () => {
     mockApi({ ...signedInVendor });
     renderApp('/vendor/account');
@@ -243,13 +317,14 @@ describe('waitlist', () => {
       'POST /customer/waitlist': { status: 201, body: { entry: entry({ status: 'waiting' }) } },
     });
     renderApp('/rental');
-    fireEvent.click(await screen.findByRole('button', { name: 'Join waitlist' }));
-    expect(await screen.findByText(/You’re on the waitlist/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me when available' }));
+    expect(await screen.findByText(/Alert set/)).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'POST /customer/waitlist')[0])).toEqual({
       startAt: `${PERIOD.start}:00+05:00`,
       endAt: `${PERIOD.end}:00+05:00`,
       items: [{ equipment: 'sony-a7-iv', quantity: 2 }],
       packages: [],
+      channels: { email: true, whatsapp: false },
     });
   });
 
@@ -257,7 +332,9 @@ describe('waitlist', () => {
     seedCart({ items: [CART_ITEM] });
     mockApi({ 'POST /catalog/quotes': { body: { quote: makeQuote({ available: false }) } } });
     const { unmount } = renderApp('/rental');
-    expect(await screen.findByRole('link', { name: 'Sign in to join the waitlist' })).toBeTruthy();
+    expect(
+      await screen.findByRole('link', { name: 'Sign in to get an availability alert' }),
+    ).toBeTruthy();
     unmount();
 
     seedCart({ items: [CART_ITEM] });
@@ -275,9 +352,9 @@ describe('waitlist', () => {
       },
     });
     renderApp('/rental');
-    fireEvent.click(await screen.findByRole('button', { name: 'Join waitlist' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Notify me when available' }));
     expect(await screen.findByText(/already on the waitlist/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'View your waitlist' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View your alerts' })).toBeTruthy();
   });
 
   it('lists entries, cancels, and restores a notified selection into the rental', async () => {
@@ -305,8 +382,8 @@ describe('waitlist', () => {
     expect(within(rows[0]).getByText('Available — reserve now')).toBeTruthy();
     expect(within(rows[0]).getByText(/Requested equipment became available/)).toBeTruthy();
 
-    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Yes, leave' }));
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Cancel alert' }));
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Yes, cancel alert' }));
     await waitFor(() =>
       expect(callsTo(fetchMock, 'POST /customer/waitlist/w2/cancel')).toHaveLength(1),
     );
@@ -471,6 +548,90 @@ describe('vendor automation', () => {
     );
     expect(bodyOf(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')[0])).toEqual({
       confirmPossibleDuplicate: true,
+    });
+  });
+
+  it('resolves an uncertain job without resending, and shows health with a pause control', async () => {
+    let jobs = [
+      job({
+        status: 'uncertain',
+        canResolve: true,
+        retryRequiresConfirmation: true,
+        lastError: { code: 'TIMEOUT', message: 'No response', retryable: false },
+      }),
+    ];
+    const fetchMock = mockApi({
+      ...signedInVendor,
+      'GET /vendor/automation/status': { body: status },
+      'GET /vendor/automation/jobs': () => ({
+        body: { items: jobs, pagination: pagination(jobs.length) },
+      }),
+      'POST /vendor/automation/jobs/j1/resolve': () => {
+        jobs = [job({ status: 'delivered', canRetry: false, canResolve: false, lastError: null })];
+        return { body: { job: jobs[0] } };
+      },
+      'GET /vendor/automation/health': {
+        body: {
+          control: {
+            deliveryOwner: 'n8n',
+            eventRouting: 'n8n',
+            paused: false,
+            pauseReason: null,
+            channels: {
+              email: { paused: false, deliverable: true, blockedReason: null },
+              whatsapp: { paused: false, deliverable: false, blockedReason: 'QUIET_HOURS' },
+            },
+            quietHours: { enabled: true, start: '21:00', end: '09:00', active: true },
+            pacing: { whatsapp: { minIntervalSeconds: 30, maxPerHour: 40, maxPerDay: 200 } },
+            recipientLimits: { email: { perDay: 10 }, whatsapp: { perDay: 5 } },
+          },
+          snapshots: [
+            {
+              kind: 'provider',
+              name: 'waha',
+              state: 'healthy',
+              detail: 'session WORKING (live)',
+              checkedAt: '2026-12-09T05:00:00Z',
+              stale: false,
+            },
+          ],
+          schedules: { reminders: 'n8n', waitlist: 'rentflow-fallback' },
+          live: {
+            email: { enabled: false, testRecipients: 0 },
+            whatsapp: { enabled: true, testRecipients: 1 },
+          },
+          attention: { uncertain: 1 },
+        },
+      },
+      'POST /vendor/automation/control/pause': { body: { control: {} } },
+    });
+    renderApp('/vendor/automation?status=attention');
+    const row = await screen.findByTestId('job');
+    fireEvent.click(within(row).getByRole('button', { name: 'Resolve' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Resolve uncertain message' });
+    expect(dialog.textContent).toMatch(/Neither choice sends anything/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'It arrived' }));
+    await waitFor(() =>
+      expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/resolve')).toHaveLength(1),
+    );
+    expect(bodyOf(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/resolve')[0])).toEqual({
+      resolution: 'received',
+    });
+    expect(callsTo(fetchMock, 'POST /vendor/automation/jobs/j1/retry')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Health and controls' }));
+    expect(await screen.findByText('Quiet hours')).toBeTruthy();
+    expect(screen.getByText('RentFlow (n8n not reporting)')).toBeTruthy();
+    expect(screen.getByText(/WhatsApp on \(1 test numbers\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Pause all/ }));
+    const pause = await screen.findByRole('dialog', { name: 'Pause all delivery' });
+    fireEvent.click(within(pause).getByRole('button', { name: 'Pause' }));
+    await waitFor(() =>
+      expect(callsTo(fetchMock, 'POST /vendor/automation/control/pause')).toHaveLength(1),
+    );
+    expect(bodyOf(callsTo(fetchMock, 'POST /vendor/automation/control/pause')[0])).toEqual({
+      channel: 'all',
+      paused: true,
     });
   });
 

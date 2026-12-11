@@ -46,3 +46,35 @@ export const loginSchema = z.strictObject({
 export const updateProfileSchema = z.strictObject({
   fullName: fullNameSchema,
 });
+
+// ---- account security (automation Milestones A and C) ----------------------------------
+
+// Single-use link tokens are 43 base64url characters; anything else is rejected by the
+// service with the same "not valid" answer (the schema only bounds the size).
+const linkTokenSchema = z.string({ error: 'Token is required' }).trim().min(1).max(100);
+
+export const verifyEmailSchema = z.strictObject({ token: linkTokenSchema });
+
+export const forgotPasswordSchema = z.strictObject({ email: emailSchema });
+
+export const resetPasswordSchema = z.strictObject({
+  token: linkTokenSchema,
+  password: newPasswordSchema,
+});
+
+export const resetCheckSchema = z.strictObject({ token: linkTokenSchema });
+
+export const changeEmailSchema = z.strictObject({
+  email: emailSchema,
+  currentPassword: z
+    .string({ error: 'Current password is required' })
+    .min(1, 'Current password is required')
+    .max(128),
+});
+
+export const phoneCodeSchema = z.strictObject({
+  code: z
+    .string({ error: 'Enter the 6-digit code' })
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});

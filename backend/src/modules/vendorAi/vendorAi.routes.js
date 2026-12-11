@@ -28,13 +28,27 @@ import {
   reviewSchema,
 } from './inspection.js';
 import { createMockVendorAiProvider } from './vendorMock.js';
+import { createConfiguredAiProvider } from '../ai/aiConfig/configuredProvider.js';
 
 /**
  * Vendor AI providers: text analysis and (optionally a different model for)
  * image analysis. Same configuration as the customer assistant; nothing
  * switches models or providers silently.
  */
-export function createVendorAiProviders(env, { fetchImpl } = {}) {
+export function createVendorAiProviders(env, { fetchImpl, store } = {}) {
+  // With the AI configuration store, the key and model follow System Settings
+  // first and the environment second (see ai/aiConfig). Mock stays mock.
+  if (store && !(env.AI_PROVIDER === 'mock' && !env.isProduction)) {
+    return {
+      text: createConfiguredAiProvider({ env, store, fetchImpl }),
+      image: createConfiguredAiProvider({
+        env,
+        store,
+        fetchImpl,
+        modelFor: (config) => env.GEMINI_INSPECTION_MODEL ?? config.model,
+      }),
+    };
+  }
   if (env.AI_PROVIDER === 'gemini') {
     const make = (model) =>
       createGeminiProvider({

@@ -253,10 +253,11 @@ describe('cross-customer authorization (bob attacks alice)', () => {
         endAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
       }),
       bob.api.post(
-        `/customer/reservations/${ref}/extend`,
+        `/customer/reservations/${ref}/extension-requests`,
         { endAt: new Date(Date.now() + 48 * 3600_000).toISOString(), quoteVersion: 'a'.repeat(64) },
         idem(),
       ),
+      bob.api.get(`/customer/reservations/${ref}/extension-requests`),
     ];
     for (const res of await Promise.all(attempts)) {
       expect(res.status, JSON.stringify(res.body)).toBe(404);
@@ -551,18 +552,27 @@ describe('private inspection evidence', () => {
 // ---- AI capability boundary ---------------------------------------------------------------------
 
 describe('AI tool catalogue', () => {
+  // prepareRentalRequest only records a proposal: a reservation exists only after the customer
+  // presses Confirm (a separate CSRF-protected route the model cannot call). planEvent (Batch D)
+  // only stores a priced ESTIMATE; turning it into a proposal is the customer's own request.
   it('the customer model can only call read-only tools (no booking, payment or status tool exists)', () => {
     expect(AI_TOOLS.map((t) => t.name).sort()).toEqual(
       [
         'calculateQuote',
         'checkAvailability',
         'compareEquipment',
+        'findEventEquipment',
         'getEquipmentDetails',
         'getExtensionQuote',
         'getMyRentalDetails',
         'getMyReservations',
         'getMyWaitlist',
+        'getMyAccount',
+        // Batch E: read-only document list, declared on WhatsApp (linked chats) only.
+        'getMyDocuments',
         'getRentalPolicies',
+        'planEvent',
+        'prepareRentalRequest',
         'listCategories',
         'searchEquipment',
         'searchPackages',

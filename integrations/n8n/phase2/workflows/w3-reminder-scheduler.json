@@ -1,0 +1,246 @@
+{
+  "id": "RfW3Reminders000",
+  "name": "RentFlow W3 · reminder-scheduler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0225-0000-4000-8000-000000000000",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0213-0000-4000-8000-000000000000",
+      "name": "Reminders request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0209-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0210-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/reminders/run",
+              "type": "string"
+            },
+            {
+              "id": "a-0211-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({}) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0212-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0214-0000-4000-8000-000000000000",
+      "name": "Run reminders (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [440, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0218-0000-4000-8000-000000000000",
+      "name": "Outcome",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0215-0000-4000-8000-000000000000",
+              "name": "ok",
+              "value": "={{ $json.ok }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a-0216-0000-4000-8000-000000000000",
+              "name": "result",
+              "value": "={{ $json.data }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0217-0000-4000-8000-000000000000",
+              "name": "code",
+              "value": "={{ $json.code }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0223-0000-4000-8000-000000000000",
+      "name": "Heartbeat request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0219-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0220-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/health",
+              "type": "string"
+            },
+            {
+              "id": "a-0221-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ kind: 'workflow', name: 'reminder-scheduler', state: 'healthy', checkedAt: $now.toISO(), executionId: String($execution.id) }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0222-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0224-0000-4000-8000-000000000000",
+      "name": "Heartbeat (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1100, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Reminders request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reminders request": {
+      "main": [
+        [
+          {
+            "node": "Run reminders (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run reminders (S1)": {
+      "main": [
+        [
+          {
+            "node": "Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Heartbeat request": {
+      "main": [
+        [
+          {
+            "node": "Heartbeat (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

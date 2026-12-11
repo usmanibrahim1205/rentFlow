@@ -6,20 +6,28 @@ import {
   ClipboardList,
   LayoutDashboard,
   LifeBuoy,
+  LogOut,
   Menu,
+  MessageCircle,
   Package,
   PackageOpen,
   Settings,
+  ShieldCheck,
+  Star,
+  Bell,
+  Store,
   Tags,
+  UserRound,
   Workflow,
   Wrench,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
 import Link from '../../ui/Link.jsx';
 import { linkTo } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
+import { useUnreadMessages } from '../../../features/messaging/useMessaging.js';
 import Wordmark from '../../brand/Wordmark.jsx';
 import ApiStatus from '../../status/ApiStatus.jsx';
 import Dialog from '../../ui/Dialog.jsx';
@@ -51,8 +59,12 @@ const VENDOR_NAV = [
   {
     group: 'Service',
     items: [
+      { to: '/vendor/messages', label: 'Messages', icon: MessageCircle, badge: 'messages' },
+      { to: '/vendor/reviews', label: 'Reviews', icon: Star },
       { to: '/vendor/maintenance', label: 'Maintenance', icon: Wrench },
       { to: '/vendor/support', label: 'Support', icon: LifeBuoy },
+      // Only staff an operator granted the moderator capability see this.
+      { to: '/vendor/moderation', label: 'Moderation', icon: ShieldCheck, moderator: true },
     ],
   },
   {
@@ -65,7 +77,7 @@ const VENDOR_NAV = [
   { group: 'System', items: [{ to: '/vendor/settings', label: 'Settings', icon: Settings }] },
 ];
 
-// Top-bar-only destinations, for the page context line.
+// Top-bar-only destinations, for the breadcrumb.
 const EXTRA = [
   { to: '/vendor/notifications', label: 'Notifications', group: 'Account' },
   { to: '/vendor/account', label: 'Profile', group: 'Account' },
@@ -78,68 +90,208 @@ function isActive(item, pathname) {
   );
 }
 
-/** Where am I: "Inventory / Equipment" for the top bar. */
+/** Where am I: "Inventory / Equipment" for the breadcrumb. */
 function contextFor(pathname) {
   for (const { group, items } of VENDOR_NAV) {
     const item = items.find((i) => isActive(i, pathname));
-    if (item) return { group, label: item.label };
+    if (item) return { group, label: item.label, to: item.to };
   }
   const extra = EXTRA.find((e) => pathname.startsWith(e.to));
-  return extra ? { group: extra.group, label: extra.label } : { group: 'Vendor', label: '' };
+  return extra
+    ? { group: extra.group, label: extra.label, to: extra.to }
+    : { group: 'Vendor', label: '' };
 }
 
-function NavList({ pathname, inverse, onNavigate }) {
+/**
+ * Reveal-on-expand text inside the sidebar rail: hidden while the rail is
+ * collapsed, fading in as it slides open on hover or keyboard focus. The text
+ * stays in the DOM, so links keep their accessible names when collapsed.
+ */
+const RAIL_TEXT = 'rail-text whitespace-nowrap'; // motion lives in styles/index.css (.vendor-rail)
+
+/**
+ * Grouped navigation. `rail`: the Dark Pine sidebar — a 72px icon rail whose
+ * labels appear as it expands (light-sage active item with Dark Pine text, 8.7:1).
+ * Otherwise the light drawer used below `lg`. Icons keep a fixed position in
+ * both states, so nothing jumps while the rail slides.
+ */
+function NavList({ pathname, rail = false, onNavigate }) {
+  const { user } = useAuth();
+  const unread = useUnreadMessages('vendor');
+  const moderator = user?.capabilities?.includes('moderator');
   return (
-    <div className="space-y-6">
+    <div className={rail ? 'space-y-4' : 'space-y-5'}>
       {VENDOR_NAV.map(({ group, items }) => (
         <div key={group}>
           <p
-            className={`px-3 text-[0.6875rem] font-semibold tracking-[0.08em] uppercase ${
-              inverse ? 'text-on-inverse-muted' : 'text-muted'
+            className={`px-3 text-[0.6875rem] leading-5 font-semibold tracking-[0.08em] uppercase ${
+              rail ? `text-on-inverse-muted/80 ${RAIL_TEXT}` : 'text-muted'
             }`}
           >
             {group}
           </p>
-          <ul className="mt-1.5 space-y-0.5">
-            {items.map((item) => {
-              const active = isActive(item, pathname);
-              const Icon = item.icon;
-              return (
-                <li key={item.to}>
-                  {/* Link, not NavLink: NavLink would replace aria-current with its own
+          <ul className={`mt-1 space-y-0.5 ${rail ? 'rail-fit' : ''}`}>
+            {items
+              .filter((item) => !item.moderator || moderator)
+              .map((item) => {
+                const active = isActive(item, pathname);
+                const count = item.badge === 'messages' ? unread.messages : 0;
+                const Icon = item.icon;
+                const tone = active
+                  ? rail
+                    ? 'bg-brand-mark font-semibold text-carbon'
+                    : 'bg-brand font-semibold text-on-brand'
+                  : rail
+                    ? 'text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse'
+                    : 'text-ink-soft hover:bg-hover hover:text-ink';
+                return (
+                  <li key={item.to}>
+                    {/* Link, not NavLink: NavLink would replace aria-current with its own
                       path match, losing nested sections such as unit pages under Equipment. */}
-                  <Link
-                    {...linkTo(item.to)}
-                    onClick={onNavigate}
-                    aria-current={active ? 'page' : undefined}
-                    className={`relative flex min-h-9 items-center gap-2.5 rounded-sm px-3 text-sm transition-colors ${
-                      inverse
-                        ? active
-                          ? 'bg-inverse-raised font-medium text-on-inverse'
-                          : 'text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse'
-                        : active
-                          ? 'bg-sunken font-medium text-ink'
-                          : 'text-ink-soft hover:bg-hover hover:text-ink'
-                    }`}
-                  >
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className={`absolute inset-y-1.5 left-0 w-0.5 ${inverse ? 'bg-lime' : 'bg-ink'}`}
-                      />
-                    )}
-                    <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
+                    <Link
+                      {...linkTo(item.to)}
+                      onClick={onNavigate}
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-h-9 items-center gap-3 overflow-hidden rounded-md text-sm transition-colors duration-(--duration-fast) ease-standard ${
+                        rail ? 'pr-3 pl-[0.9375rem]' : 'px-3'
+                      } ${tone}`}
+                    >
+                      <span className="relative shrink-0">
+                        <Icon aria-hidden="true" className="size-[1.125rem]" strokeWidth={1.75} />
+                        {count > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-1 -right-1 size-2 rounded-full bg-brand ring-2 ring-inverse"
+                          />
+                        )}
+                      </span>
+                      <span className={rail ? `truncate ${RAIL_TEXT}` : 'truncate'}>
+                        {item.label}
+                        {count > 0 && (
+                          <span className="ml-1.5 tabular-nums">
+                            ({count > 99 ? '99+' : count}
+                            <span className="sr-only"> unread</span>)
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
           </ul>
         </div>
       ))}
     </div>
   );
 }
+
+// Rail scroll choreography (timings pair with .vendor-rail in styles/index.css).
+const RAIL_INTENT_MS = 140; // hover delay before the rail opens
+const REVEAL_DELAY_MS = 260; // let the rail start opening before scrolling to the active item
+const REVEAL_MS = 560;
+const RESET_MS = 800; // slow glide back to the top once the rail closes
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/**
+ * Keeps the collapsed rail's navigation scrolled to the top. When the rail is
+ * left (pointer out, keyboard focus gone) the list glides slowly back to the
+ * top; when it opens on hover and the current page's item sits below (or
+ * above) the visible area, the list glides down to reveal it. Manual wheel or
+ * touch scrolling cancels a glide; reduced motion jumps instead of animating.
+ */
+function useRailScroll(railRef, navRef) {
+  useEffect(() => {
+    const rail = railRef.current;
+    const nav = navRef.current;
+    if (!rail || !nav) return undefined;
+    let frame = 0;
+    let timer = 0;
+
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      frame = 0;
+      timer = 0;
+    };
+    const glideTo = (target, duration) => {
+      cancelAnimationFrame(frame);
+      const to = Math.max(0, Math.min(target, nav.scrollHeight - nav.clientHeight));
+      const from = nav.scrollTop;
+      if (Math.abs(to - from) < 1) return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        nav.scrollTop = to;
+        return;
+      }
+      const start = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        nav.scrollTop = from + (to - from) * easeInOut(t);
+        frame = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      frame = requestAnimationFrame(step);
+    };
+    // Mirrors the CSS: the rail is open while hovered or holding *keyboard* focus
+    // (a mouse-clicked link keeps focus but does not keep the rail open).
+    const isOpen = () => {
+      try {
+        return rail.matches(':hover') || Boolean(rail.querySelector(':focus-visible'));
+      } catch {
+        return rail.matches(':hover');
+      }
+    };
+
+    const revealActive = () => {
+      const item = nav.querySelector('[aria-current="page"]');
+      if (!item) return;
+      const view = nav.getBoundingClientRect();
+      const box = item.getBoundingClientRect();
+      const margin = 16;
+      if (box.bottom > view.bottom - margin) {
+        glideTo(nav.scrollTop + box.bottom - view.bottom + margin, REVEAL_MS);
+      } else if (box.top < view.top + margin) {
+        glideTo(nav.scrollTop + box.top - view.top - margin, REVEAL_MS);
+      }
+    };
+    const onEnter = () => {
+      stop();
+      timer = setTimeout(revealActive, RAIL_INTENT_MS + REVEAL_DELAY_MS);
+    };
+    const onLeave = () => {
+      stop();
+      // Focus inside keeps the rail open (keyboard users); only reset once it is closed.
+      timer = setTimeout(() => {
+        if (!isOpen()) glideTo(0, RESET_MS);
+      }, 0);
+    };
+    const onFocusOut = (event) => {
+      if (!rail.contains(event.relatedTarget)) onLeave();
+    };
+    const onManualScroll = () => cancelAnimationFrame(frame);
+
+    nav.scrollTop = 0;
+    rail.addEventListener('pointerenter', onEnter);
+    rail.addEventListener('pointerleave', onLeave);
+    rail.addEventListener('focusout', onFocusOut);
+    nav.addEventListener('wheel', onManualScroll, { passive: true });
+    nav.addEventListener('touchstart', onManualScroll, { passive: true });
+    return () => {
+      stop();
+      rail.removeEventListener('pointerenter', onEnter);
+      rail.removeEventListener('pointerleave', onLeave);
+      rail.removeEventListener('focusout', onFocusOut);
+      nav.removeEventListener('wheel', onManualScroll);
+      nav.removeEventListener('touchstart', onManualScroll);
+    };
+  }, [railRef, navRef]);
+}
+
+const initialOf = (name = '') =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 
 function AccountMenu() {
   const { user, logout } = useAuth();
@@ -152,22 +304,25 @@ function AccountMenu() {
         <>
           <span
             aria-hidden="true"
-            className="flex size-7 items-center justify-center rounded-full bg-sunken text-xs font-semibold text-ink"
+            className="flex size-8 items-center justify-center rounded-full bg-sunken text-xs font-semibold text-ink ring-1 ring-line"
           >
-            {user.fullName.slice(0, 1).toUpperCase()}
+            {initialOf(user.fullName)}
           </span>
-          {/* sr-only on phones keeps the accessible name when only the initial shows */}
-          <span className="sr-only sm:not-sr-only sm:max-w-36 sm:truncate">{user.fullName}</span>
+          {/* sr-only on phones keeps the accessible name when only the initials show */}
+          <span className="sr-only font-medium sm:not-sr-only sm:max-w-40 sm:truncate">
+            {user.fullName}
+          </span>
           <ChevronDown aria-hidden="true" className="size-4 text-muted" />
         </>
       }
-      triggerClassName="inline-flex min-h-10 items-center gap-2 rounded-md px-2 text-sm text-ink hover:bg-hover"
+      triggerClassName="inline-flex min-h-10 items-center gap-2.5 rounded-md pr-2 pl-1 text-sm text-ink transition-colors duration-(--duration-fast) hover:bg-hover aria-expanded:bg-hover"
       items={[
-        { label: 'Profile', to: '/vendor/account' },
-        { label: 'Notifications', to: '/vendor/notifications' },
-        { label: 'Customer storefront', to: '/' },
+        { label: 'Profile', to: '/vendor/account', icon: UserRound },
+        { label: 'Notifications', to: '/vendor/notifications', icon: Bell },
+        { label: 'Customer storefront', to: '/', icon: Store },
         {
           label: 'Sign out',
+          icon: LogOut,
           onSelect: async () => {
             try {
               await logout();
@@ -182,52 +337,82 @@ function AccountMenu() {
 }
 
 /**
- * Vendor workspace (Phase 9D): carbon sidebar with grouped navigation on
- * `lg+`, a compact top bar with page context, notifications and account, and
- * a navigation drawer below `lg`. The customer header/footer never render here.
+ * Vendor workspace (Phase 9D, redesigned in Phase R1): carbon sidebar with
+ * grouped navigation on `lg+` (an icon rail that slides open on hover; motion in
+ * styles/index.css), a compact top bar with the breadcrumb, notifications and account,
+ * and a navigation drawer below `lg`. `data-portal="vendor"` switches the
+ * subtree to the vendor tokens (Geist, vendor radii) — see styles/index.css.
  */
 export default function VendorShell() {
   const { pathname } = useLocation();
   const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const [drawer, setDrawer] = useState(false);
   const context = contextFor(pathname);
+  const railRef = useRef(null);
+  const railNavRef = useRef(null);
+  useRailScroll(railRef, railNavRef);
 
   return (
-    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div
+      data-portal="vendor"
+      className="min-h-dvh bg-canvas text-ink lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]"
+    >
       <a
         href="#vendor-main"
-        className="sr-only z-50 bg-lime px-4 py-2 text-sm font-medium text-carbon focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="sr-only z-50 rounded-md bg-brand px-4 py-2 text-sm font-medium text-on-brand focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
 
+      {/* The rail always occupies 72px of the grid; its panel slides open over the
+          page on hover or keyboard focus (with a short hover delay, so passing the
+          pointer across it does not flash it open) and closes when left. */}
       <aside
         data-surface="inverse"
         aria-label="Vendor workspace"
-        className="hidden bg-inverse lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col"
+        className="relative z-40 hidden lg:sticky lg:top-0 lg:block lg:h-dvh"
       >
-        <div className="px-6 pt-5 pb-6">
-          <Link
-            to="/vendor"
-            aria-label="rentflow vendor portal"
-            className="inline-block rounded-xs"
+        <div
+          ref={railRef}
+          className="vendor-rail absolute inset-y-0 left-0 flex flex-col overflow-hidden bg-inverse"
+        >
+          <div className="relative h-[4.75rem] shrink-0">
+            <Link
+              to="/vendor"
+              aria-label="rentflow vendor portal"
+              className="absolute top-5 left-[1.125rem] block rounded-md"
+            >
+              <span
+                aria-hidden="true"
+                className="flex size-9 items-center justify-center rounded-md bg-inverse-raised font-display text-lg font-semibold tracking-[-0.04em] text-on-inverse rail-mark"
+              >
+                r<span className="text-brand-mark">.</span>
+              </span>
+              <span className={`absolute top-0 left-1.5 ${RAIL_TEXT}`}>
+                <Wordmark tone="inverse" className="text-[1.375rem] leading-7" />
+              </span>
+            </Link>
+            <p className={`absolute top-12 left-6 text-xs text-on-inverse-muted ${RAIL_TEXT}`}>
+              Vendor portal
+            </p>
+          </div>
+          <nav
+            ref={railNavRef}
+            aria-label="Vendor portal"
+            className="scrollbar-subtle min-h-0 w-60 flex-1 overflow-x-hidden overflow-y-auto px-3 pb-4"
           >
-            <Wordmark tone="inverse" className="text-xl" />
-          </Link>
-          <p className="mt-0.5 text-xs text-on-inverse-muted">Vendor portal</p>
-        </div>
-        <nav aria-label="Vendor portal" className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-          <NavList pathname={pathname} inverse />
-        </nav>
-        <div className="border-t border-line-inverse px-6 py-3 text-on-inverse-muted [&_*]:text-on-inverse-muted">
-          <ApiStatus />
+            <NavList pathname={pathname} rail />
+          </nav>
+          <div className="w-60 shrink-0 px-3 pt-2 pb-4">
+            <ApiStatus variant="panel" className="rail-fit" textClassName="rail-text" />
+          </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-line bg-surface">
-          <div className="flex h-14 items-center gap-3 px-4 sm:px-6 lg:px-8">
-            <div className="lg:hidden">
+          <div className="flex h-15 items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="-ml-2 lg:hidden">
               <IconButton
                 icon={Menu}
                 label="Open navigation"
@@ -238,25 +423,30 @@ export default function VendorShell() {
             <Link to="/vendor" aria-label="rentflow vendor portal home" className="lg:hidden">
               <Wordmark className="text-lg" />
             </Link>
-            <p className="hidden min-w-0 truncate text-sm sm:block">
-              <span className="text-muted">{context.group}</span>
-              {context.label && (
-                <>
-                  <span aria-hidden="true" className="px-1.5 text-line-strong">
-                    /
-                  </span>
-                  <span className="font-medium text-ink">{context.label}</span>
-                </>
-              )}
-            </p>
-            <div className="ml-auto flex items-center gap-1">
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 sm:block">
+              <ol className="flex min-w-0 items-center text-sm">
+                <li className="text-muted">{context.group}</li>
+                {context.label && (
+                  <li className="flex min-w-0 items-center">
+                    <span aria-hidden="true" className="px-2 text-line-strong">
+                      /
+                    </span>
+                    <span aria-current="page" className="truncate font-semibold text-ink">
+                      {context.label}
+                    </span>
+                  </li>
+                )}
+              </ol>
+            </nav>
+            <div className="ml-auto flex items-center gap-1 sm:gap-2">
               <NotificationBell />
+              <span aria-hidden="true" className="hidden h-6 w-px bg-line sm:block" />
               <AccountMenu />
             </div>
           </div>
           <div
             aria-hidden="true"
-            className={`h-0.5 bg-ink transition-opacity ${busy ? 'opacity-100' : 'opacity-0'}`}
+            className={`h-0.5 origin-left bg-brand transition-opacity duration-(--duration-base) ${busy ? 'opacity-100' : 'opacity-0'}`}
           />
         </header>
 

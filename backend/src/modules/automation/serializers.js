@@ -40,6 +40,11 @@ export function waitlistView(e) {
     notifiedAt: e.notifiedAt ?? null,
     notifyCount: e.notifyCount ?? 0,
     fulfilledBy: e.fulfilledBy ?? null,
+    // Batch A: null channels = follows the account's notification preferences.
+    channels: e.channels
+      ? { inApp: true, email: e.channels.email !== false, whatsapp: e.channels.whatsapp === true }
+      : null,
+    expiresAt: e.expiresAt ?? e.startAt,
     history: (e.history ?? []).map((h) => ({ status: h.status, at: h.at, note: h.note })),
     createdAt: e.createdAt,
   };
@@ -115,7 +120,15 @@ export function jobView(j, recipient) {
       errorCode: a.errorCode,
       errorMessage: a.errorMessage,
     })),
-    canRetry: ['failed', 'uncertain'].includes(j.status),
+    // Milestone A/E: verification and recovery messages are never resent by staff.
+    security: j.origin === 'security',
+    // Batch E: Flo WhatsApp replies (text never kept; never resent by staff).
+    conversation: j.origin === 'conversation',
+    canRetry:
+      j.origin !== 'security' &&
+      j.origin !== 'conversation' &&
+      ['failed', 'uncertain'].includes(j.status),
+    canResolve: j.status === 'uncertain',
     // Uncertain jobs may already have reached the recipient: resending needs confirmation.
     retryRequiresConfirmation: j.status === 'uncertain',
     manualRetries: (j.manualRetries ?? []).map((r) => ({
@@ -147,6 +160,9 @@ export function preferencesView(user) {
   const p = user.notificationPreferences ?? {};
   return {
     phone: user.phone ?? null,
+    // Milestone C: WhatsApp is sent only to a confirmed number.
+    phoneVerified: Boolean(user.phone && user.phoneVerifiedAt),
+    phoneVerifiedAt: user.phone ? (user.phoneVerifiedAt ?? null) : null,
     notificationPreferences: {
       emailUpdates: p.emailUpdates !== false,
       emailReminders: p.emailReminders !== false,
@@ -154,6 +170,8 @@ export function preferencesView(user) {
       whatsappOptIn: p.whatsappOptIn === true,
       whatsappOptInAt: p.whatsappOptInAt ?? null,
       whatsappReminders: p.whatsappReminders !== false,
+      whatsappMarketing: p.whatsappMarketing === true,
+      whatsappMarketingAt: p.whatsappMarketingAt ?? null,
     },
   };
 }

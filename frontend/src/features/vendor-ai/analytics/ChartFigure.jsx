@@ -3,7 +3,7 @@ import Button from '../../../components/ui/Button.jsx';
 import DataTable from '../../../components/ui/DataTable.jsx';
 
 /**
- * A chart with its equivalent data table.
+ * A chart with its equivalent data table, framed as one vendor Card (Phase R5).
  *
  * The chart is decorative for assistive technology (aria-hidden); the table is
  * the accessible alternative and is always in the DOM. Collapsed, it sits in a
@@ -30,17 +30,22 @@ export default function ChartFigure({
     row[key] === null || row[key] === undefined ? '—' : fmt ? fmt(row[key]) : row[key];
 
   return (
-    <figure aria-labelledby={titleId} className="relative min-w-0 space-y-3">
+    <figure
+      aria-labelledby={titleId}
+      className="relative min-w-0 space-y-3 rounded-xl border border-line bg-surface p-4 shadow-card sm:p-5"
+    >
       <figcaption>
-        <p id={titleId} className="type-label text-ink">
+        <p id={titleId} className="text-base leading-6 font-semibold tracking-[-0.01em] text-ink">
           {title}
         </p>
         {description && (
-          <p className="mt-0.5 max-w-reading type-caption text-muted">{description}</p>
+          <p className="mt-0.5 max-w-reading text-[0.8125rem] leading-5 text-muted">
+            {description}
+          </p>
         )}
       </figcaption>
       {empty ? (
-        <p className="border border-dashed border-line-strong/60 px-4 py-8 text-center text-sm text-muted">
+        <p className="rounded-lg border border-dashed border-line-strong/60 px-4 py-8 text-center text-sm text-muted">
           {emptyText ?? 'No activity in this period.'}
         </p>
       ) : (

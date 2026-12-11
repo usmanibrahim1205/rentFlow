@@ -4,7 +4,7 @@ import { useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
-import SelectField from '../../components/form/SelectField.jsx';
+import QuantityStepper from '../../components/form/QuantityStepper.jsx';
 import Button from '../../components/ui/Button.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { useToast } from '../../components/ui/toast.js';
@@ -12,14 +12,21 @@ import { formatPKR } from '../../lib/format.js';
 import { checkPeriod } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import NotFoundPage from '../../pages/NotFoundPage.jsx';
+import { categoryIcon } from '../catalog/categoryIcons.js';
+import ProductGallery from '../catalog/ProductGallery.jsx';
 import ProductImage from '../catalog/ProductImage.jsx';
+import SaveButton from '../catalog/SaveButton.jsx';
+import { packageCategories } from './packageCategories.js';
+import RecentlyViewedSection from '../browsing/RecentlyViewedSection.jsx';
+import ListingReviews from '../reviews/ListingReviews.jsx';
+import ShopCard from '../reviews/ShopCard.jsx';
+import { useRecordView } from '../browsing/useRecentlyViewed.js';
 import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
+import AvailabilityCalendar from './AvailabilityCalendar.jsx';
 import PeriodPicker from './PeriodPicker.jsx';
 import QuoteSummary, { AvailabilityLine } from './QuoteSummary.jsx';
 import { rentalApi } from './rental.api.js';
 import { useRentalCart } from './RentalCartContext.js';
-
-const QUANTITIES = [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }));
 
 /**
  * Package rental controls: the same authoritative quote as the cart, with the
@@ -61,27 +68,11 @@ function PackageRentPanel({ pkg }) {
   const blocked = quote ? quote.availability.filter((a) => !a.available) : [];
 
   return (
-    <section aria-labelledby="rent-package-heading" className="border border-line bg-surface">
-      <div className="border-b border-line px-5 py-4">
-        <h2 id="rent-package-heading" className="type-section">
-          Rent this package
-        </h2>
-        <dl className="mt-3 grid grid-cols-2 gap-4 text-sm">
-          <div>
-            <dt className="type-caption text-muted">Per day (sum of items)</dt>
-            <dd className="mt-0.5 text-lg font-semibold tabular-nums">
-              {formatPKR(pkg.pricing.dailyRateTotal)}
-            </dd>
-          </div>
-          <div>
-            <dt className="type-caption text-muted">Refundable deposits</dt>
-            <dd className="mt-0.5 text-lg font-semibold tabular-nums">
-              {formatPKR(pkg.pricing.securityDepositTotal)}
-            </dd>
-          </div>
-        </dl>
-      </div>
-      <div className="space-y-5 px-5 py-5">
+    <section aria-labelledby="rent-package-heading" className="space-y-4">
+      <h2 id="rent-package-heading" className="text-[0.9375rem] font-bold text-ink">
+        Rent this package
+      </h2>
+      <div className="rounded-lg border border-linen bg-porcelain p-3.5 sm:p-4">
         <PeriodPicker
           period={cart.period}
           onChange={(change) => {
@@ -89,70 +80,90 @@ function PackageRentPanel({ pkg }) {
             setResult(null);
           }}
         />
-        <div className="flex flex-wrap items-end gap-3">
-          <SelectField
-            label="Quantity"
-            className="w-24"
-            options={QUANTITIES}
-            value={quantity}
-            onChange={(event) => {
-              setQuantity(Number(event.target.value));
-              setResult(null);
-            }}
-          />
-          <Button
-            variant="secondary"
-            className="flex-1"
-            disabled={!period.valid}
-            loading={checking}
-            loadingLabel="Checking…"
-            onClick={check}
-          >
-            Check availability
-          </Button>
-        </div>
-        {!period.valid && (
-          <p className="text-xs text-muted">
-            Choose pickup and return times to check every item and see the exact price (including
-            any hourly pricing).
-          </p>
-        )}
-        {result?.error && <FormMessage>{result.error.message}</FormMessage>}
-        {quote && (
-          <div role="status" className="space-y-3 bg-canvas px-4 py-3">
-            {quote.available ? (
-              <p className="flex items-start gap-2 text-sm font-medium text-success-ink">
-                <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                Every item in this package is available for these dates
-              </p>
-            ) : (
-              <>
-                <p className="text-sm font-medium text-danger-ink">
-                  The complete package can’t be reserved for these dates —{' '}
-                  {blocked.length === 1 ? 'one item is' : `${blocked.length} items are`} not
-                  available:
-                </p>
-                <ul className="space-y-1">
-                  {blocked.map((a) => (
-                    <li key={a.equipment.slug}>
-                      <AvailabilityLine availability={a} name={a.equipment.name} />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <QuoteSummary pricing={quote.pricing} />
-            {!quote.available && (
-              <div className="border-t border-line pt-3">
-                <JoinWaitlistButton selection={selection} />
-              </div>
-            )}
+        <details open className="group mt-4 border-t border-linen pt-3">
+          <summary className="cursor-pointer text-sm font-semibold text-forest underline-offset-4 hover:underline">
+            Availability calendar
+          </summary>
+          <div className="mt-3">
+            <AvailabilityCalendar
+              kind="package"
+              slug={pkg.slug}
+              quantity={quantity}
+              period={cart.period}
+              onSelectPeriod={(next) => {
+                cart.setPeriod(next);
+                setResult(null);
+              }}
+            />
           </div>
-        )}
-        <div className="space-y-3">
+        </details>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <QuantityStepper
+          max={5}
+          value={quantity}
+          onChange={(next) => {
+            setQuantity(next);
+            setResult(null);
+          }}
+        />
+        <Button
+          variant="secondary"
+          className="min-h-10 rounded-lg border-linen bg-porcelain max-[380px]:w-full"
+          disabled={!period.valid}
+          loading={checking}
+          loadingLabel="Checking…"
+          onClick={check}
+        >
+          Check availability
+        </Button>
+      </div>
+      {!period.valid && (
+        <p className="text-xs text-muted">
+          Choose pickup and return times to check every item and see the exact price (including any
+          hourly pricing).
+        </p>
+      )}
+      {result?.error && <FormMessage>{result.error.message}</FormMessage>}
+      {quote && (
+        <div
+          role="status"
+          className="animate-overlay-in space-y-3 rounded-lg border border-linen bg-porcelain px-4 py-3"
+        >
+          {quote.available ? (
+            <p className="flex items-start gap-2 text-sm font-medium text-success-ink">
+              <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              Every item in this package is available for these dates
+            </p>
+          ) : (
+            <>
+              <p className="text-sm font-medium text-danger-ink">
+                The complete package can’t be reserved for these dates —{' '}
+                {blocked.length === 1 ? 'one item is' : `${blocked.length} items are`} not
+                available:
+              </p>
+              <ul className="space-y-1">
+                {blocked.map((a) => (
+                  <li key={a.equipment.slug}>
+                    <AvailabilityLine availability={a} name={a.equipment.name} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <QuoteSummary pricing={quote.pricing} />
+          {!quote.available && (
+            <div className="border-t border-line pt-3">
+              <JoinWaitlistButton selection={selection} />
+            </div>
+          )}
+        </div>
+      )}
+      <div className="space-y-3">
+        <div className="flex gap-2.5">
           <Button
             size="lg"
-            className="w-full"
+            className="flex-1 rounded-lg"
             disabled={quote ? !quote.available : false}
             onClick={() => {
               cart.addPackage(
@@ -171,16 +182,17 @@ function PackageRentPanel({ pkg }) {
           >
             Add package to rental
           </Button>
-          {added && (
-            <Link
-              to="/rental"
-              className="flex min-h-10 items-center justify-center gap-2 text-sm font-medium text-ink underline underline-offset-4"
-            >
-              Added — choose dates and review ({cart.count})
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-          )}
+          <SaveButton kind="package" slug={pkg.slug} name={pkg.name} variant="outline" />
         </div>
+        {added && (
+          <Link
+            to="/rental"
+            className="flex min-h-10 items-center justify-center gap-2 text-sm font-medium text-ink underline underline-offset-4"
+          >
+            Added — choose dates and review ({cart.count})
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        )}
       </div>
     </section>
   );
@@ -193,6 +205,7 @@ export default function PackagePage() {
     (signal) => rentalApi.package(slug, { signal }).then((r) => r.package),
     `package:${slug}`,
   );
+  useRecordView('package', resource.data?.slug, resource.status === 'success');
 
   if (resource.status === 'loading') return <LoadingState label="Loading package" />;
   if (resource.status === 'error') {
@@ -205,77 +218,140 @@ export default function PackagePage() {
   }
   const pkg = resource.data;
   const unitCount = pkg.components.reduce((sum, c) => sum + c.quantity, 0);
+  const photos = pkg.components
+    .filter((c) => c.equipment.primaryImage)
+    .map((c) => c.equipment.primaryImage);
+  const categories = packageCategories(pkg);
 
   return (
-    <article className="pt-6 pb-4 sm:pt-8">
+    <article className="pt-3 pb-4 sm:pt-5">
       <nav aria-label="Breadcrumb">
-        <ol className="flex flex-wrap items-center gap-1 text-sm text-muted">
+        <ol className="flex flex-wrap items-center gap-1 text-[0.8125rem] text-muted [&_a]:inline-flex [&_a]:items-center max-lg:[&_a]:min-h-10">
           <li>
-            <Link to="/packages" className="underline-offset-4 hover:text-ink hover:underline">
+            <Link
+              to="/packages"
+              className="rounded-xs underline-offset-4 hover:text-ink hover:underline"
+            >
               Packages
             </Link>
           </li>
           <li aria-hidden="true">
             <ChevronRight className="size-3.5" />
           </li>
-          <li aria-current="page" className="text-ink-soft">
+          <li aria-current="page" className="min-w-0 truncate text-ink-soft">
             {pkg.name}
           </li>
         </ol>
       </nav>
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:gap-16">
+      <div className="mt-3 grid gap-6 sm:mt-4 md:gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,0.72fr)_minmax(0,1fr)] lg:gap-10">
+        <div className="w-full min-w-0 max-lg:mx-auto max-lg:max-w-lg lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start">
+          <ProductGallery images={photos} name={pkg.name} />
+        </div>
+
         <div className="min-w-0">
-          <p className="type-overline text-muted">
+          <p className="text-[0.8125rem] font-semibold text-ink-soft">
             Package · {unitCount} item{unitCount === 1 ? '' : 's'}
           </p>
-          <h1 className="mt-2 type-headline break-words">{pkg.name}</h1>
+          <h1 className="mt-0.5 font-manrope text-[1.625rem] leading-tight font-bold tracking-[-0.02em] break-words text-ink sm:text-[2rem]">
+            {pkg.name}
+          </h1>
           {pkg.description && (
-            <p className="mt-4 max-w-reading whitespace-pre-line text-ink-soft">
+            <p className="mt-2 max-w-reading text-[0.9375rem] whitespace-pre-line text-ink-soft">
               {pkg.description}
             </p>
           )}
-
-          <section aria-labelledby="included-heading" className="mt-10">
-            <h2 id="included-heading" className="type-section">
-              Included equipment
-            </h2>
-            <ul className="mt-4 grid gap-x-6 gap-y-8 min-[480px]:grid-cols-2">
-              {pkg.components.map((c) => (
-                <li key={c.equipment.slug} className="group relative">
-                  <ProductImage
-                    image={c.equipment.primaryImage}
-                    alt={c.equipment.name}
-                    sizes="(min-width: 1024px) 25vw, 50vw"
-                  />
-                  <div className="mt-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link
-                        to={`/equipment/${c.equipment.slug}`}
-                        className="font-medium after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4"
-                      >
-                        {c.equipment.name}
-                      </Link>
-                      {(c.equipment.brand || c.equipment.model) && (
-                        <p className="text-xs text-muted">
-                          {[c.equipment.brand, c.equipment.model].filter(Boolean).join(' · ')}
-                        </p>
-                      )}
-                    </div>
-                    <span className="shrink-0 rounded-xs bg-sunken px-2 py-0.5 text-sm font-medium tabular-nums">
-                      × {c.quantity}
-                    </span>
-                  </div>
-                </li>
-              ))}
+          {categories.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Includes">
+              {categories.map((category) => {
+                const Icon = categoryIcon(category);
+                return (
+                  <li
+                    key={category.slug}
+                    className="inline-flex items-center gap-1 rounded-md border border-linen bg-porcelain px-2 py-1 text-xs font-medium text-ink-soft"
+                  >
+                    <Icon aria-hidden="true" strokeWidth={1.8} className="size-3.5" />
+                    {category.name}
+                  </li>
+                );
+              })}
             </ul>
-          </section>
-        </div>
+          )}
+          <dl className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <div>
+              <dt className="sr-only">Per day (sum of items)</dt>
+              <dd className="text-[1.75rem] leading-none font-bold tracking-[-0.02em] text-ink tabular-nums">
+                {formatPKR(pkg.pricing.dailyRateTotal)}
+                <span className="ml-1 text-sm font-medium tracking-normal text-muted">/ day</span>
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-1.5 text-[0.8125rem]">
+              <dt className="text-muted">Refundable deposits</dt>
+              <dd className="font-semibold text-ink tabular-nums">
+                {formatPKR(pkg.pricing.securityDepositTotal)}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-1.5 text-xs text-muted">
+            The daily price is the sum of the items — no bundle pricing.
+          </p>
 
-        <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <PackageRentPanel pkg={pkg} />
+          <div className="mt-5 border-t border-linen pt-5">
+            <PackageRentPanel pkg={pkg} />
+          </div>
+          <div className="mt-5">
+            <ShopCard context={{ kind: 'package', slug: pkg.slug }} about={pkg.name} />
+          </div>
         </div>
       </div>
+
+      <section aria-labelledby="included-heading" className="mt-8 sm:mt-10">
+        <h2 id="included-heading" className="text-lg font-bold text-ink">
+          Included equipment
+        </h2>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {pkg.components.map((c) => (
+            <li
+              key={c.equipment.slug}
+              className="group relative grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-lg border border-linen bg-sf-card p-2 transition-[border-color,box-shadow] duration-300 hover:border-sf-line-hover hover:shadow-card-hover"
+            >
+              <ProductImage
+                image={c.equipment.primaryImage}
+                alt={c.equipment.name}
+                fit="contain"
+                sizes="88px"
+                className="rounded-md bg-sf-well [&_span]:hidden"
+              />
+              <div className="min-w-0 pr-1">
+                {c.equipment.category && (
+                  <p className="text-[0.6875rem] font-medium text-muted">
+                    {c.equipment.category.name}
+                  </p>
+                )}
+                <Link
+                  to={`/equipment/${c.equipment.slug}`}
+                  className="line-clamp-2 rounded-xs text-sm leading-snug font-semibold text-ink after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4"
+                >
+                  {c.equipment.name}
+                </Link>
+                {(c.equipment.brand || c.equipment.model) && (
+                  <p className="truncate text-xs text-muted">
+                    {[c.equipment.brand, c.equipment.model].filter(Boolean).join(' · ')}
+                  </p>
+                )}
+                <span className="mt-1 inline-block rounded-md bg-sf-lime-soft px-1.5 py-0.5 text-xs font-bold text-forest tabular-nums">
+                  × {c.quantity}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <ListingReviews kind="package" slug={pkg.slug} className="mt-10 border-t border-linen pt-8" />
+      <RecentlyViewedSection
+        exclude={{ kind: 'package', slug: pkg.slug }}
+        className="mt-10 border-t border-linen pt-8"
+      />
     </article>
   );
 }

@@ -1,0 +1,126 @@
+{
+  "version": "2026-12-10.2",
+  "description": "n8n event routing (automation Phase 2). One row per existing external customer communication event, from backend/src/modules/automation/planner.js ROUTES (customer route, not in-app only). The template is the one RentFlow allows for the event; channels preserve current behaviour (email and WhatsApp, each still filtered by RentFlow for consent, audience, suppression, channel switches and relevance). In-app notifications and vendor routes stay in RentFlow and are not listed here. Batch B adds extension.revised and extension.rejected (email and WhatsApp) and document.issued (email only: documents are downloaded from the account, never sent over WhatsApp). extension.requested is a vendor route and stays in RentFlow. Batch C adds message.unread (email only, delayed and suppressed by RentFlow once the conversation is read; never the message text). Review and vendor message notifications are in-app only and stay in RentFlow.",
+  "rules": [
+    {
+      "eventType": "reservation.created",
+      "template": "reservation_received",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reservation.confirmed",
+      "template": "reservation_confirmed",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reservation.rejected",
+      "template": "reservation_rejected",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reservation.cancelled",
+      "template": "reservation_cancelled",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reservation.expired",
+      "template": "hold_expired",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.ready",
+      "template": "ready_for_pickup",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.checked_out",
+      "template": "checkout_confirmation",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.extended",
+      "template": "extension_confirmation",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.overdue",
+      "template": "overdue_reminder",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.unit_returned",
+      "template": "return_acknowledgement",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.returned",
+      "template": "return_acknowledgement",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.completed",
+      "template": "rental_completed",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.recorded",
+      "template": "payment_received",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "charges.approved",
+      "template": "charges_approved",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "deposit.settled",
+      "template": "deposit_settled",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reminder.pickup",
+      "template": "pickup_reminder",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reminder.return",
+      "template": "return_reminder",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reminder.overdue",
+      "template": "overdue_reminder",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "reminder.settlement",
+      "template": "payment_reminder",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "waitlist.available",
+      "template": "waitlist_available",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "extension.revised",
+      "template": "extension_revised",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "extension.rejected",
+      "template": "extension_rejected",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "document.issued",
+      "template": "document_issued",
+      "channels": ["email"]
+    },
+    {
+      "eventType": "message.unread",
+      "template": "message_unread",
+      "channels": ["email"]
+    }
+  ]
+}

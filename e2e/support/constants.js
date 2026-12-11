@@ -2,6 +2,10 @@
 export const E2E_API_PORT = 5100;
 export const E2E_WEB_PORT = 5174;
 export const E2E_CONTROL_PORT = 5101; // test-only control server (hold expiry)
+// Test-only stand-in for the Gemini API (Settings → AI configuration connection tests).
+export const E2E_FAKE_GEMINI_PORT = 5102;
+// Keys the fake Gemini accepts start with this prefix; anything else is "API key not valid".
+export const E2E_FAKE_GEMINI_KEY_PREFIX = 'AIzaE2E-accepted-';
 export const E2E_API_URL = `http://localhost:${E2E_API_PORT}/api/v1`;
 export const E2E_WEB_URL = `http://localhost:${E2E_WEB_PORT}`;
 

@@ -1,0 +1,169 @@
+{
+  "phase": 4,
+  "kind": "controlled live Brevo verification (isolated environment)",
+  "startedAt": "2026-12-08T19:15:09.205Z",
+  "recipientHash": "669a047b45e5",
+  "senderHash": "5b065abd0a6c",
+  "checks": [
+    {
+      "label": "Brevo key entered by the operator in n8n (encrypted store)",
+      "pass": true
+    },
+    {
+      "label": "live customer allowlisted; live list = exactly one address",
+      "pass": true
+    },
+    {
+      "label": "Brevo accepted the request (message id recorded)",
+      "pass": true,
+      "detail": {
+        "status": "delivered",
+        "provider": "brevo",
+        "environment": "live",
+        "attempts": 1,
+        "providerCalls": 1,
+        "policy": "brevo_live",
+        "providerMessageId": "202612…",
+        "providerStatus": "accepted",
+        "confirmedDeliveredAt": null,
+        "lastError": null,
+        "suppressedReason": ""
+      }
+    },
+    {
+      "label": "recorded as LIVE via api.brevo.com",
+      "pass": true
+    },
+    {
+      "label": "provider status is \"accepted\", not delivered (message id ≠ delivery proof)",
+      "pass": true
+    },
+    {
+      "label": "live policy: brevo_live (no automatic resend of ambiguous outcomes)",
+      "pass": true
+    },
+    {
+      "label": "exactly one provider call",
+      "pass": true
+    },
+    {
+      "label": "template reservation_received v1",
+      "pass": true
+    },
+    {
+      "label": "simulator received no e-mail (the real API was used)",
+      "pass": true
+    },
+    {
+      "label": "allowlisted but unauthorised live recipient refused, Brevo never called",
+      "pass": true,
+      "detail": {
+        "status": "suppressed",
+        "provider": null,
+        "environment": null,
+        "attempts": 1,
+        "providerCalls": 0,
+        "policy": null,
+        "providerMessageId": null,
+        "providerStatus": null,
+        "confirmedDeliveredAt": null,
+        "lastError": null,
+        "suppressedReason": "LIVE_RECIPIENT_NOT_AUTHORIZED"
+      }
+    },
+    {
+      "label": "re-push + sweep: still one job and one provider call",
+      "pass": true,
+      "detail": {
+        "pushStatus": 202,
+        "jobs": [
+          {
+            "status": "delivered",
+            "provider": "brevo",
+            "environment": "live",
+            "attempts": 1,
+            "providerCalls": 1,
+            "policy": "brevo_live",
+            "providerMessageId": "202612…",
+            "providerStatus": "accepted",
+            "confirmedDeliveredAt": null,
+            "lastError": null,
+            "suppressedReason": ""
+          }
+        ]
+      }
+    },
+    {
+      "label": "SIMULATED webhook (Brevo format, bracketed id) → delivered; duplicate and older event ignored",
+      "pass": true,
+      "detail": {
+        "statuses": [
+          200,
+          200,
+          200
+        ],
+        "receipts": [
+          "delivered",
+          "accepted"
+        ]
+      }
+    },
+    {
+      "label": "webhook with a wrong token refused by n8n",
+      "pass": true,
+      "detail": 403
+    },
+    {
+      "label": "exactly one live e-mail in this run",
+      "pass": true,
+      "detail": 1
+    },
+    {
+      "label": "Express sender delivered nothing",
+      "pass": true
+    },
+    {
+      "label": "no Brevo API key in n8n DB/WAL, execution data, n8n log or RentFlow DB",
+      "pass": true,
+      "detail": {
+        "scanned": [
+          "database.sqlite",
+          "database.sqlite-shm",
+          "database.sqlite-wal"
+        ],
+        "hits": []
+      }
+    }
+  ],
+  "liveJob": {
+    "status": "delivered",
+    "provider": "brevo",
+    "environment": "live",
+    "attempts": 1,
+    "providerCalls": 1,
+    "policy": "brevo_live",
+    "providerMessageId": "202612…",
+    "providerStatus": "accepted",
+    "confirmedDeliveredAt": null,
+    "lastError": null,
+    "suppressedReason": ""
+  },
+  "unauthorisedJob": {
+    "status": "suppressed",
+    "provider": null,
+    "environment": null,
+    "attempts": 1,
+    "providerCalls": 0,
+    "policy": null,
+    "providerMessageId": null,
+    "providerStatus": null,
+    "confirmedDeliveredAt": null,
+    "lastError": null,
+    "suppressedReason": "LIVE_RECIPIENT_NOT_AUTHORIZED"
+  },
+  "finishedAt": "2026-12-08T19:19:09.532Z",
+  "summary": {
+    "checks": 16,
+    "passed": 16
+  }
+}
