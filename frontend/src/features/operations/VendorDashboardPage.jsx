@@ -398,7 +398,6 @@ function OperationsCard({ counts: c }) {
             <ActionRow
               key={row.key}
               to={row.to}
-              label={`${row.title}: ${row.value}`}
               leading={
                 <IconTile
                   icon={row.icon}

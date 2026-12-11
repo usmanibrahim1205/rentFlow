@@ -156,7 +156,7 @@ describe('vendor shell', () => {
       expect(screen.queryByRole('navigation', { name: 'Vendor navigation' })).toBeNull(),
     );
     // Stock summary shows only counts the API reports.
-    expect(await screen.findByRole('link', { name: 'Without available units: 1' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: /^Without available units 1\b/ })).toBeTruthy();
     expect(screen.getByText('Units retired')).toBeTruthy();
     expect(screen.queryByText(/in rental custody/i)).toBeNull();
   });

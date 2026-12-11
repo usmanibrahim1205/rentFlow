@@ -306,7 +306,7 @@ describe('stock summary (R4)', () => {
     expect(screen.getByTestId('kpi-retired').textContent).toBe('1');
     expect(screen.getByTestId('kpi-active-equipment').textContent).toBe('7');
     expect(
-      screen.getByRole('link', { name: 'Without available units: 2' }).getAttribute('href'),
+      screen.getByRole('link', { name: /^Without available units 2\b/ }).getAttribute('href'),
     ).toBe('/vendor/inventory?stock=unavailable');
     expect(screen.getByTestId('kpi-active-categories').textContent).toBe('4');
     expect(screen.getByTestId('kpi-archived-categories').textContent).toBe('2');
@@ -317,7 +317,7 @@ describe('stock summary (R4)', () => {
     expect(distribution.textContent).toMatch(/Retired\s*1/);
     expect(distribution.textContent).toMatch(/12/);
     expect(screen.getByText(/not guaranteed availability for any particular dates/)).toBeTruthy();
-    expect(await screen.findByRole('link', { name: 'Awaiting confirmation: 3' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: /^Awaiting confirmation 3\b/ })).toBeTruthy();
   });
 
   it('handles an empty inventory and a failed summary', async () => {
