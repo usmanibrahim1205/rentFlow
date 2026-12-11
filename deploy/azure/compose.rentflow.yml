@@ -28,6 +28,8 @@ services:
       - '127.0.0.1:5000:5000'
     volumes:
       # Persistent, private: catalogue images and protected evidence. Back up (docs/BATCH-F-REPORT.md §14).
+      # The image runs as user `node` (uid 1000) with a read-only root: create the host folder first
+      # with `sudo install -d -o 1000 -g 1000 -m 750 /srv/rentflow/data/uploads`.
       - /srv/rentflow/data/uploads:/data/uploads
     networks: [infra]
     healthcheck:

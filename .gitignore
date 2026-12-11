@@ -11,6 +11,12 @@ build/
 .env
 .env.*
 !.env.example
+# Batch F: the Cloudflare Pages build mode file holds only the PUBLIC API base URL (no secret);
+# it must be in git so a Pages build from the repository targets https://api.rentflow.software.
+!frontend/.env.pages
+# Batch F: the real Azure env files hold production secrets and stay on the VM only.
+deploy/azure/rentflow.azure.env
+deploy/azure/compose.env
 
 # Logs
 logs/
