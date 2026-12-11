@@ -160,6 +160,18 @@ describe('backup and restore', () => {
       .map((i) => i.name)
       .sort();
     expect(restoredIdx).toEqual(sourceIdx);
+    // Batch F closure (indexes are now rebuilt in one createIndexes per collection): every
+    // collection's full index definitions — keys, unique, partial filters, TTL — match.
+    const definitions = async (database, name) =>
+      (await database.collection(name).indexes())
+        // eslint-disable-next-line no-unused-vars
+        .map(({ v, ns, ...spec }) => spec)
+        .sort((x, y) => x.name.localeCompare(y.name));
+    for (const c of backup.manifest.collections) {
+      expect(await definitions(target, c.name), c.name).toEqual(
+        await definitions(mongoose.connection.db, c.name),
+      );
+    }
 
     // Files are byte-identical.
     for (const area of ['equipment', 'evidence']) {
