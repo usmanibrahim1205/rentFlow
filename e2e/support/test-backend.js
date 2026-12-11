@@ -51,8 +51,11 @@ const env = loadEnv({
   JWT_SECRET: 'e2e-only-jwt-secret-0123456789abcdef0123456789',
   CSRF_SECRET: 'e2e-only-csrf-secret-0123456789abcdef012345678',
   REGISTER_RATE_LIMIT_MAX: '100',
-  // Every e2e request comes from one IP; keep the global limit out of the way.
-  API_RATE_LIMIT_MAX: '10000',
+  // Every e2e request comes from one IP; keep the global limit out of the way. Batch F closure:
+  // with every step running again, the full suite used ~7,100 requests in the 15 minutes before
+  // the six-width route matrix (~300 page loads), which then hit 429s at 10,000. The limiter's
+  // own behaviour is covered by the backend suite (securityAdversarial, auth).
+  API_RATE_LIMIT_MAX: '100000',
   UPLOAD_DIR: uploadDir,
   // Phase 6: capture providers only — automated tests never send real messages.
   EMAIL_PROVIDER: 'capture',

@@ -118,8 +118,8 @@ test.describe.serial('automation, notifications and waitlist', () => {
     await setPeriod(bob, P1);
     await bob.getByRole('button', { name: 'Check availability' }).click();
     await expect(bob.getByText('Fully booked for these dates')).toBeVisible();
-    await bob.getByRole('button', { name: 'Join waitlist' }).click();
-    await expect(bob.getByText(/You’re on the waitlist/)).toBeVisible();
+    await bob.getByRole('button', { name: 'Notify me when available' }).click();
+    await expect(bob.getByText(/Alert set. We’ll notify you/)).toBeVisible();
     await bob.goto('/account/waitlist');
     await expect(bob.getByTestId('waitlist-entry')).toHaveCount(1);
     await expect(bob.getByText('Waiting', { exact: true })).toBeVisible();
@@ -166,8 +166,8 @@ test.describe.serial('automation, notifications and waitlist', () => {
     }
     await bob.goto('/rental');
     await expect(bob.getByText(/Not everything is available for these dates/)).toBeVisible();
-    await bob.getByRole('button', { name: 'Join waitlist' }).click();
-    await expect(bob.getByText(/You’re on the waitlist/)).toBeVisible();
+    await bob.getByRole('button', { name: 'Notify me when available' }).click();
+    await expect(bob.getByText(/Alert set. We’ll notify you/)).toBeVisible();
 
     // Only the camera is released; the light is still booked.
     await alice.goto(`/account/reservations/${camRef}`);

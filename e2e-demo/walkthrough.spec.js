@@ -191,7 +191,7 @@ test.describe
       customer.getByText(/deterministic mock assistant, not a real AI model/),
     ).toBeVisible();
     await customer.getByLabel('Message the assistant').fill('I need a camera for a wedding');
-    await customer.getByRole('button', { name: 'Send' }).click();
+    await customer.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(
       customer.getByText('Test assistant — deterministic mock, not real AI').last(),
     ).toBeVisible();

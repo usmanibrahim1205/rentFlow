@@ -80,7 +80,11 @@ export async function createEquipment(
     await page.getByRole('link', { name: 'Add unit' }).first().click();
     await page.getByLabel('Asset code').fill(code);
     await page.getByRole('button', { name: 'Add unit' }).click();
-    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    // Batch F closure: wait for the save to finish and return to the equipment page. The form's
+    // own heading ("Add a unit of <name>") also matched a substring name, so the old wait passed
+    // before the unit was saved and the next navigation could cancel the request.
+    await expect(page).not.toHaveURL(/\/units\/new$/);
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
   }
   return slug;
 }
@@ -90,7 +94,7 @@ export async function reserve(page, slug, period, quantity = 1) {
   await page.goto(`/equipment/${slug}`);
   await page.getByLabel('Pickup').fill(period.start);
   await page.getByLabel('Return').fill(period.end);
-  if (quantity > 1) await page.getByLabel('Quantity').selectOption(String(quantity));
+  if (quantity > 1) await page.getByRole('spinbutton', { name: 'Quantity' }).fill(String(quantity));
   await page.getByRole('button', { name: 'Check availability' }).click();
   await page.getByRole('button', { name: 'Add to rental' }).click();
   await page.getByRole('link', { name: /Review rental/ }).click();
