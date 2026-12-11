@@ -117,8 +117,9 @@ describe('customer shell', () => {
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual([
       'My reservations',
+      'Wishlist',
       'Notifications',
-      'Waitlist',
+      'Availability alerts',
       'Support',
       'Profile',
       'Sign out',
@@ -158,15 +159,19 @@ describe('homepage', () => {
     expect(screen.getByRole('link', { name: 'Browse packages' }).getAttribute('href')).toBe(
       '/packages',
     );
-    const selection = screen.getByRole('heading', { name: 'Explore equipment' }).closest('section');
+    const selection = screen
+      .getByRole('heading', { name: 'Your next creative setup.' })
+      .closest('section');
     expect(
       (await within(selection).findByRole('link', { name: 'Sony A7 IV' })).getAttribute('href'),
     ).toBe('/equipment/sony-a7-iv');
     expect((await screen.findByRole('link', { name: 'Interview kit' })).getAttribute('href')).toBe(
       '/packages/interview-kit',
     );
-    const steps = screen.getByRole('heading', { name: 'Three steps to set' }).closest('section');
+    const steps = screen.getByRole('heading', { name: 'From idea to reality.' }).closest('section');
     expect(within(steps).getByText(/The rental team confirms it/)).toBeTruthy();
+    expect(within(steps).getByText(/nothing is charged online/)).toBeTruthy();
+    expect(within(steps).getByText(/deposit is settled after the return inspection/)).toBeTruthy();
   });
 
   it('does not offer the assistant when AI is disabled for a signed-in customer', async () => {
@@ -273,7 +278,7 @@ describe('equipment details', () => {
     expect(within(status).getByText('Rental charges')).toBeTruthy();
     expect(within(status).getByText('Refundable deposit')).toBeTruthy();
     expect(within(status).getByText('Total payable')).toBeTruthy();
-    expect(within(status).getByRole('button', { name: 'Join waitlist' })).toBeTruthy();
+    expect(within(status).getByRole('button', { name: 'Notify me when available' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add to rental' }).disabled).toBe(true);
     expect(screen.getByRole('link', { name: 'Find alternatives' }).getAttribute('href')).toBe(
       '/assistant',
@@ -315,7 +320,7 @@ describe('package details', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Check availability' }));
     expect(await screen.findByText(/complete package can’t be reserved/)).toBeTruthy();
     expect(screen.getByText('Only 1 available for these dates')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Sign in to join the waitlist' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in to get an availability alert' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add package to rental' }).disabled).toBe(true);
     expect(bodyOf(callsTo(fetchMock, 'POST /catalog/quotes')[0])).toMatchObject({
       items: [],
@@ -353,7 +358,7 @@ describe('rental cart and submission', () => {
 
     expect(await screen.findByText(/Not everything is available for these dates/)).toBeTruthy();
     expect(screen.getByText('Not available in this quantity for your dates')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Join waitlist' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Notify me when available' })).toBeTruthy();
     expect(
       screen.getByRole('link', { name: 'Find alternatives to Sony A7 IV' }).getAttribute('href'),
     ).toBe('/assistant');

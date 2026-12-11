@@ -26,7 +26,7 @@ import { createUser } from '../src/modules/users/users.service.js';
 import { op } from '../src/utils/query.js';
 import { testDatabaseUri } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
-import { createAutomationApp, SERVICE_TOKEN } from './automationHelpers.js';
+import { createAutomationApp, SERVICE_TOKEN, useDeliveryOwner } from './automationHelpers.js';
 import { confirmedRental, HOUR } from './lifecycleHelpers.js';
 import {
   at,
@@ -222,6 +222,7 @@ describe('worker concurrency (in-process)', () => {
 
   it('duplicate n8n delivery results are accepted exactly once', async () => {
     const n8nCtx = await createAutomationApp({ DELIVERY_OWNER: 'n8n' });
+    await useDeliveryOwner('n8n', n8nCtx.env);
     const [job] = await makeJobs(1, 'n8ndup');
     await NotificationJob.updateOne({ _id: job._id }, { $set: { owner: 'n8n' } });
     const signed = (method, url, body) => {
@@ -250,6 +251,7 @@ describe('worker concurrency (in-process)', () => {
     expect(results.filter((r) => r.body.duplicate)).toHaveLength(4);
     const current = await NotificationJob.findById(job._id).lean();
     expect(current.attempts).toHaveLength(1);
+    await useDeliveryOwner('express', n8nCtx.env);
     await n8nCtx.cleanup();
   });
 });

@@ -1,0 +1,846 @@
+{
+  "id": "RfS1RentflowApi0",
+  "name": "RentFlow S1 · rentflow-api (signed v2 requests)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0028-0000-4000-8000-000000000000",
+      "name": "Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n-0029-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0001-0000-4000-8000-000000000000",
+      "name": "Prepare request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // Validates the call and serialises the body ONCE: these exact bytes are signed and sent.\n      const input = $('Input').item.json;\n      const settings = $json;\n      const method = String(input.method || '').toUpperCase();\n      const path = String(input.path || '');\n      const scope = ['receipts', 'conversation'].includes(input.scope) ? input.scope : 'core';\n      if (!['GET', 'POST'].includes(method)) throw new Error('S1: unsupported method');\n      if (!/^\\/[A-Za-z0-9/_-]{1,120}$/.test(path)) throw new Error('S1: invalid path');\n      if (scope === 'receipts' && !(method === 'POST' && path === '/receipts')) {\n        // The receipts credential may only record receipts (RentFlow enforces this too).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'receipts scope: POST /receipts only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      if (\n        scope === 'conversation' &&\n        !(\n          method === 'POST' &&\n          /^\\/whatsapp\\/(inbound|inbound\\/[a-f0-9]{24}\\/process|process-pending)$/.test(path)\n        )\n      ) {\n        // Batch E: the conversation credential may only hand over and process WhatsApp\n        // messages (RentFlow enforces the same scope).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'conversation scope: POST /whatsapp/* only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      const origin = String(settings.rentflow_origin || '');\n      if (\n        !/^(https:\\/\\/[A-Za-z0-9.-]+(:\\d+)?|http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\]|rentflow-api|api)(:\\d+)?)$/.test(\n          origin,\n        )\n      ) {\n        throw new Error('S1: rentflow_origin must be https:// (or a loopback/internal http host)');\n      }\n      const prefix = String(settings.rentflow_prefix || '/api/v1/integrations/n8n');\n      const bodyText = method === 'GET' || input.body == null ? '' : JSON.stringify(input.body);\n      return {\n        method,\n        scope,\n        signedPath: prefix + path,\n        url: origin + prefix + path,\n        bodyText,\n        hasBody: bodyText !== '',\n        attempt: 1,\n        maxAttempts: 3,\n      };"
+      }
+    },
+    {
+      "id": "n-0003-0000-4000-8000-000000000000",
+      "name": "Guarded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [660, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0002-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.guard }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0004-0000-4000-8000-000000000000",
+      "name": "Nonce",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [880, 100],
+      "parameters": {
+        "action": "generate",
+        "dataPropertyName": "nonce",
+        "encodingType": "hex",
+        "stringLength": 32
+      }
+    },
+    {
+      "id": "n-0007-0000-4000-8000-000000000000",
+      "name": "Canonical request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1100, 100],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0005-0000-4000-8000-000000000000",
+              "name": "timestamp",
+              "value": "={{ String($now.toMillis()) }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0006-0000-4000-8000-000000000000",
+              "name": "canonical",
+              "value": "={{ ['v2', String($now.toMillis()), $json.nonce, $json.method, $json.signedPath, $json.bodyText].join('\\n') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0009-0000-4000-8000-000000000000",
+      "name": "Timestamp",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1320, 100],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0008-0000-4000-8000-000000000000",
+              "name": "timestamp",
+              "value": "={{ $json.canonical.split('\\n')[1] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0013-0000-4000-8000-000000000000",
+      "name": "Credential scope",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1540, 100],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-0010-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.scope }}",
+                    "rightValue": "core",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "core"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-0011-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.scope }}",
+                    "rightValue": "receipts",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "receipts"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c-0012-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.scope }}",
+                    "rightValue": "conversation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "conversation"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0030-0000-4000-8000-000000000000",
+      "name": "Sign (core)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1760, 0],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "RfCredCoreHmac01",
+          "name": "RentFlow core – request signing (HMAC)"
+        }
+      }
+    },
+    {
+      "id": "n-0031-0000-4000-8000-000000000000",
+      "name": "Sign (receipts)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1760, 200],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "RfCredRcptHmac01",
+          "name": "RentFlow receipts – request signing (HMAC)"
+        }
+      }
+    },
+    {
+      "id": "n-0032-0000-4000-8000-000000000000",
+      "name": "Call RentFlow (core)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 0],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RentFlow-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-RentFlow-Signature-Version",
+              "value": "2"
+            },
+            {
+              "name": "X-RentFlow-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-RentFlow-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.hasBody ? 'application/json' : 'text/plain' }}",
+        "body": "={{ $json.bodyText }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "RfCredCoreBear01",
+          "name": "RentFlow core – bearer"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0033-0000-4000-8000-000000000000",
+      "name": "Call RentFlow (receipts)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 200],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RentFlow-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-RentFlow-Signature-Version",
+              "value": "2"
+            },
+            {
+              "name": "X-RentFlow-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-RentFlow-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.hasBody ? 'application/json' : 'text/plain' }}",
+        "body": "={{ $json.bodyText }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "RfCredRcptBear01",
+          "name": "RentFlow receipts – bearer"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0034-0000-4000-8000-000000000000",
+      "name": "Sign (conversation)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1760, 400],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "RfCredConvHmac01",
+          "name": "RentFlow conversation – request signing (HMAC)"
+        }
+      }
+    },
+    {
+      "id": "n-0035-0000-4000-8000-000000000000",
+      "name": "Call RentFlow (conversation)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 400],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RentFlow-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-RentFlow-Signature-Version",
+              "value": "2"
+            },
+            {
+              "name": "X-RentFlow-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-RentFlow-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.hasBody ? 'application/json' : 'text/plain' }}",
+        "body": "={{ $json.bodyText }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "RfCredConvBear01",
+          "name": "RentFlow conversation – bearer"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "n-0014-0000-4000-8000-000000000000",
+      "name": "Classify response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2200, 100],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      // Uniform handling of RentFlow answers. Never returns headers, tokens or request data.\n      const req = $('Timestamp').item.json;\n      const status = Number($json.statusCode || 0);\n      const error = $json.body && $json.body.error ? $json.body.error : null;\n      const result = (ok, kind) => ({\n        ok,\n        kind,\n        status,\n        code: error ? error.code : ok ? null : status ? `HTTP_${status}` : 'NETWORK_ERROR',\n        message: error ? String(error.message || '').slice(0, 200) : null,\n        details: error && error.details ? error.details : null,\n        data: ok ? $json.body : null,\n        attempts: req.attempt,\n      });\n      if (status >= 200 && status < 300) return result(true, 'ok');\n      const transient = status === 0 || status === 429 || status >= 500;\n      if (transient && req.attempt < req.maxAttempts) {\n        const header = $json.headers ? $json.headers['retry-after'] : null;\n        const retryAfter = Number(header);\n        const wait =\n          Number.isFinite(retryAfter) && retryAfter > 0\n            ? Math.min(retryAfter, 30)\n            : 2 ** req.attempt;\n        // A fresh nonce and signature are generated for the next attempt (loop to \"Nonce\").\n        return {\n          ...req,\n          retry: true,\n          waitSeconds: wait,\n          attempt: req.attempt + 1,\n          nonce: null,\n          signature: null,\n        };\n      }\n      if (status === 409) return result(false, 'conflict');\n      if (transient) return result(false, 'transient');\n      return result(false, 'rejected');"
+      }
+    },
+    {
+      "id": "n-0016-0000-4000-8000-000000000000",
+      "name": "Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2420, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0015-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.retry }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0018-0000-4000-8000-000000000000",
+      "name": "Back off",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2640, 0],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.waitSeconds }}",
+        "unit": "seconds"
+      },
+      "webhookId": "b-0017-0000-4000-8000-000000000000"
+    },
+    {
+      "id": "n-0027-0000-4000-8000-000000000000",
+      "name": "Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2640, 200],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0019-0000-4000-8000-000000000000",
+              "name": "ok",
+              "value": "={{ $json.ok }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a-0020-0000-4000-8000-000000000000",
+              "name": "kind",
+              "value": "={{ $json.kind }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0021-0000-4000-8000-000000000000",
+              "name": "status",
+              "value": "={{ $json.status }}",
+              "type": "number"
+            },
+            {
+              "id": "a-0022-0000-4000-8000-000000000000",
+              "name": "code",
+              "value": "={{ $json.code }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0023-0000-4000-8000-000000000000",
+              "name": "message",
+              "value": "={{ $json.message }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0024-0000-4000-8000-000000000000",
+              "name": "details",
+              "value": "={{ $json.details }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0025-0000-4000-8000-000000000000",
+              "name": "data",
+              "value": "={{ $json.data }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0026-0000-4000-8000-000000000000",
+              "name": "attempts",
+              "value": "={{ $json.attempts }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare request": {
+      "main": [
+        [
+          {
+            "node": "Guarded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guarded?": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nonce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nonce": {
+      "main": [
+        [
+          {
+            "node": "Canonical request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Canonical request": {
+      "main": [
+        [
+          {
+            "node": "Timestamp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Timestamp": {
+      "main": [
+        [
+          {
+            "node": "Credential scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credential scope": {
+      "main": [
+        [
+          {
+            "node": "Sign (core)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign (receipts)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign (conversation)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign (core)": {
+      "main": [
+        [
+          {
+            "node": "Call RentFlow (core)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign (receipts)": {
+      "main": [
+        [
+          {
+            "node": "Call RentFlow (receipts)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign (conversation)": {
+      "main": [
+        [
+          {
+            "node": "Call RentFlow (conversation)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call RentFlow (conversation)": {
+      "main": [
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call RentFlow (core)": {
+      "main": [
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call RentFlow (receipts)": {
+      "main": [
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify response": {
+      "main": [
+        [
+          {
+            "node": "Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry?": {
+      "main": [
+        [
+          {
+            "node": "Back off",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back off": {
+      "main": [
+        [
+          {
+            "node": "Nonce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

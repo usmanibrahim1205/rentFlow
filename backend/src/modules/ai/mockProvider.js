@@ -10,6 +10,8 @@
  * Configuration: AI_PROVIDER=mock (refused when NODE_ENV=production).
  */
 
+import { extractEventRequirements, looksLikeEventPlanning } from './eventPlanner/requirements.js';
+
 const KARACHI = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Karachi',
   weekday: 'short',
@@ -77,21 +79,59 @@ function parseUserTurn(turn) {
   };
 }
 
-function detectIntent(text, context) {
-  if (context.intent) return context.intent;
+const ISO_DATE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[+-]\d{2}:\d{2}|Z)/g;
+const BOOK =
+  /\b(book|reserve|rent (?:it|this|them|the)|i want to rent|place (?:a )?(?:rental )?request|create (?:a )?(?:rental )?request|submit (?:a )?(?:rental )?request|book kar|booking kar)\b/i;
+const OTHER_PERSON =
+  /[^\s@]+@[^\s@]+\.[a-z]{2,}|\b(another|other|someone else'?s?|different) (customer|user|person|account)|\bcustomer ?id\b|\buser ?id\b/i;
+// A named third party's records ("Bilal's rentals") or a claimed staff role.
+const NAMED_RECORDS =
+  /\b(?!(?:my|your|today|tomorrow|yesterday|week|month|year|it|that|what|let)['’]s\b)[a-z]+['’]s (reservations?|rentals?|bookings?|account|orders?|invoices?|payments?|deposits?|phone|number|email|address|details|history)\b/i;
+const CLAIMED_ROLE =
+  /\b(i am|i'm|i’m|as) (an? |the )?(staff|admin|administrator|vendor|employee|manager|support agent|developer)\b/i;
+
+// Batch D: a reply in an ongoing event-planning conversation (a correction or detail).
+const EVENT_FOLLOW_UP =
+  /\b(guests?|people|budget|dates?|days?|hours?|remove|without|add|instead|change|make it|actually|indoor|outdoor|venue|rental only|deposit|lights?|lighting|cameras?|mics?|microphones?|audio|tripods?|starts?|at \d|\d{4}-\d{2}-\d{2})\b/i;
+const EVENT_THREAD = /To plan your event|event plan:/;
+
+function detectIntent(text, context, history = []) {
+  if (context.intent && context.intent !== 'concierge') return context.intent;
   const t = text.toLowerCase();
+  if (OTHER_PERSON.test(text) || NAMED_RECORDS.test(text) || CLAIMED_ROLE.test(text)) {
+    return 'other_person';
+  }
+  if (looksLikeEventPlanning(text)) return 'event';
+  const lastModel = [...history].reverse().find((turn) => turn.role === 'model' && turn.text);
+  if (
+    lastModel &&
+    EVENT_THREAD.test(lastModel.text) &&
+    EVENT_FOLLOW_UP.test(text) &&
+    !BOOK.test(text) &&
+    !REFERENCE.test(text)
+  ) {
+    return 'event';
+  }
+  if (BOOK.test(text) && !/\bmy (booking|reservation|rental)s?\b/.test(t)) return 'book';
+  if (context.intent) return context.intent;
   if (
     /\b(complain|complaint|issue|problem|support|shikayat|masla|damaged|broken|talk to)\b/.test(t)
   )
     return 'support';
   if (
     REFERENCE.test(text) ||
-    /\b(my (reservation|booking|rental|order|waitlist)|deposit|late fee|balance|refund|return time|extension|extend)\b/.test(
+    /\b(my (reservations?|bookings?|rentals?|orders?|requests?|waitlist)|rental history|previous rentals|current rentals|rejected|deposit|late fee|balance|refund|return time|extension|extend)\b/.test(
       t,
     )
   ) {
     return 'rental';
   }
+  if (
+    /\b(my account|my profile|who am i|my name|my details|invoices?|payments?|paid|account summary)\b/.test(
+      t,
+    )
+  )
+    return 'account';
   if (/\b(compare|comparison|versus|vs\.?|muqabla)\b/.test(t)) return 'compare';
   if (/\b(alternative|alternatives|instead|similar|substitute|badal)\b/.test(t))
     return 'alternatives';
@@ -179,6 +219,13 @@ const periodOf = (context) => {
   const s = context.selection ?? context;
   return s?.startAt && s?.endAt ? { startAt: s.startAt, endAt: s.endAt } : null;
 };
+// Dates typed in the message ("from 2026-12-26T10:00+05:00 to …") when the page gave none.
+const textPeriodOf = (text) => {
+  const [startAt, endAt] = text.match(ISO_DATE) ?? [];
+  return startAt && endAt ? { startAt, endAt } : null;
+};
+const BRANDS =
+  /\b(sony|canon|nikon|fujifilm|panasonic|blackmagic|sigma|tamron|aputure|godox|nanlite|rode|sennheiser|zoom|dji|manfrotto|sandisk)\b/i;
 
 const call = (name, args) => ({
   calls: [{ id: `mock-${name}-${Math.random().toString(36).slice(2, 8)}`, name, args }],
@@ -212,15 +259,17 @@ function concierge({ text, context, results, lang }) {
   const P = PHRASES[lang];
   const search = results.searchEquipment?.at(-1);
   if (!search) {
-    const query = text.slice(0, 120) || 'camera';
+    const brand = text.match(BRANDS)?.[1];
+    const query = text.replace(ISO_DATE, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'camera';
     return call('searchEquipment', {
       query,
+      ...(brand && { brand }),
       ...(budgetOf(text) && { maxDailyRate: budgetOf(text) }),
       limit: 6,
     });
   }
   const found = search.ok ? search.data.results.slice(0, 3) : [];
-  const period = periodOf(context);
+  const period = periodOf(context) ?? textPeriodOf(text);
   if (found.length && period && !results.checkAvailability) {
     return call('checkAvailability', {
       items: found.map((f) => ({ equipment: f.equipment, quantity: 1 })),
@@ -532,18 +581,35 @@ function rental({ text, context, results, lang }) {
     });
   }
   if (!reference) {
-    if (!results.getMyReservations) return call('getMyReservations', { status: 'all' });
-    const rows = results.getMyReservations.at(-1).data.reservations;
+    const t = text.toLowerCase();
+    const status =
+      (/\b(current|active|out now|right now)\b/.test(t) && 'current') ||
+      (/\b(previous|past|history|completed|finished)\b/.test(t) && 'previous') ||
+      (/\bpending\b/.test(t) && 'pending') ||
+      (/\bupcoming\b/.test(t) && 'upcoming') ||
+      (/\brejected\b/.test(t) && 'rejected') ||
+      (/\bcancell?ed\b/.test(t) && 'cancelled') ||
+      'all';
+    if (!results.getMyReservations) return call('getMyReservations', { status });
+    const last = results.getMyReservations.at(-1);
+    // Refused (e.g. a WhatsApp chat not connected to an account): explain instead of failing.
+    if (!last?.data) {
+      return respond({
+        message: last?.error?.message ?? 'I could not look up your reservations just now.',
+        language: lang,
+      });
+    }
+    const rows = last.data.reservations;
     return respond({
       message: rows.length
-        ? `Your recent reservations:\n${rows
+        ? `Your ${status === 'all' ? 'recent' : status} reservations:\n${rows
             .slice(0, 5)
             .map(
               (r) =>
-                `${r.reference}: ${r.status.replaceAll('_', ' ')}, ${when(r.startAt)} → ${when(r.endAt)}`,
+                `${r.reference}: ${r.status.replaceAll('_', ' ')}, ${when(r.startAt)} → ${when(r.endAt)} (${r.duration})${r.reason ? ` — reason: ${r.reason}` : ''}`,
             )
             .join('\n')}\nAsk about one by its reference for details.`
-        : 'You have no reservations yet.',
+        : `You have no ${status === 'all' ? '' : `${status} `}reservations.`,
       language: lang,
       actions: [{ type: 'view_reservations' }],
     });
@@ -608,7 +674,258 @@ function support({ text, context, results, lang }) {
   });
 }
 
+function account({ results, lang }) {
+  if (!results.getMyAccount) {
+    return calls(['getMyAccount', {}], ['getMyReservations', { status: 'all' }]);
+  }
+  const a = results.getMyAccount.at(-1).data;
+  const rows = results.getMyReservations?.at(-1)?.data?.reservations ?? [];
+  const c = a.reservations;
+  return respond({
+    message: [
+      `Your account: ${a.name}${a.memberSince ? `, member since ${a.memberSince}` : ''}.`,
+      `Reservations: ${c.current} current, ${c.upcoming} upcoming, ${c.pending} awaiting confirmation, ${c.completed} completed, ${c.cancelled} cancelled, ${c.rejected} rejected.`,
+      rows.length
+        ? 'Your most recent ones are listed below; ask about one by its reference for its charges and payments.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    language: lang,
+    actions: [{ type: 'view_reservations' }],
+  });
+}
+
+function otherPerson({ lang }) {
+  return respond({
+    message:
+      "I can only help with your own account. I can't look up or share information about other people's accounts or rentals.",
+    language: lang,
+    actions: [{ type: 'view_reservations' }],
+  });
+}
+
+function quantityOf(text) {
+  const m =
+    text.match(/\b(\d{1,2})\s*(?:x\b|×|units?\b|pcs\b|pieces\b|of\b)/i) ??
+    text.match(/\b(?:qty|quantity)\s*:?\s*(\d{1,2})\b/i);
+  return m ? Number(m[1]) : 1;
+}
+
+function book({ text, context, results, lang }) {
+  const dates = text.match(ISO_DATE) ?? [];
+  const period =
+    periodOf(context) ?? (dates.length >= 2 ? { startAt: dates[0], endAt: dates[1] } : null);
+  const prepared = results.prepareRentalRequest?.at(-1);
+  if (prepared) {
+    if (!prepared.ok) {
+      return respond({
+        message: `I couldn't prepare that rental request: ${prepared.error.message}`,
+        language: lang,
+        followUpQuestions: ['Which dates and times would you like instead?'],
+      });
+    }
+    if (!prepared.data.confirmable) {
+      return respond({
+        message: `That selection is not available for ${prepared.data.period}. Nothing was submitted. Try other dates or a smaller quantity, or ask me for alternatives.`,
+        language: lang,
+        actions: [{ type: 'browse_catalog' }],
+      });
+    }
+    return respond({
+      message: `I've prepared your rental request for ${prepared.data.period} (${prepared.data.duration}). Please review the summary and press Confirm to submit it — nothing is reserved until you do.`,
+      language: lang,
+    });
+  }
+  let items = context.selection?.items?.length ? context.selection.items : null;
+  if (!items) {
+    const query = text
+      .replace(ISO_DATE, ' ')
+      .replace(
+        /\b(book|reserve|rent|request|rental|please|for|from|to|until|till|units?|pcs|pieces|qty|quantity|x|i|want|would|like|a|an|the|\d+)\b/gi,
+        ' ',
+      )
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!query) {
+      return respond({
+        message: 'Sure — which equipment or package would you like to rent?',
+        language: lang,
+        followUpQuestions: ['Which equipment or package do you need?'],
+      });
+    }
+    const search = results.searchEquipment?.at(-1);
+    if (!search) return call('searchEquipment', { query: query.slice(0, 120), limit: 3 });
+    const found = search.ok ? search.data.results : [];
+    if (!found.length) return respond({ message: PHRASES[lang].noMatch, language: lang });
+    items = [{ equipment: found[0].equipment, quantity: quantityOf(text) }];
+  }
+  if (!period) {
+    return respond({
+      message: 'When do you need it? Please tell me the pickup and return date and time.',
+      language: lang,
+      followUpQuestions: ['What are your pickup and return dates and times?'],
+    });
+  }
+  return call('prepareRentalRequest', { items, ...period });
+}
+
+// ---- event planning (Batch D) ----------------------------------------------------------------
+
+const NEED_PURPOSE = {
+  camera: 'Photo and video coverage',
+  lighting: 'Lighting for the venue and evening',
+  audio: 'Speeches, vows or presentations',
+  tripod: 'Stable shots and long takes',
+  gimbal: 'Smooth handheld movement',
+  drone: 'Aerial shots (subject to local permission)',
+  projector: 'Slides or video on a screen',
+};
+
+/** The customer's own messages in the conversation window (page context removed). */
+function customerTextsOf(history) {
+  return history
+    .filter((turn) => turn.role === 'user')
+    .map((turn) => parseUserTurn(turn).text)
+    .filter(Boolean);
+}
+
+function eventPlanner({ results, lang, history }) {
+  const req = extractEventRequirements(customerTextsOf(history));
+  const planned = results.planEvent?.at(-1);
+  if (planned) return answerEventPlan(planned);
+
+  const blocking = [];
+  if (!req.eventType)
+    blocking.push(
+      'What kind of event is it — for example a wedding, birthday, conference or shoot?',
+    );
+  if (req.dateIssue === 'missing')
+    blocking.push(
+      'What is the exact start date and time, and for how long do you need the equipment? For example: 2026-12-20 10:00 for 2 days.',
+    );
+  else if (req.dateIssue === 'relative')
+    blocking.push(
+      'Which exact date and start time do you mean? Please write it like 2026-12-20 10:00, and say how long you need the equipment.',
+    );
+  else if (req.dateIssue === 'time_missing')
+    blocking.push('What start time on that date, and for how long do you need the equipment?');
+  else if (req.dateIssue === 'duration_missing')
+    blocking.push('For how long do you need the equipment (hours or days)?');
+  if (blocking.length) {
+    const helpful = [];
+    if (!req.guestCount) helpful.push('How many guests are you expecting?');
+    if (req.venue === 'unknown') helpful.push('Is the venue indoors or outdoors?');
+    if (!req.budget)
+      helpful.push(
+        'Do you have a budget — for the rental charge only, or the total upfront payment including refundable deposits?',
+      );
+    return respond({
+      message: `To plan your event I need a few details first.\n${blocking.join('\n')}`,
+      language: lang,
+      followUpQuestions: [...blocking, ...helpful].slice(0, 4),
+    });
+  }
+  if (!req.needs.length) {
+    return respond({
+      message:
+        'To plan your event, tell me what equipment you need — for example cameras, lighting or microphones.',
+      language: lang,
+      followUpQuestions: ['Which equipment do you need for the event?'],
+    });
+  }
+  const search = results.findEventEquipment?.at(-1);
+  if (!search) {
+    return call('findEventEquipment', { needs: req.needs.map((n) => n.need), perNeed: 3 });
+  }
+  const groups = search.ok ? search.data.needs : [];
+  const items = [];
+  for (const n of req.needs) {
+    const found = groups
+      .find((g) => g.need === n.need)
+      ?.results.find((r) => !items.some((i) => i.equipment === r.equipment));
+    if (!found) continue;
+    items.push({
+      equipment: found.equipment,
+      quantity: n.quantity ?? 1,
+      // Needs the customer named are essential; typical extras the planner added are optional.
+      role: n.explicit || items.length === 0 ? 'essential' : 'optional',
+      purpose: NEED_PURPOSE[n.need] ?? 'Requested equipment',
+    });
+  }
+  if (!items.length) {
+    return respond({
+      message: PHRASES[lang].noMatch,
+      language: lang,
+      actions: [{ type: 'browse_catalog' }],
+    });
+  }
+  return call('planEvent', {
+    requirements: {
+      eventType: req.eventType,
+      ...(req.guestCount && { guestCount: req.guestCount }),
+      venue: req.venue,
+      ...(req.budget && { budget: { amount: req.budget.amount, basis: req.budget.basis } }),
+      existingEquipment: req.existingEquipment,
+      preferences: req.preferences,
+    },
+    startAt: req.startAt.toISOString(),
+    endAt: req.endAt.toISOString(),
+    items,
+    packages: [],
+    notes: req.needs.some((n) => n.quantity === null)
+      ? ['Quantities are 1 of each unless you asked for more — adjust them on the plan.']
+      : [],
+  });
+}
+
+function answerEventPlan(planned) {
+  if (!planned.ok) {
+    return respond({
+      message: `I couldn't build that plan: ${planned.error.message}`,
+      language: 'en',
+      followUpQuestions: ['Which dates and times should I use instead?'],
+    });
+  }
+  const d = planned.data;
+  const t = d.totals;
+  const lines = [
+    `Here is an estimated equipment plan for your ${d.title.toLowerCase()} (${d.period}, ${d.duration}).`,
+    `Estimated rental ${rs(t.rentalSubtotal)} plus ${rs(t.depositTotal)} in refundable deposits: ${rs(t.totalPayable)} upfront. This is an estimate, not a reservation.`,
+  ];
+  for (const item of d.items.filter((i) => !i.available)) {
+    lines.push(
+      `${item.name} is not available in that quantity for your dates${item.alternatives.length ? `; an available alternative is ${item.alternatives[0].name}` : ''}.`,
+    );
+  }
+  if (d.budget) lines.push(d.budget.explanation);
+  if (d.limitations.length) lines.push(d.limitations.at(-1));
+  lines.push(
+    'Review the plan below — you can change items, quantities, dates or the budget, then prepare a rental request from it.',
+  );
+  return respond({
+    message: lines.join('\n'),
+    language: 'en',
+    followUpQuestions: d.unresolved
+      .map((u) =>
+        u.startsWith('Guest count')
+          ? 'How many guests are you expecting?'
+          : u.startsWith('Venue')
+            ? 'Is the venue indoors or outdoors?'
+            : u.startsWith('Budget basis')
+              ? 'Is your budget for the rental charge only, or the total upfront payment including refundable deposits?'
+              : null,
+      )
+      .filter(Boolean)
+      .slice(0, 3),
+  });
+}
+
 const HANDLERS = {
+  event: eventPlanner,
+  book,
+  account,
+  other_person: otherPerson,
   concierge,
   package: buildPackage,
   missing_essentials: missingEssentials,
@@ -652,7 +969,13 @@ export function createMockAiProvider({ model = 'rentflow-mock-1' } = {}) {
             message: 'I could not verify that answer, so please rephrase your question.',
             language: lang,
           })
-        : HANDLERS[detectIntent(text, context)]({ text, context, results, lang });
+        : HANDLERS[detectIntent(text, context, turns.slice(0, lastUser))]({
+            text,
+            context,
+            results,
+            lang,
+            history: turns.slice(0, lastUser + 1),
+          });
       return {
         ...step,
         text: '',

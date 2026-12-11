@@ -1,0 +1,138 @@
+{
+  "startedAt": "2026-12-08T08:59:20.561Z",
+  "n8nVersion": "2.49.6",
+  "node": "v26.13.0",
+  "database": "n8n: SQLite (isolated temp folder); RentFlow: in-memory MongoDB replica set",
+  "scenarios": [
+    {
+      "name": "setup-config-sync",
+      "title": "W0 config sync: data tables created/filled from the repository; repeat-safe",
+      "verifies": ["Routing and template data tables", "Repeat-safe initialisation"],
+      "checks": [
+        {
+          "label": "W0 run 1 succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-08.1",
+                "templatesVersion": "2026-12-08.1",
+                "rules": 20,
+                "templates": 18
+              }
+            ]
+          }
+        },
+        {
+          "label": "W0 run 2 (repeat) succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-08.1",
+                "templatesVersion": "2026-12-08.1",
+                "rules": 20,
+                "templates": 18
+              }
+            ]
+          }
+        },
+        {
+          "label": "isolated DB: owner n8n, routing n8n",
+          "pass": true
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "first": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-08.1",
+            "templatesVersion": "2026-12-08.1",
+            "rules": 20,
+            "templates": 18
+          }
+        ],
+        "second": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-08.1",
+            "templatesVersion": "2026-12-08.1",
+            "rules": 20,
+            "templates": 18
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 2,
+        "byWorkflowModeStatus": {
+          "W0:webhook:success": 2
+        }
+      },
+      "durationMs": 2240
+    },
+    {
+      "name": "whatsapp-pacing",
+      "title": "Six concurrent W4 runs with a 30 s minimum interval → one send; the next only after 30 s",
+      "verifies": ["WhatsApp pacing under concurrency"],
+      "checks": [
+        {
+          "label": "6 concurrent dispatcher runs → exactly 1 WhatsApp send",
+          "pass": true,
+          "detail": {
+            "triggers": [200, 200, 200, 200, 200, 200],
+            "sends": 1
+          }
+        },
+        {
+          "label": "RentFlow pacing gate: second claim no sooner than 30 s after the first",
+          "pass": true,
+          "detail": {
+            "claimGap": 30.733,
+            "checkpointGap": 29.845,
+            "providerGap": 29.822
+          }
+        },
+        {
+          "label": "provider-side gap within 30 s minus 2 s latency jitter (documented)",
+          "pass": true,
+          "detail": {
+            "providerGap": 29.822
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "concurrentTriggers": [200, 200, 200, 200, 200, 200],
+        "claimGapSeconds": 30.733,
+        "checkpointGapSeconds": 29.845,
+        "providerArrivalGapSeconds": 29.822
+      },
+      "n8nExecutions": {
+        "count": 74,
+        "byWorkflowModeStatus": {
+          "W1:webhook:success": 3,
+          "S1:integrated:success": 37,
+          "S2:integrated:success": 3,
+          "W4:webhook:success": 13,
+          "S4:integrated:success": 3,
+          "S3:integrated:success": 6,
+          "S5:integrated:success": 3,
+          "S6:integrated:success": 6
+        }
+      },
+      "durationMs": 36203
+    }
+  ],
+  "finishedAt": "2026-12-08T09:00:52.671Z",
+  "summary": {
+    "scenarios": 2,
+    "passed": 2,
+    "checks": 6,
+    "checksPassed": 6
+  }
+}

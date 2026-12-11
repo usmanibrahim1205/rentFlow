@@ -34,7 +34,7 @@ const text = (label, max) =>
       message: `${label} contains invalid characters`,
     });
 
-const selectionShape = {
+export const selectionShape = {
   startAt: timestamp('Start time'),
   endAt: timestamp('End time'),
   items: z
@@ -57,7 +57,7 @@ const selectionShape = {
     .default([]),
 };
 
-function selectionRules(value, ctx) {
+export function selectionRules(value, ctx) {
   if (value.items.length + value.packages.length === 0) {
     ctx.addIssue({ code: 'custom', path: ['items'], message: 'Select at least one item' });
   }
@@ -111,6 +111,8 @@ export const availabilityQuery = z.object({
 
 export const calendarQuery = z.object({
   month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Use YYYY-MM'),
+  // Batch A: how many units (equipment) or complete sets (package) the customer wants.
+  quantity: z.coerce.number().int().min(1).max(50).default(1),
 });
 
 export const referenceParams = z.object({

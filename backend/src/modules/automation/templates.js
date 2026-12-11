@@ -31,10 +31,23 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-/** Only relative in-app paths are allowed as notification links. */
+/**
+ * Only relative in-app paths are allowed as notification links. A fragment is allowed:
+ * account-security links carry their single-use token after `#`, which browsers never
+ * send to a server (so it cannot reach access logs or Referer headers).
+ */
 export function safeLink(path) {
-  return typeof path === 'string' && /^\/(?!\/)[\w\-/.?=&%]*$/.test(path) ? path : null;
+  return typeof path === 'string' && /^\/(?!\/)[\w\-/.?=&%#]*$/.test(path) ? path : null;
 }
+
+/** Batch B financial document types as named in messages. */
+export const DOCUMENT_LABELS = {
+  invoice: 'Invoice',
+  extension_invoice: 'Supplementary invoice',
+  billing_adjustment: 'Billing adjustment',
+  receipt: 'Receipt',
+  deposit_refund_receipt: 'Deposit refund receipt',
+};
 
 const customerLink = (v) => `/account/reservations/${encodeURIComponent(v.reference)}`;
 const vendorLink = (v) => (v.reservationId ? `/vendor/reservations/${v.reservationId}` : '/vendor');
@@ -45,6 +58,45 @@ const vendorLink = (v) => (v.reservationId ? `/vendor/reservations/${v.reservati
  * everything else is essential reservation/account information.
  */
 const T = {
+  // ---- account security (Milestones A/C) -------------------------------------
+  // `path` / `code` come from the sealed delivery payload at send time only; they are
+  // never stored in job vars, notifications or captured messages.
+  account_email_verification: {
+    audience: 'account',
+    security: true,
+    action: 'Confirm email address',
+    title: () => 'Confirm your email address',
+    body: (v) => [
+      'Confirm that this email address belongs to your RentFlow account.',
+      `The link can be used once and expires in ${v.expiresIn ?? '24 hours'}.`,
+      'If you did not create a RentFlow account or ask to change your email address, ignore this message.',
+    ],
+    link: (v) => v.path,
+  },
+  account_password_reset: {
+    audience: 'account',
+    security: true,
+    action: 'Choose a new password',
+    title: () => 'Reset your RentFlow password',
+    body: (v) => [
+      'We received a request to reset the password of your RentFlow account.',
+      `The link can be used once and expires in ${v.expiresIn ?? '30 minutes'}. Resetting signs you out everywhere.`,
+      'If you did not ask for this, ignore this message — your password stays the same.',
+    ],
+    link: (v) => v.path,
+  },
+  account_phone_verification: {
+    audience: 'account',
+    security: true,
+    action: 'Open RentFlow',
+    title: () => 'RentFlow verification code',
+    body: (v) => [
+      `Your RentFlow verification code is ${v.code}.`,
+      `It expires in ${v.expiresIn ?? '10 minutes'}. Never share it: RentFlow staff will never ask for it.`,
+      'If you did not request it, ignore this message.',
+    ],
+    link: () => '/account',
+  },
   // ---- customer -------------------------------------------------------------
   reservation_received: {
     audience: 'customer',
@@ -143,6 +195,35 @@ const T = {
     ],
     link: customerLink,
   },
+  // ---- Batch B: extension requests and billing documents ----------------------
+  extension_revised: {
+    audience: 'customer',
+    title: (v) => `New terms for your extension: ${v.reference}`,
+    body: (v) => [
+      `The rental team approved extending ${v.reference} to ${when(v.requestedEndAt)}, but the terms changed since you asked (new total ${rs(v.charge)}).`,
+      'Your rental has not been extended yet. Please review and accept the new terms in your account.',
+    ],
+    link: customerLink,
+  },
+  extension_rejected: {
+    audience: 'customer',
+    title: (v) => `Extension not approved: ${v.reference}`,
+    body: (v) => [
+      `The rental team could not extend ${v.reference}.`,
+      v.reason ? `Reason: ${v.reason}` : '',
+      `Please return everything by ${when(v.endAt)}.`,
+    ],
+    link: customerLink,
+  },
+  document_issued: {
+    audience: 'customer',
+    title: (v) => `${DOCUMENT_LABELS[v.documentType] ?? 'Document'} ${v.number} for ${v.reference}`,
+    body: (v) => [
+      `Your document ${v.number} for ${v.reference} is ready${v.amount > 0 ? ` (${rs(v.amount)})` : ''}.`,
+      'Download it from your rental page.',
+    ],
+    link: customerLink,
+  },
   overdue_reminder: {
     audience: 'customer',
     reminder: false, // essential: late fees accrue
@@ -233,6 +314,48 @@ const T = {
     link: (v) => `/account/support/${encodeURIComponent(v.reference)}`,
   },
 
+  // ---- Batch C: reviews and messages ------------------------------------------------------
+  // Privacy: no review or message TEXT is ever put into a notification; only that something
+  // happened, and a link that requires signing in.
+  review_response: {
+    audience: 'customer',
+    title: () => 'The shop replied to your review',
+    body: (v) => [
+      `The rental team responded to your review${v.targetName ? ` of ${v.targetName}` : ''}.`,
+    ],
+    link: () => '/account/reviews',
+  },
+  message_unread: {
+    audience: 'customer',
+    action: 'Open messages',
+    title: () => 'You have a new message from the shop',
+    body: (v) => [
+      `The rental team sent you a message${v.contextLabel ? ` about ${v.contextLabel}` : ''}.`,
+      'Sign in to RentFlow to read and reply.',
+    ],
+    link: (v) => (v.conversationId ? `/account/messages/${v.conversationId}` : '/account/messages'),
+  },
+  vendor_new_review: {
+    audience: 'vendor',
+    title: (v) => `New ${v.rating}-star review`,
+    body: (v) => [
+      `A verified customer reviewed ${v.targetType === 'shop' ? 'the shop' : (v.targetName ?? 'a listing')}.`,
+    ],
+    link: () => '/vendor/reviews',
+  },
+  vendor_new_inquiry: {
+    audience: 'vendor',
+    title: (v) => `New customer inquiry${v.contextLabel ? `: ${v.contextLabel}` : ''}`,
+    body: () => ['A customer started a conversation. Open Messages to reply.'],
+    link: (v) => (v.conversationId ? `/vendor/messages/${v.conversationId}` : '/vendor/messages'),
+  },
+  vendor_message_unread: {
+    audience: 'vendor',
+    title: (v) => `Unread customer message${v.contextLabel ? `: ${v.contextLabel}` : ''}`,
+    body: () => ['A customer is waiting for a reply.'],
+    link: (v) => (v.conversationId ? `/vendor/messages/${v.conversationId}` : '/vendor/messages'),
+  },
+
   // ---- vendor ----------------------------------------------------------------
   vendor_support_issue: {
     audience: 'vendor',
@@ -247,6 +370,14 @@ const T = {
     title: (v) => `New request ${v.reference}`,
     body: (v) => [
       `${v.equipment}, ${when(v.startAt)} → ${when(v.endAt)}. Confirm before the hold expires.`,
+    ],
+    link: vendorLink,
+  },
+  vendor_extension_request: {
+    audience: 'vendor',
+    title: (v) => `Extension requested: ${v.reference}`,
+    body: (v) => [
+      `The customer asks to return at ${when(v.requestedEndAt)} instead of ${when(v.endAt)} (additional ${rs(v.charge)}). Review and approve or reject it.`,
     ],
     link: vendorLink,
   },
@@ -309,6 +440,7 @@ const T = {
 export const TEMPLATE_NAMES = Object.freeze(Object.keys(T));
 export const isReminderTemplate = (name) => Boolean(T[name]?.reminder);
 export const templateAudience = (name) => T[name]?.audience ?? null;
+export const isSecurityTemplate = (name) => Boolean(T[name]?.security);
 
 /**
  * Renders one template for one recipient. Returns the in-app title/message
@@ -323,12 +455,20 @@ export function render(name, vars, { recipientName, appBaseUrl }) {
   const url = link ? new URL(link, appBaseUrl).toString() : appBaseUrl;
   const greeting = recipientName ? `Hello ${recipientName.split(' ')[0]},` : 'Hello,';
 
-  const text = [greeting, '', ...lines, '', `View: ${url}`, '', '— RentFlow'].join('\n');
+  const text = [
+    greeting,
+    '',
+    ...lines,
+    '',
+    `${template.action ?? 'View'}: ${url}`,
+    '',
+    '— RentFlow',
+  ].join('\n');
   const html = [
     '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#1f2933;line-height:1.5">',
     `<p>${escapeHtml(greeting)}</p>`,
     ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<p><a href="${escapeHtml(url)}">${escapeHtml('Open in RentFlow')}</a></p>`,
+    `<p><a href="${escapeHtml(url)}">${escapeHtml(template.action ?? 'Open in RentFlow')}</a></p>`,
     '<p style="color:#6b7280;font-size:12px">RentFlow — equipment rentals. Times are Pakistan Standard Time (PKT).</p>',
     '</body></html>',
   ].join('');

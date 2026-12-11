@@ -1,3 +1,4 @@
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextField from '../../components/form/TextField.jsx';
@@ -48,7 +49,7 @@ function moneyBody(value) {
 }
 
 /** Hand every unit to the customer in one step (vendor). */
-export function CheckoutForm({ reservation, onDone }) {
+export function CheckoutForm({ reservation, onDone, handover }) {
   const r = reservation;
   const [units, setUnits] = useState(() =>
     Object.fromEntries(
@@ -75,10 +76,14 @@ export function CheckoutForm({ reservation, onDone }) {
     setUnits((all) => ({ ...all, [unitId]: { ...all[unitId], [field]: event.target.value } }));
 
   return (
-    <Panel title="Checkout" id="checkout-heading">
+    <Panel
+      title="Checkout"
+      id="checkout-heading"
+      description="Hand every unit to the customer in one step. The checkout time is recorded by the server."
+    >
       <form
         aria-label="Checkout"
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
           op.run(() =>
@@ -95,6 +100,7 @@ export function CheckoutForm({ reservation, onDone }) {
                 notes: notes.trim(),
                 payment: moneyBody(payment),
                 deposit: moneyBody(deposit),
+                ...(handover && { handover: handover.proof }),
               },
               op.key(),
             ),
@@ -102,35 +108,48 @@ export function CheckoutForm({ reservation, onDone }) {
         }}
       >
         <p className="text-sm text-ink-soft">
-          Record the outgoing condition of every unit. The checkout time is recorded by the server.
-          Rental charge {formatPKR(r.pricing.rentalSubtotal)} · deposit due{' '}
-          {formatPKR(r.pricing.depositTotal)}.
+          Record the outgoing condition of every unit. Rental charge{' '}
+          <span className="font-medium text-ink tabular-nums">
+            {formatPKR(r.pricing.rentalSubtotal)}
+          </span>{' '}
+          · deposit due{' '}
+          <span className="font-medium text-ink tabular-nums">
+            {formatPKR(r.pricing.depositTotal)}
+          </span>{' '}
+          (refundable).
         </p>
-        {r.allocations.map((a) => (
-          <fieldset
-            key={a.unit.id}
-            className="grid gap-3 border border-line bg-surface p-4 sm:grid-cols-3"
-          >
-            <legend className="px-1 font-mono text-sm">{a.unit.assetCode}</legend>
-            <SelectField
-              label={`Condition of ${a.unit.assetCode}`}
-              value={units[a.unit.id].conditionGrade}
-              onChange={setUnit(a.unit.id, 'conditionGrade')}
-              options={CONDITION_OPTIONS}
-            />
-            <TextField
-              label="Accessories handed over"
-              hint="Comma separated"
-              value={units[a.unit.id].accessories}
-              onChange={setUnit(a.unit.id, 'accessories')}
-            />
-            <TextField
-              label="Condition notes"
-              value={units[a.unit.id].conditionNotes}
-              onChange={setUnit(a.unit.id, 'conditionNotes')}
-            />
-          </fieldset>
-        ))}
+        <div className="divide-y divide-line rounded-lg border border-line">
+          {r.allocations.map((a) => (
+            <fieldset
+              key={a.unit.id}
+              className="grid min-w-0 gap-3 px-3 py-3 sm:grid-cols-3 sm:px-4"
+            >
+              <legend className="float-left mb-1 w-full font-mono text-sm font-medium sm:col-span-3">
+                {a.unit.assetCode}
+                <span className="ml-2 font-sans font-normal text-muted">
+                  {r.items[a.itemIndex]?.equipment.name ?? ''}
+                </span>
+              </legend>
+              <SelectField
+                label={`Condition of ${a.unit.assetCode}`}
+                value={units[a.unit.id].conditionGrade}
+                onChange={setUnit(a.unit.id, 'conditionGrade')}
+                options={CONDITION_OPTIONS}
+              />
+              <TextField
+                label="Accessories handed over"
+                hint="Comma separated"
+                value={units[a.unit.id].accessories}
+                onChange={setUnit(a.unit.id, 'accessories')}
+              />
+              <TextField
+                label="Condition notes"
+                value={units[a.unit.id].conditionNotes}
+                onChange={setUnit(a.unit.id, 'conditionNotes')}
+              />
+            </fieldset>
+          ))}
+        </div>
         <MoneyFields legend="Payment" value={payment} onChange={setPayment} />
         <MoneyFields
           legend="Deposit"
@@ -144,20 +163,27 @@ export function CheckoutForm({ reservation, onDone }) {
           onChange={(e) => setNotes(e.target.value)}
         />
         <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-carbon"
+            checked={ack}
+            onChange={(e) => setAck(e.target.checked)}
+          />
           The customer checked the equipment and accepts its recorded condition.
         </label>
         <OperationError error={op.error} />
-        <button type="submit" className={buttonClass('primary')} disabled={op.busy || !ack}>
-          {op.busy ? 'Checking out…' : 'Complete checkout'}
-        </button>
+        <div className="flex justify-end">
+          <button type="submit" className={buttonClass('primary')} disabled={op.busy || !ack}>
+            {op.busy ? 'Checking out…' : 'Complete checkout'}
+          </button>
+        </div>
       </form>
     </Panel>
   );
 }
 
 /** Record the return of some or all units still with the customer (vendor). */
-export function ReturnForm({ reservation, onDone }) {
+export function ReturnForm({ reservation, onDone, handover }) {
   const out = reservation.allocations.filter((a) => a.state === 'checked_out');
   const [selected, setSelected] = useState(() => new Set(out.map((a) => a.unit.id)));
   const [details, setDetails] = useState(() =>
@@ -181,10 +207,19 @@ export function ReturnForm({ reservation, onDone }) {
 
   if (out.length === 0) return null;
   return (
-    <Panel title="Return" id="return-heading">
+    <Panel
+      title="Record return"
+      id="return-heading"
+      description={`Expected back ${formatDateTime(reservation.endAt)} PKT. Tick the units coming back now — leave a unit unticked for a partial return.`}
+      actions={
+        <p className="text-xs text-muted tabular-nums">
+          {selected.size} of {out.length} unit{out.length === 1 ? '' : 's'} selected
+        </p>
+      }
+    >
       <form
         aria-label="Record return"
-        className="space-y-3"
+        className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
           op.run(() =>
@@ -199,62 +234,79 @@ export function ReturnForm({ reservation, onDone }) {
                     customerReportedIssues: details[a.unit.id].issues.trim(),
                     notes: details[a.unit.id].notes.trim(),
                   })),
+                ...(handover && { handover: handover.proof }),
               },
               op.key(),
             ),
           );
         }}
       >
-        <p className="text-sm text-ink-soft">
-          Expected back {formatDateTime(reservation.endAt)}. The return time and any late fee are
-          calculated by the server. Accessories not listed are recorded as missing.
+        <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[0.8125rem] text-warning-ink">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Accessories not listed are recorded as missing. The return time and any late fee are
+            calculated by the server.
+          </span>
         </p>
-        {out.map((a) => (
-          <fieldset key={a.unit.id} className="border border-line bg-surface p-4">
-            <legend className="px-1">
-              <label className="flex items-center gap-2 font-mono text-sm">
-                <input
-                  type="checkbox"
-                  checked={selected.has(a.unit.id)}
-                  onChange={() => toggle(a.unit.id)}
-                  aria-label={`Returning ${a.unit.assetCode}`}
-                />
-                {a.unit.assetCode}
-              </label>
-            </legend>
-            {selected.has(a.unit.id) && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                <TextField
-                  label={`Accessories returned with ${a.unit.assetCode}`}
-                  value={details[a.unit.id].accessories}
-                  onChange={set(a.unit.id, 'accessories')}
-                />
-                <TextField
-                  label="Issues reported by customer"
-                  value={details[a.unit.id].issues}
-                  onChange={set(a.unit.id, 'issues')}
-                />
-                <TextField
-                  label="Notes"
-                  value={details[a.unit.id].notes}
-                  onChange={set(a.unit.id, 'notes')}
-                />
-              </div>
-            )}
-          </fieldset>
-        ))}
+        <div className="divide-y divide-line rounded-lg border border-line">
+          {out.map((a) => (
+            <fieldset key={a.unit.id} className="min-w-0 px-3 py-3 sm:px-4">
+              <legend className="w-full">
+                <label className="flex w-fit items-center gap-2.5 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-carbon"
+                    checked={selected.has(a.unit.id)}
+                    onChange={() => toggle(a.unit.id)}
+                    aria-label={`Returning ${a.unit.assetCode}`}
+                  />
+                  <span className="font-mono font-medium">{a.unit.assetCode}</span>
+                  <span className="text-muted">
+                    {reservation.items[a.itemIndex]?.equipment.name ?? ''}
+                  </span>
+                </label>
+              </legend>
+              {selected.has(a.unit.id) && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <TextField
+                    label={`Accessories returned with ${a.unit.assetCode}`}
+                    value={details[a.unit.id].accessories}
+                    onChange={set(a.unit.id, 'accessories')}
+                  />
+                  <TextField
+                    label="Issues reported by customer"
+                    value={details[a.unit.id].issues}
+                    onChange={set(a.unit.id, 'issues')}
+                  />
+                  <TextField
+                    label="Notes"
+                    value={details[a.unit.id].notes}
+                    onChange={set(a.unit.id, 'notes')}
+                  />
+                </div>
+              )}
+            </fieldset>
+          ))}
+        </div>
         <OperationError error={op.error} />
-        <button
-          type="submit"
-          className={buttonClass('primary')}
-          disabled={op.busy || selected.size === 0}
-        >
-          {op.busy
-            ? 'Recording…'
-            : selected.size === out.length
-              ? 'Record full return'
-              : `Record return of ${selected.size} unit(s)`}
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {selected.size > 0 && selected.size < out.length && (
+            <p className="text-xs text-muted">
+              Partial return — the other units stay with the customer.
+            </p>
+          )}
+          <button
+            type="submit"
+            className={buttonClass('primary')}
+            disabled={op.busy || selected.size === 0}
+          >
+            {op.busy
+              ? 'Recording…'
+              : selected.size === out.length
+                ? 'Record full return'
+                : `Record return of ${selected.size} unit(s)`}
+          </button>
+        </div>
       </form>
     </Panel>
   );
@@ -270,6 +322,7 @@ export function ExtensionForm({
   extend,
   onDone,
   title = 'Extend rental',
+  description,
 }) {
   const [end, setEnd] = useState(() =>
     toLocalInput(new Date(new Date(reservation.endAt).getTime() + 24 * 60 * 60 * 1000)),
@@ -290,7 +343,7 @@ export function ExtensionForm({
   }
 
   return (
-    <Panel title={title} id="extension-heading">
+    <Panel title={title} id="extension-heading" description={description}>
       <form aria-label={title} className="flex flex-wrap items-end gap-3" onSubmit={getQuote}>
         <TextField
           label="New return time (PKT)"

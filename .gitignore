@@ -56,3 +56,26 @@ backups/
 deploy/env/*.env
 deploy/mongo/keyfile
 backend/.mongodb-demo/
+
+# Approved design mockups (local reference only)
+mocks/
+
+# TanStack Router/Start temporary files
+frontend/.tanstack/
+
+# Source artwork (optimised derivatives used by the app live in frontend/src/assets)
+/assets/
+/avatars/
+
+# WhatsApp / WAHA session and auth data (never commit — it can log in as the number)
+.wwebjs_auth/
+.wwebjs_cache/
+**/waha-sessions/
+**/.sessions/
+*.waha-session
+
+# SSH and TLS private keys
+*.pem
+*.key
+id_rsa*
+id_ed25519*

@@ -6,13 +6,13 @@ import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { CONDITION_LABELS } from '../../lib/format.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { useResource } from '../../lib/useResource.js';
-import { FormSection } from './EquipmentForm.jsx';
+import { FormActions, FormSection } from './EquipmentForm.jsx';
 import { inventoryApi } from './inventory.api.js';
+import { WorkspaceHeader } from './ui.jsx';
 import { todayIso as today, validateUnitForm } from './validation.js';
 
 const CONDITION_OPTIONS = Object.entries(CONDITION_LABELS).map(([value, label]) => ({
@@ -70,11 +70,11 @@ function UnitForm({ unit, equipmentName, onSubmit, onCancel, submitLabel }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} aria-label="Unit details" className="pb-6">
-      <div className="space-y-3 pb-5 empty:hidden">
+    <form noValidate onSubmit={handleSubmit} aria-label="Unit details" className="space-y-4">
+      <div className="space-y-3 empty:hidden">
         <FormMessage>{message}</FormMessage>
         {retired && (
-          <p className="border-l-2 border-line-strong bg-sunken px-3 py-2 text-sm text-ink-soft">
+          <p className="rounded-lg bg-sunken px-3 py-2.5 text-sm text-ink-soft">
             This unit is retired. Only its notes can be changed.
           </p>
         )}
@@ -155,14 +155,14 @@ function UnitForm({ unit, equipmentName, onSubmit, onCancel, submitLabel }) {
           error={errors.internalNotes}
         />
       </FormSection>
-      <div className="flex flex-wrap gap-3 border-t border-line pt-6">
+      <FormActions>
         <Button type="submit" loading={pending} loadingLabel="Saving…">
           {submitLabel}
         </Button>
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-      </div>
+      </FormActions>
     </form>
   );
 }
@@ -212,10 +212,11 @@ export default function UnitFormPage() {
   }
 
   return (
-    <div className="max-w-5xl pb-8">
-      <PageHeader
+    <div className="max-w-5xl space-y-5 pt-4 pb-10 sm:pt-6">
+      <WorkspaceHeader
         back={back}
         title={isEdit ? `Edit unit ${unit.assetCode}` : `Add a unit of ${equipment.name}`}
+        description="A physical item with its own asset code, condition and history."
       />
       <UnitForm
         unit={unit}

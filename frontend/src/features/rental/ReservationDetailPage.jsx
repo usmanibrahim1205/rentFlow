@@ -1,4 +1,13 @@
-import { ArrowLeft, CircleAlert, CircleCheck, LifeBuoy, Receipt, TimerReset } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleAlert,
+  CircleCheck,
+  LifeBuoy,
+  QrCode,
+  Receipt,
+  TimerReset,
+  Star,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -17,13 +26,21 @@ import {
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
+import ContactShopButton from '../messaging/ContactShopButton.jsx';
+import { customerOperationsApi } from '../operations/operations.api.js';
+import RentalActivity from '../operations/RentalActivity.jsx';
+import RentalDocuments from '../operations/RentalDocuments.jsx';
 import CustomerExtension from './CustomerExtension.jsx';
+import HandoverPass from './HandoverPass.jsx';
 import CustomerFinance from './CustomerFinance.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import RentalTimeline from './RentalTimeline.jsx';
 import { CUSTOMER_STATUS, HAS_MONEY } from './reservationStatus.js';
 import StatusHistory from './StatusHistory.jsx';
+
+// Statuses where a pickup or return code can be shown (the server decides the purpose).
+const HANDOVER_STATUSES = new Set(['ready_for_pickup', 'active', 'partially_returned', 'overdue']);
 
 function Deadlines({ r }) {
   const extended = r.originalEndAt && r.originalEndAt !== r.endAt;
@@ -210,6 +227,12 @@ export default function ReservationDetailPage() {
               Request extension
             </a>
           )}
+          {HANDOVER_STATUSES.has(r.status) && (
+            <a href="#handover" className={buttonClass(r.canExtend ? 'secondary' : 'primary')}>
+              <QrCode aria-hidden="true" />
+              {r.status === 'ready_for_pickup' ? 'Pickup code' : 'Return code'}
+            </a>
+          )}
           {hasMoney && (
             <a href="#charges" className={buttonClass('secondary')}>
               <Receipt aria-hidden="true" />
@@ -223,6 +246,16 @@ export default function ReservationDetailPage() {
           >
             Get rental support
           </AssistantEntry>
+          <ContactShopButton
+            context={{ kind: 'rental', reference: r.reference }}
+            about={`rental ${r.reference}`}
+          />
+          {r.status === 'completed' && (
+            <Link to="/account/reviews" className={`${buttonClass('secondary')} gap-1.5`}>
+              <Star aria-hidden="true" />
+              Review this rental
+            </Link>
+          )}
           <Link to="/account/support" className={`${buttonClass('ghost')} gap-1.5`}>
             <LifeBuoy aria-hidden="true" />
             Contact the shop
@@ -269,7 +302,9 @@ export default function ReservationDetailPage() {
           {/* 4: equipment */}
           {started && <EquipmentStatus r={r} />}
 
-          {r.canExtend && <CustomerExtension reservation={r} onDone={resource.setData} />}
+          {HANDOVER_STATUSES.has(r.status) && <HandoverPass reservation={r} />}
+
+          {started && <CustomerExtension reservation={r} onDone={resource.setData} />}
 
           <section aria-labelledby="price-heading">
             <h2 id="price-heading" className="type-section">
@@ -294,6 +329,36 @@ export default function ReservationDetailPage() {
               </div>
             </section>
           )}
+
+          {hasMoney && (
+            <section id="documents" aria-labelledby="documents-heading" className="scroll-mt-24">
+              <h2 id="documents-heading" className="type-section">
+                Invoices and receipts
+              </h2>
+              <p className="mt-1 text-sm text-ink-soft">
+                Records of what was charged and paid. They are not tax invoices.
+              </p>
+              <div className="mt-4">
+                <RentalDocuments
+                  load={(options) => customerOperationsApi.documents(r.reference, options)}
+                  urlFor={(number) => customerOperationsApi.documentUrl(r.reference, number)}
+                  cacheKey={[r.reference, r.status, r.endAt]}
+                />
+              </div>
+            </section>
+          )}
+
+          <section aria-labelledby="activity-heading">
+            <h2 id="activity-heading" className="type-section">
+              Rental activity
+            </h2>
+            <div className="mt-4">
+              <RentalActivity
+                load={(options) => customerOperationsApi.timeline(r.reference, options)}
+                cacheKey={[r.reference, r.status, r.endAt]}
+              />
+            </div>
+          </section>
 
           {r.customerNotes && (
             <section aria-labelledby="notes-heading">

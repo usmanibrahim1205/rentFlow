@@ -70,7 +70,11 @@ describe('equipment detail and units (9F structure)', () => {
     expect(within(aside).getByRole('heading', { name: 'Rental pricing' })).toBeTruthy();
     expect(within(aside).getByRole('heading', { name: 'Security deposit' })).toBeTruthy();
     expect(aside.textContent).toMatch(/not availability for particular dates/);
+    // Custody comes from the unit records: in service, but with a customer.
+    expect(await within(aside).findByText('1 with customers')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /Physical units/ }));
     const table = await screen.findByRole('table', { name: 'Physical units' });
+    expect(within(table).getByText('In service')).toBeTruthy();
     expect(within(table).getByText('With a customer')).toBeTruthy();
   });
 

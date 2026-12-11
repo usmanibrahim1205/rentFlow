@@ -222,3 +222,115 @@ export async function checkAvailability({
     available: free.length >= quantity,
   };
 }
+
+/**
+ * Daily customer calendar (Batch A) for one equipment item or one package, for a
+ * requested quantity — the same rules as a booking: blocking reservations (expired holds
+ * ignored), the turnaround buffer on both sides of every booking, only in-service units,
+ * and the physical rule above (a unit that is not on the shelf cannot start before
+ * now + buffer). Times before `now` are never bookable, so today only counts its future.
+ *
+ * `demand` lists what ONE set needs: `[{ equipment: id, perSet }]` — `[{ id, 1 }]` for an
+ * equipment item, the components for a package. For each business day (Asia/Karachi):
+ *   available    every component has ≥ perSet × quantity units free for the whole day
+ *   limited      not available all day, but enough units are free for part of the day
+ *   unavailable  not enough units free at any time that day
+ *   past         the day is over
+ * plus `availableSets`: complete sets free for the whole day. Aggregates only — no unit
+ * ids, bookings or customers. Informational: a booking re-checks everything when it is
+ * submitted and again when it is confirmed.
+ *
+ * Two queries regardless of the number of components (bounded to one month).
+ */
+export async function dailyAvailability({
+  demand,
+  days,
+  dayBounds,
+  quantity,
+  now = new Date(),
+  bufferMs = 0,
+}) {
+  const rangeStart = new Date(dayBounds(days[0])[0]);
+  const rangeEnd = new Date(dayBounds(days.at(-1))[1]);
+  const equipmentIds = [...new Set(demand.map((d) => String(d.equipment)))];
+  const units = equipmentIds.length
+    ? await EquipmentUnit.find(
+        { equipment: op({ $in: equipmentIds.map(toId) }), status: 'available' },
+        { _id: 1, equipment: 1, physicalState: 1 },
+      ).lean()
+    : [];
+  const bookings = units.length
+    ? await Reservation.find(
+        {
+          allocatedUnits: op({ $in: units.map((u) => u._id) }),
+          ...overlapFilter(rangeStart, rangeEnd, bufferMs),
+          ...blockingFilter(now),
+        },
+        { allocatedUnits: 1, startAt: 1, endAt: 1 },
+      ).lean()
+    : [];
+
+  // Busy intervals per unit, widened by the turnaround buffer.
+  const busy = new Map(units.map((u) => [String(u._id), []]));
+  for (const unit of units) {
+    if ((unit.physicalState ?? 'in_stock') !== 'in_stock') {
+      busy.get(String(unit._id)).push([-Infinity, now.getTime() + bufferMs]);
+    }
+  }
+  for (const booking of bookings) {
+    for (const unit of booking.allocatedUnits) {
+      busy
+        .get(String(unit))
+        ?.push([booking.startAt.getTime() - bufferMs, booking.endAt.getTime() + bufferMs]);
+    }
+  }
+  const unitsByEquipment = new Map(equipmentIds.map((id) => [id, []]));
+  for (const unit of units) unitsByEquipment.get(String(unit.equipment)).push(String(unit._id));
+
+  /** [free all window, free some of window] unit counts for one equipment item. */
+  function counts(equipmentId, from, to) {
+    let whole = 0;
+    let some = 0;
+    for (const unitId of unitsByEquipment.get(String(equipmentId)) ?? []) {
+      const overlapping = busy
+        .get(unitId)
+        .filter(([s, e]) => s < to && e > from)
+        .map(([s, e]) => [Math.max(s, from), Math.min(e, to)])
+        .sort((a, b) => a[0] - b[0]);
+      if (overlapping.length === 0) {
+        whole += 1;
+        some += 1;
+        continue;
+      }
+      let cursor = from;
+      let gap = false;
+      for (const [s, e] of overlapping) {
+        if (s > cursor) gap = true;
+        cursor = Math.max(cursor, e);
+      }
+      if (gap || cursor < to) some += 1;
+    }
+    return [whole, some];
+  }
+
+  return days.map((date) => {
+    const [dayStart, dayEnd] = dayBounds(date);
+    const from = Math.max(dayStart, now.getTime());
+    if (dayEnd <= from) return { date, status: 'past', availableSets: 0 };
+    let allDay = true;
+    let partDay = true;
+    let sets = Infinity;
+    for (const { equipment, perSet } of demand) {
+      const [whole, some] = counts(equipment, from, dayEnd);
+      const needed = perSet * quantity;
+      if (whole < needed) allDay = false;
+      if (some < needed) partDay = false;
+      sets = Math.min(sets, Math.floor(whole / perSet));
+    }
+    return {
+      date,
+      status: allDay ? 'available' : partDay ? 'limited' : 'unavailable',
+      availableSets: Number.isFinite(sets) ? sets : 0,
+    };
+  });
+}

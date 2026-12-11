@@ -27,7 +27,12 @@ import { User } from '../src/modules/users/user.model.js';
 import { op } from '../src/utils/query.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
-import { createAutomationApp, scriptedProvider, SERVICE_TOKEN } from './automationHelpers.js';
+import {
+  createAutomationApp,
+  scriptedProvider,
+  SERVICE_TOKEN,
+  useDeliveryOwner,
+} from './automationHelpers.js';
 import { checkedOutRental, HOUR, makeOverdue, unitIdsOf } from './lifecycleHelpers.js';
 import { at, book, selection, stockedEquipment } from './reservationHelpers.js';
 
@@ -116,9 +121,8 @@ describe('delivery labels: mechanism is tracked separately from environment', ()
     const stock = await stockedEquipment(vendor, { units: 1 });
     await NotificationJob.updateMany({}, { $set: { status: 'suppressed' } }); // isolate
     await expectStatus(book(alice, selection({ items: [item(stock)] })), 201);
-    await NotificationJob.updateMany({ status: 'pending' }, { $set: { owner: 'n8n' } });
+    await useDeliveryOwner('n8n', env);
     await processEvents({ env });
-    await NotificationJob.updateMany({ status: 'pending' }, { $set: { owner: 'n8n' } });
     const claimed = await expectStatus(n8n('post', '/jobs/claim', { limit: 1 }), 200);
     const job = claimed.body.items[0];
     expect(job).toBeTruthy();
@@ -141,7 +145,8 @@ describe('delivery labels: mechanism is tracked separately from environment', ()
     const list = await expectStatus(vendor.get('/vendor/automation/jobs?status=delivered'), 200);
     const view = list.body.items.find((j) => j.id === job.jobId);
     expect(view).toMatchObject({ mechanism: 'n8n', environment: 'mock', deliveryLabel: 'mock' });
-    await deliverJobs({ env, providers }); // Express never touches n8n jobs
+    expect(await deliverJobs({ env, providers })).toBe(0); // Express never touches n8n jobs
+    await useDeliveryOwner('express', env);
   });
 
   it('labels captured, live, uncertain and legacy Phase 6 records correctly', () => {
@@ -408,6 +413,7 @@ describe('automatic email resends stay inside Resend’s 24-hour deduplication w
       { status: op({ $in: ['pending', 'retry'] }) },
       { $set: { status: 'suppressed' } },
     );
+    await useDeliveryOwner('n8n', ctx.env);
     const outside = await makeJob({
       owner: 'n8n',
       idempotencyWindowStartedAt: ago(RESEND_IDEMPOTENCY_WINDOW_MS),
@@ -416,6 +422,7 @@ describe('automatic email resends stay inside Resend’s 24-hour deduplication w
     const claimed = await expectStatus(n8n('post', '/jobs/claim', { limit: 5 }), 200);
     expect(claimed.body.items.map((i) => i.jobId)).not.toContain(String(outside._id));
     expect((await NotificationJob.findById(outside._id).lean()).status).toBe('uncertain');
+    await useDeliveryOwner('express', ctx.env);
   });
 
   it('the first provider call opens the window; later attempts keep it', async () => {

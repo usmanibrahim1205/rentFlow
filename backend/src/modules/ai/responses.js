@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Reservation } from '../reservations/reservation.model.js';
 import { budgetFact, evaluateBudget, WITHIN_BUDGET_CLAIM } from './budget.js';
+import { planFigures } from './eventPlanner/eventPlans.js';
 
 /**
  * Validation and grounding of the model's final `respond` call.
@@ -729,7 +730,11 @@ export async function groundResponse(
   }
 
   // Budget from the customer's message (authoritative); the model's only if none was parsed.
-  const budget = parsedBudget ?? (a.budget ? { ...a.budget, source: 'model' } : null);
+  // Batch D: an event plan carries its own backend budget comparison (shown on its card).
+  const plan = verified.eventPlan ?? null;
+  const budget = plan
+    ? null
+    : (parsedBudget ?? (a.budget ? { ...a.budget, source: 'model' } : null));
   const budgetCheck = budget
     ? evaluateBudget(budget, {
         quote: bundle?.quote ?? null,
@@ -783,6 +788,8 @@ export async function groundResponse(
   const ownsReference = async (reference) => {
     const ref = String(reference).toUpperCase();
     if (verified.references.has(ref)) return ref;
+    // Batch E: a public WhatsApp sender owns no reservations.
+    if (!ctx.user?._id) return null;
     const exists = await Reservation.exists({ customer: ctx.user._id, reference: ref });
     return exists ? ref : null;
   };
@@ -875,6 +882,19 @@ export async function groundResponse(
       .filter((m) => m.equipment)
       .map((m) => ({ view: known(m.equipment.slug), quantity: 1 })),
   ].filter((c) => c.view);
+  // Batch D: the event plan's listings (rows, package components, alternatives) are cited.
+  if (plan) {
+    for (const row of plan.items) {
+      const add = (slug, quantity) => {
+        const view = known(slug);
+        if (view) citedViews.push({ view, quantity });
+      };
+      if (row.kind === 'equipment') add(row.slug, row.quantity);
+      for (const c of row.components) add(c.equipment, c.quantity);
+      for (const alt of row.alternatives) add(alt.equipment, alt.quantity);
+    }
+  }
+  const planQuotes = plan ? planQuoteFigures(plan) : [];
   const textRefs = [...message.matchAll(/\bRF-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}\b/gi)].map((m) =>
     m[0].toUpperCase(),
   );
@@ -921,6 +941,7 @@ export async function groundResponse(
   if (verified.policy) collectNumbers(verified.policy, allowed);
   if (budget) allowed.add(budget.amount);
   if (budgetCheck?.compared) collectNumbers(budgetCheck.compared, allowed);
+  if (plan) collectNumbers(planFigures(plan), allowed);
   for (const amount of moneyMentions(message)) {
     if (!allowed.has(amount)) {
       problems.push(
@@ -931,11 +952,11 @@ export async function groundResponse(
   problems.push(
     ...bindingProblems(message, {
       citedViews,
-      quotes: citedQuotes,
+      quotes: [...citedQuotes, ...planQuotes],
       rentals: [...citedRefs].map((ref) => verified.rentals.get(ref)?.data).filter(Boolean),
       extensionQuote,
       policy: verified.policy,
-      budget,
+      budget: budget ?? (plan?.budget ? { amount: plan.budget.amount } : null),
       budgetCheck,
     }),
   );
@@ -992,10 +1013,18 @@ export async function groundResponse(
       recommendations.every(
         (r) => r.equipment.pricing.dailyRate * (r.equipment.quantity ?? 1) <= budget.amount,
       );
-    const ok = budgetCheck?.status === 'within' || (!budgetCheck?.compared && perItemOk);
+    // A plan answer may call the plan within budget only when the backend comparison
+    // says so (or its essentials-only variant, when the text is about dropping extras).
+    const planOk =
+      plan?.budget &&
+      (plan.budget.status === 'within' ||
+        (plan.budget.essentialsOnly?.status === 'within' && ESSENTIALS_ONLY.test(message)));
+    const ok = plan
+      ? Boolean(planOk)
+      : budgetCheck?.status === 'within' || (!budgetCheck?.compared && perItemOk);
     if (!ok) {
       problems.push(
-        budgetCheck?.status === 'exceeds'
+        budgetCheck?.status === 'exceeds' || (plan?.budget && !planOk)
           ? 'message: the verified combined total exceeds the budget — do not call it within budget'
           : 'message: "within budget" was claimed without a verified comparison of the combined total',
       );
@@ -1035,6 +1064,48 @@ export async function groundResponse(
       extensionQuote,
     },
   };
+}
+
+const ESSENTIALS_ONLY = /\b(?:without|remov\w*|drop\w*|skip\w*|optional|essentials? only)\b/i;
+
+/** Quote-like figure sets of an event plan, for the unit/meaning binding checks. */
+function planQuoteFigures(plan) {
+  const set = (t, lines = []) => ({
+    billableHours: plan.period.billableHours,
+    totals: {
+      rentalSubtotal: t.rentalSubtotal,
+      depositTotal: t.depositTotal,
+      totalPayable: t.totalPayable,
+    },
+    lines,
+  });
+  const out = [
+    set(
+      plan.totals,
+      plan.items.map((r) => ({ rentalCharge: r.rentalCharge, deposit: r.depositTotal })),
+    ),
+    set(plan.totals.essential),
+    set(plan.totals.optional),
+  ];
+  const e = plan.budget?.essentialsOnly?.compared;
+  if (e)
+    out.push(
+      set({
+        rentalSubtotal: e.rentalCharge,
+        depositTotal: e.deposit,
+        totalPayable: e.totalUpfront,
+      }),
+    );
+  for (const row of plan.items)
+    for (const alt of row.alternatives)
+      out.push(
+        set({
+          rentalSubtotal: alt.rentalCharge,
+          depositTotal: alt.depositTotal,
+          totalPayable: alt.rentalCharge + alt.depositTotal,
+        }),
+      );
+  return out;
 }
 
 const rsFmt = (n) => `Rs ${Number(n).toLocaleString('en-US')}`;

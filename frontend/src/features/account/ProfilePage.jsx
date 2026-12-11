@@ -1,13 +1,24 @@
-import Link from '../../components/ui/Link.jsx';
+import { Bell, Lock } from 'lucide-react';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextField from '../../components/form/TextField.jsx';
+import ActionRow from '../../components/ui/ActionRow.jsx';
 import Button from '../../components/ui/Button.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
-import SectionHeader from '../../components/ui/SectionHeader.jsx';
+import Card, { CardHeader } from '../../components/ui/Card.jsx';
+import IconTile from '../../components/ui/IconTile.jsx';
+import WorkspaceHeader from '../../components/ui/WorkspaceHeader.jsx';
+import { KeyValueList } from '../inventory/ui.jsx';
+import EmailSecuritySection from './EmailSecuritySection.jsx';
 import { useProfileForm } from './useProfileForm.js';
 
 const ROLE_LABELS = { customer: 'Customer', vendor: 'Vendor staff' };
 const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' });
+const initials = (name = '') =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('') || '?';
 
 /** `/vendor/account` — the vendor's own profile (shared form logic with the customer profile). */
 export default function ProfilePage() {
@@ -15,58 +26,78 @@ export default function ProfilePage() {
     useProfileForm();
 
   return (
-    <div className="max-w-3xl pb-12">
-      <PageHeader title="Your profile" meta={<span>Your staff account in this shop.</span>} />
+    <div className="max-w-4xl space-y-5 pt-6 pb-10 sm:pt-7">
+      <WorkspaceHeader title="Your profile" description="Your staff account in this shop." />
 
-      <section aria-labelledby="details-heading">
-        <SectionHeader id="details-heading" title="Account details" rule={false} />
-        <dl className="grid max-w-xl gap-x-6 border-y border-line text-sm sm:grid-cols-[9rem_1fr]">
-          <dt className="pt-3 text-muted sm:py-3">Email</dt>
-          <dd className="pb-3 break-all sm:py-3">{user.email}</dd>
-          <dt className="border-t border-line pt-3 text-muted sm:py-3">Account type</dt>
-          <dd className="pb-3 sm:border-t sm:border-line sm:py-3">
-            {ROLE_LABELS[user.role] ?? user.role}
-          </dd>
-          <dt className="border-t border-line pt-3 text-muted sm:py-3">Member since</dt>
-          <dd className="pb-3 sm:border-t sm:border-line sm:py-3">
-            {dateFormat.format(new Date(user.createdAt))}
-          </dd>
-        </dl>
-        <p className="mt-3 max-w-xl type-caption text-muted">
-          Changing your email address or password is not available yet.
-        </p>
-      </section>
-
-      <section aria-labelledby="name-heading" className="pt-8">
-        <SectionHeader
-          id="name-heading"
-          title="Your name"
-          description="Shown to colleagues in records you create, such as support replies."
-        />
-        <form noValidate onSubmit={handleSubmit} className="max-w-sm space-y-4">
-          <FormMessage tone={message.tone}>{message.text}</FormMessage>
-          <TextField
-            label="Full name"
-            name="fullName"
-            autoComplete="name"
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-            error={fieldErrors.fullName}
-            required
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card aria-labelledby="details-heading" className="p-4 sm:p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-carbon text-sm font-semibold text-brand-mark"
+            >
+              {initials(user.fullName)}
+            </span>
+            <div className="min-w-0">
+              <h2 id="details-heading" className="text-base font-semibold text-ink">
+                Account details
+              </h2>
+              <p className="truncate text-[0.8125rem] text-muted">{user.fullName}</p>
+            </div>
+          </div>
+          <KeyValueList
+            items={[
+              { label: 'Email', value: <span className="break-all">{user.email}</span> },
+              { label: 'Account type', value: ROLE_LABELS[user.role] ?? user.role },
+              { label: 'Member since', value: dateFormat.format(new Date(user.createdAt)) },
+            ]}
           />
-          <Button type="submit" loading={pending} loadingLabel="Saving…">
-            Save changes
-          </Button>
-        </form>
-      </section>
+          <div className="mt-4 border-t border-line pt-4">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+              <Lock aria-hidden="true" strokeWidth={1.75} className="size-4" />
+              Email and password
+            </h3>
+            <EmailSecuritySection />
+          </div>
+        </Card>
 
-      <p className="pt-8 text-sm text-ink-soft">
-        Alerts for the shop are under{' '}
-        <Link to="/vendor/notifications" className="underline underline-offset-4">
-          Notifications
-        </Link>
-        .
-      </p>
+        <Card aria-labelledby="name-heading" className="p-4 sm:p-5">
+          <CardHeader
+            id="name-heading"
+            title="Your name"
+            description="Shown to colleagues in records you create, such as support replies."
+            className="mb-4"
+          />
+          <form noValidate onSubmit={handleSubmit} className="space-y-4">
+            <FormMessage tone={message.tone}>{message.text}</FormMessage>
+            <TextField
+              label="Full name"
+              name="fullName"
+              autoComplete="name"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              error={fieldErrors.fullName}
+              required
+            />
+            <div className="flex justify-end border-t border-line pt-4">
+              <Button type="submit" loading={pending} loadingLabel="Saving…">
+                Save changes
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
+
+      <Card className="px-4 py-2 sm:px-5" aria-label="Related">
+        <ul className="divide-y divide-line">
+          <ActionRow
+            to="/vendor/notifications"
+            leading={<IconTile icon={Bell} size="sm" />}
+            title="Notifications"
+            description="Alerts for the shop: new requests, overdue rentals and delivery problems."
+          />
+        </ul>
+      </Card>
     </div>
   );
 }

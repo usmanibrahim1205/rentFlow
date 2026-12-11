@@ -1,11 +1,13 @@
+import { CalendarRange } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useUrlSearchParams } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
-import SelectField from '../../components/form/SelectField.jsx';
-import TextField from '../../components/form/TextField.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
-import PageHeader from '../../components/ui/PageHeader.jsx';
+import Card from '../../components/ui/Card.jsx';
+import InlineDate from '../../components/ui/InlineDate.jsx';
+import InlineSelect from '../../components/ui/InlineSelect.jsx';
+import WorkspaceHeader from '../../components/ui/WorkspaceHeader.jsx';
 import { TabPanel, Tabs } from '../../components/ui/Tabs.jsx';
 import { useResource } from '../../lib/useResource.js';
 import { catalogApi } from '../catalog/catalog.api.js';
@@ -83,73 +85,72 @@ export default function AnalyticsPage() {
   const invalid = data.status === 'error' && data.error?.status === 422;
 
   return (
-    <div className="space-y-6 pb-12">
-      <PageHeader
+    <div className="space-y-5 pt-6 pb-10 sm:pt-7">
+      <WorkspaceHeader
         title="Analytics"
-        meta={
-          <span>
-            Figures computed from RentFlow records. Deposits are never counted as revenue; no profit
-            is shown because costs are not recorded.
-          </span>
-        }
+        description="Figures computed from RentFlow records. Deposits are never counted as revenue; no profit is shown because costs are not recorded."
       />
 
-      <section
-        aria-label="Period selection"
-        className="flex flex-wrap items-end gap-3 border-y border-line py-4"
-      >
-        <SelectField
-          label="Reporting period"
-          className="w-full sm:w-48"
-          value={preset}
-          onChange={(e) => update({ preset: e.target.value })}
-          options={PRESETS}
-        />
-        {custom && (
-          <>
-            <TextField
-              type="date"
-              label="From date"
-              className="w-full sm:w-44"
-              value={from}
-              onChange={(e) => setDate('from', e.target.value)}
-            />
-            <TextField
-              type="date"
-              label="To date"
-              className="w-full sm:w-44"
-              value={to}
-              onChange={(e) => setDate('to', e.target.value)}
-            />
-          </>
-        )}
-        <SelectField
-          label="Category (utilization)"
-          className="w-full sm:w-52"
-          value={category}
-          onChange={(e) => update({ category: e.target.value })}
-          options={[
-            { value: '', label: 'All categories' },
-            ...(categories.data ?? []).map((c) => ({ value: c.slug, label: c.name })),
-          ]}
-        />
-        <p className="w-full type-caption text-muted" aria-live="polite">
+      <Card as="section" aria-label="Period selection" className="p-3 sm:p-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+          <InlineSelect
+            label="Reporting period"
+            prefix="Period"
+            icon={CalendarRange}
+            value={preset}
+            onChange={(value) => update({ preset: value })}
+            options={PRESETS}
+            className="lg:w-60"
+          />
+          {custom && (
+            <>
+              <InlineDate
+                label="From date"
+                prefix="From"
+                value={from}
+                onChange={(value) => setDate('from', value)}
+                className="lg:w-44"
+              />
+              <InlineDate
+                label="To date"
+                prefix="To"
+                value={to}
+                onChange={(value) => setDate('to', value)}
+                className="lg:w-44"
+              />
+            </>
+          )}
+          <InlineSelect
+            label="Category (utilization)"
+            prefix="Category"
+            value={category}
+            onChange={(value) => update({ category: value })}
+            options={[
+              { value: '', label: 'All categories' },
+              ...(categories.data ?? []).map((c) => ({ value: c.slug, label: c.name })),
+            ]}
+            className="lg:w-60"
+          />
+        </div>
+        <p className="mt-2.5 text-[0.8125rem] leading-5 text-muted" aria-live="polite">
           {!ready ? null : d && !updating ? (
             <>
               <span className="font-medium text-ink">{periodLabel(d.period)}</span> ·{' '}
               {d.period.days} days · compared with {periodLabel(d.period.previous)} · Pakistan
-              business dates (Asia/Karachi)
+              business dates (Asia/Karachi). The category filter applies to utilization only.
             </>
           ) : updating ? (
             'Updating figures for the selected period…'
           ) : null}
         </p>
-      </section>
+      </Card>
 
       {reversed ? (
         <FormMessage>The start date must be on or before the end date.</FormMessage>
       ) : !ready ? (
-        <p className="text-sm text-muted">Choose both dates for a custom range.</p>
+        <p className="rounded-lg border border-dashed border-line-strong/60 px-4 py-6 text-center text-sm text-muted">
+          Choose both dates for a custom range.
+        </p>
       ) : invalid ? (
         <FormMessage>
           {data.error.message} Ranges can cover at most 366 days and end at most 90 days ahead.
@@ -170,7 +171,7 @@ export default function AnalyticsPage() {
           <TabPanel
             idBase="analytics"
             id={tab}
-            className={`pt-6 transition-opacity ${updating ? 'opacity-50' : ''}`}
+            className={`pt-5 transition-opacity ${updating ? 'opacity-50' : ''}`}
           >
             {updating && (
               <p className="sr-only" role="status">

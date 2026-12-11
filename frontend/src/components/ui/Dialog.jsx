@@ -65,7 +65,7 @@ export default function Dialog({
     }
   }
 
-  const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl' };
+  const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-5xl' };
   const frame =
     placement === 'right'
       ? `m-0 ml-auto h-dvh max-h-none w-full max-w-md animate-panel-in border-l border-line`
@@ -76,6 +76,7 @@ export default function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
+      data-placement={placement}
       tabIndex={-1}
       onKeyDown={onKeyDown}
       // Native Escape handling is replaced by onKeyDown above (one close path).
@@ -83,7 +84,7 @@ export default function Dialog({
       onClick={(event) => {
         if (dismissible && event.target === ref.current) onClose?.();
       }}
-      className={`${frame} flex-col bg-surface p-0 text-ink shadow-overlay outline-none open:flex`}
+      className={`rf-dialog ${frame} flex-col bg-surface p-0 text-ink shadow-overlay outline-none open:flex`}
     >
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
@@ -97,7 +98,14 @@ export default function Dialog({
           )}
         </div>
         {dismissible && (
-          <IconButton icon={X} label="Close" size="sm" onClick={onClose} className="-mr-2" />
+          <IconButton
+            icon={X}
+            label="Close"
+            size="sm"
+            onClick={onClose}
+            className="-mr-2"
+            data-dialog-close
+          />
         )}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">{children}</div>

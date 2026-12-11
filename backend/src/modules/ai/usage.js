@@ -18,6 +18,8 @@ export const AI_FEATURES = Object.freeze([
   'maintenance_analysis',
   'business_insights',
   'analytics_question',
+  // Batch E: Flo on WhatsApp (public senders and linked customers).
+  'whatsapp_assistant',
 ]);
 
 /** Which allowance a feature draws from. */
@@ -27,6 +29,7 @@ export const FEATURE_GROUP = Object.freeze({
   maintenance_analysis: 'vendor_text',
   business_insights: 'vendor_text',
   analytics_question: 'vendor_text',
+  whatsapp_assistant: 'whatsapp',
 });
 
 const counterSchema = new mongoose.Schema(
@@ -64,12 +67,23 @@ const release = (key) => AiUsageCounter.updateOne({ _id: key }, { $inc: { count:
  * Reserves one request for `user` on `feature` against { perMinute, perDay }.
  * Returns the request-log row (finish it with finishUsage). Throws 429.
  */
-export async function reserveUsage({ user, feature, limits, provider, model, now = new Date() }) {
+export async function reserveUsage({
+  user,
+  feature,
+  limits,
+  provider,
+  model,
+  now = new Date(),
+  // Batch E: a WhatsApp sender without an account is metered by its contact id.
+  subject = null,
+  log = {},
+}) {
   const group = FEATURE_GROUP[feature];
   const minute = Math.floor(now.getTime() / 60_000);
   const day = Math.floor(now.getTime() / 86_400_000);
-  const minuteKey = `${user._id}:${group}:m:${minute}`;
-  const dayKey = `${user._id}:${group}:d:${day}`;
+  const who = subject ?? String(user._id);
+  const minuteKey = `${who}:${group}:m:${minute}`;
+  const dayKey = `${who}:${group}:d:${day}`;
   const perMinute = await increment(minuteKey, new Date((minute + 2) * 60_000));
   if (perMinute > limits.perMinute) {
     await release(minuteKey);
@@ -84,8 +98,31 @@ export async function reserveUsage({ user, feature, limits, provider, model, now
       "Today's AI allowance for this feature has been used. Please try again tomorrow.",
     );
   }
-  return AiRequestLog.create({ user: user._id, feature, provider, model, ok: false });
+  return AiRequestLog.create({
+    user: user?._id ?? null,
+    feature,
+    provider,
+    model,
+    ok: false,
+    ...log,
+  });
 }
+
+/**
+ * Batch E: one atomic allowance counter (e.g. a global WhatsApp hourly cap). Returns true
+ * and counts the use, or false (nothing counted) when `limit` is reached.
+ */
+export async function consumeAllowance(key, limit, expiresAt) {
+  const count = await increment(key, expiresAt);
+  if (count > limit) {
+    await release(key);
+    return false;
+  }
+  return true;
+}
+
+/** Gives back one use taken with consumeAllowance (the request was not made after all). */
+export const returnAllowance = (key) => release(key);
 
 export function finishUsage(log, fields) {
   return AiRequestLog.updateOne({ _id: log._id }, { $set: { state: 'finished', ...fields } });

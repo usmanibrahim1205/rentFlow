@@ -7,8 +7,8 @@ const TONES = {
   negative: { box: 'bg-danger-soft text-danger-ink', mark: 'bg-danger' },
   info: { box: 'bg-info-soft text-info-ink', mark: 'bg-info' },
   neutral: { box: 'bg-sunken text-ink-soft', mark: 'bg-slate' },
-  // Brand emphasis (e.g. "New"): dark text on lime, never lime text.
-  accent: { box: 'bg-lime-soft text-carbon', mark: 'bg-carbon' },
+  // Brand emphasis (e.g. "New"): dark text on the brand tint, never brand-coloured text.
+  accent: { box: 'bg-brand-soft text-carbon', mark: 'bg-carbon' },
 };
 
 // Accepted synonyms, so callers can use semantic names.

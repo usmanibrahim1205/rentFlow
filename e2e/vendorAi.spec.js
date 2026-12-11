@@ -68,6 +68,8 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
     await shiftPeriod(vendor, reference, 30, 300);
     await vendor.reload();
     await vendor.getByRole('button', { name: 'Start preparation' }).click();
+    // Units, checkout and returns are under the reservation's "Rental operations" tab.
+    await vendor.getByRole('tab', { name: 'Rental operations' }).click();
     await vendor.getByTestId(`unit-${CODE}`).getByRole('button', { name: 'Mark prepared' }).click();
     // 1. Outgoing condition evidence (checkout stage) while the unit is prepared.
     await vendor

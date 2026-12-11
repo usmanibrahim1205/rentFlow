@@ -1,0 +1,38 @@
+# Site block for the EXISTING Caddy of the infrastructure project — Batch F. PREPARED ONLY.
+# Merge into the operator's Caddyfile; do not run a second Caddy.
+#
+# - api.rentflow.software → RentFlow on private port 5000 (container `rentflow` on the infra
+#   network; use 127.0.0.1:5000 instead if Caddy runs on the host).
+# - Exactly ONE n8n path is public: Brevo's delivery-event webhook (W8), which authenticates
+#   with its own header token. The n8n editor, its API, the WAHA dashboard and every other
+#   webhook stay private (SSH tunnel; WAHA → n8n stays inside the Docker network).
+# - Caddy replaces X-Forwarded-For with the real client address; RentFlow trusts it only from
+#   Caddy's address (TRUST_PROXY in rentflow.azure.env).
+api.rentflow.software {
+	encode zstd gzip
+	request_body {
+		max_size 6MB
+	}
+
+	handle /hooks/brevo-events {
+		rewrite * /webhook/brevo-events
+		reverse_proxy n8n:5678
+	}
+
+	# Integration endpoints are called by n8n over the internal network only.
+	handle /api/v1/integrations/* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy rentflow:5000 {
+			health_uri /api/v1/health/ready
+			health_interval 30s
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

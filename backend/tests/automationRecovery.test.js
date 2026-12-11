@@ -22,7 +22,12 @@ import {
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { User } from '../src/modules/users/user.model.js';
 import { createAutomationApp } from './automationHelpers.js';
-import { connectTestDatabase, dropTestDatabase, testDatabaseUri } from './helpers.js';
+import {
+  confirmTestPhone,
+  connectTestDatabase,
+  dropTestDatabase,
+  testDatabaseUri,
+} from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
 import { at, book, selection, stockedEquipment } from './reservationHelpers.js';
 import { startProviderSimulator } from './support/providerSimulator.js';
@@ -75,6 +80,7 @@ beforeAll(async () => {
     }),
     200,
   );
+  await confirmTestPhone('+923001234567');
 });
 afterAll(async () => {
   await sim.close();

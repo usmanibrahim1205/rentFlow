@@ -1,0 +1,427 @@
+{
+  "id": "RfW1EventIntake0",
+  "name": "RentFlow W1 · event-intake (signed webhook push)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0163-0000-4000-8000-000000000000",
+      "name": "RentFlow event (signed push)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "rentflow-event",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a-0162-0000-4000-8000-000000000000",
+      "credentials": {
+        "jwtAuth": {
+          "id": "RfCredEvtJwt0001",
+          "name": "RentFlow → n8n event push – JWT verification (HS256)"
+        }
+      }
+    },
+    {
+      "id": "n-0160-0000-4000-8000-000000000000",
+      "name": "Check push claims",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const p = $json.jwtPayload || {};\n      const b = $json.body || {};\n      const auth = String(($json.headers || {}).authorization || '');\n      const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';\n      const now = Math.floor(Date.now() / 1000);\n      const problems = [];\n      if (p.iss !== 'rentflow') problems.push('issuer');\n      if (p.aud !== 'rentflow-n8n-event-intake') problems.push('audience');\n      if (p.mth !== 'POST') problems.push('method');\n      const lifetime = Number(p.exp) - Number(p.iat);\n      if (!Number.isInteger(p.iat) || !Number.isInteger(p.exp) || lifetime <= 0 || lifetime > 60)\n        problems.push('lifetime');\n      if (!(Number(p.exp) > now)) problems.push('expired');\n      if (Number(p.iat) > now + 30) problems.push('issued-in-future');\n      if (!/^[a-f0-9]{32}$/.test(String(p.jti || ''))) problems.push('jti');\n      if (!/^[a-f0-9]{24}$/.test(String(p.evt || '')) || p.sub !== p.evt) problems.push('event');\n      // The body must say exactly what was signed: nothing more, nothing different.\n      const keys = Object.keys(b).sort().join(',');\n      if (keys !== 'eventId,type' || b.eventId !== p.evt || b.type !== p.etype)\n        problems.push('body-mismatch');\n      if (!/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/.test(token)) problems.push('token');\n      if (problems.length) return { respond: 401, claimed: false, reject: problems.join(',') };\n      // Only signed values leave this node.\n      return { valid: true, eventId: p.evt, type: p.etype, pushToken: token };"
+      }
+    },
+    {
+      "id": "n-0165-0000-4000-8000-000000000000",
+      "name": "Valid push?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [440, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0164-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0170-0000-4000-8000-000000000000",
+      "name": "Claim request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0166-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0167-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "={{ `/events/${$json.eventId}/claim` }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0168-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ ({ pushToken: $json.pushToken }) }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0169-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "core",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0171-0000-4000-8000-000000000000",
+      "name": "Claim event (S1)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [880, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1RentflowApi0",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0161-0000-4000-8000-000000000000",
+      "name": "Push outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "      const r = $json;\n      if (r.ok && r.data && r.data.item) return { respond: 202, claimed: true, item: r.data.item };\n      if (r.code === 'PUSH_REPLAYED') return { respond: 409, claimed: false, reject: 'replayed' };\n      if (/^PUSH_/.test(String(r.code || '')))\n        return { respond: 401, claimed: false, reject: String(r.code).toLowerCase() };\n      // A valid push for an event that is already claimed/dispatched/closed: nothing to do.\n      if (r.status === 409 || r.status === 404) return { respond: 202, claimed: false };\n      // RentFlow unreachable: RentFlow re-pushes later (fresh token), and W2 sweeps.\n      return { respond: 503, claimed: false };"
+      }
+    },
+    {
+      "id": "n-0172-0000-4000-8000-000000000000",
+      "name": "Answer RentFlow",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1320, 100],
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": "={{ $json.respond }}"
+        }
+      }
+    },
+    {
+      "id": "n-0174-0000-4000-8000-000000000000",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1540, 100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0173-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.claimed === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0179-0000-4000-8000-000000000000",
+      "name": "Claimed event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1760, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0175-0000-4000-8000-000000000000",
+              "name": "eventId",
+              "value": "={{ $json.item.eventId }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0176-0000-4000-8000-000000000000",
+              "name": "type",
+              "value": "={{ $json.item.type }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0177-0000-4000-8000-000000000000",
+              "name": "claimToken",
+              "value": "={{ $json.item.claimToken }}",
+              "type": "string"
+            },
+            {
+              "id": "a-0178-0000-4000-8000-000000000000",
+              "name": "source",
+              "value": "webhook",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0180-0000-4000-8000-000000000000",
+      "name": "Route (S2)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1980, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS2RouteEvent00",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0182-0000-4000-8000-000000000000",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1760, 250],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0181-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.reject }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0183-0000-4000-8000-000000000000",
+      "name": "Reject event push",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [1980, 250],
+      "parameters": {
+        "errorMessage": "={{ 'Event push rejected: ' + $json.reject }}"
+      }
+    }
+  ],
+  "connections": {
+    "RentFlow event (signed push)": {
+      "main": [
+        [
+          {
+            "node": "Check push claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check push claims": {
+      "main": [
+        [
+          {
+            "node": "Valid push?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid push?": {
+      "main": [
+        [
+          {
+            "node": "Claim request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer RentFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim request": {
+      "main": [
+        [
+          {
+            "node": "Claim event (S1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim event (S1)": {
+      "main": [
+        [
+          {
+            "node": "Push outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push outcome": {
+      "main": [
+        [
+          {
+            "node": "Answer RentFlow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer RentFlow": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Claimed event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed event": {
+      "main": [
+        [
+          {
+            "node": "Route (S2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Reject event push",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

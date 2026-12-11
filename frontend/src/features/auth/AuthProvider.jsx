@@ -76,9 +76,21 @@ export default function AuthProvider({ children }) {
     [setUser],
   );
 
+  // Re-reads the user after an account-security change (verified e-mail, e-mail change).
+  const refresh = useCallback(async () => {
+    try {
+      const { user } = await authApi.me();
+      setUser(user);
+      return user;
+    } catch (error) {
+      if (error.status === 401) setUser(null);
+      return null;
+    }
+  }, [setUser]);
+
   const value = useMemo(
-    () => ({ ...state, login, register, logout, updateProfile }),
-    [state, login, register, logout, updateProfile],
+    () => ({ ...state, login, register, logout, updateProfile, refresh }),
+    [state, login, register, logout, updateProfile, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

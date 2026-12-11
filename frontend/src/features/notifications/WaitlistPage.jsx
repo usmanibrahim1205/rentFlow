@@ -37,10 +37,17 @@ const STATUS_NOTES = {
   notified:
     'Everything was available when we checked. It is not held — submit a reservation request to secure it.',
   fulfilled: 'You reserved this selection.',
-  expired: 'This entry ended without a reservation.',
+  expired: 'This alert ended without a reservation.',
 };
 
-/** `/account/waitlist` — the customer's own waitlist entries. */
+/** How this alert reaches the customer (null = the account's notification settings). */
+function channelText(channels) {
+  if (!channels) return 'In-app, plus email / WhatsApp per your notification settings';
+  const extra = [channels.email && 'email', channels.whatsapp && 'WhatsApp'].filter(Boolean);
+  return extra.length ? `In-app and ${extra.join(' and ')}` : 'In-app only';
+}
+
+/** `/account/waitlist` — the customer's own availability alerts (built on the waitlist). */
 export default function WaitlistPage() {
   const [params, setParams] = useUrlSearchParams();
   const status = params.get('status') ?? 'active';
@@ -90,12 +97,12 @@ export default function WaitlistPage() {
     <div className="pb-4">
       <AccountHeader
         overline="Account"
-        title="Waitlist"
+        title="Availability alerts"
         description="We tell you when everything you asked for becomes available for your dates."
         actions={
           <>
             <label htmlFor="waitlist-status" className="sr-only">
-              Waitlist status
+              Alert status
             </label>
             <select
               id="waitlist-status"
@@ -112,10 +119,10 @@ export default function WaitlistPage() {
       {/* Joining, being notified and reserving are three different things. */}
       <ol
         className="my-6 grid gap-px border border-line bg-line text-sm sm:grid-cols-3"
-        aria-label="How the waitlist works"
+        aria-label="How availability alerts work"
       >
         {[
-          ['1', 'You join', 'Nothing is held or paid — you are simply on the list.'],
+          ['1', 'You set an alert', 'Nothing is held or paid — you are simply on the list.'],
           [
             '2',
             'We notify you',
@@ -134,19 +141,19 @@ export default function WaitlistPage() {
       </ol>
       <ActionError error={error} />
       {list.status === 'error' ? (
-        <LoadError error={list.error} onRetry={list.reload} what="your waitlist" />
+        <LoadError error={list.error} onRetry={list.reload} what="your alerts" />
       ) : !list.data ? (
-        <LoadingState label="Loading waitlist" />
+        <LoadingState label="Loading alerts" />
       ) : list.data.items.length === 0 ? (
         <EmptyState
-          title="You are not waiting for anything"
+          title="You have no availability alerts"
           action={
             <Link to="/equipment" className={buttonClass('secondary')}>
               Browse equipment
             </Link>
           }
         >
-          When equipment is booked for your dates, choose “Join waitlist”.
+          When equipment is booked for your dates, choose “Notify me when available”.
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line border-t border-line">
@@ -164,6 +171,12 @@ export default function WaitlistPage() {
                   )}
                   <p className="mt-1 text-ink-soft">
                     {formatDateTime(entry.startAt)} → {formatDateTime(entry.endAt)} PKT
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    {channelText(entry.channels)}
+                    {['waiting', 'notified'].includes(entry.status) &&
+                      ` · ends ${formatDateTime(entry.expiresAt ?? entry.startAt)} PKT`}
+                    {` · set ${formatDateTime(entry.createdAt)}`}
                   </p>
                   {STATUS_NOTES[entry.status] && (
                     <p className="mt-1 text-xs text-muted">{STATUS_NOTES[entry.status]}</p>
@@ -198,11 +211,11 @@ export default function WaitlistPage() {
                     </button>
                     <ConfirmButton
                       variant="danger"
-                      prompt="Leave the waitlist?"
-                      confirmLabel="Yes, leave"
+                      prompt="Cancel this alert?"
+                      confirmLabel="Yes, cancel alert"
                       onConfirm={() => cancel(entry.id)}
                     >
-                      Cancel
+                      Cancel alert
                     </ConfirmButton>
                   </>
                 )}
@@ -219,7 +232,7 @@ export default function WaitlistPage() {
       {list.data && (
         <Pagination
           pagination={list.data.pagination}
-          label="entries"
+          label="alerts"
           onPageChange={(p) => setParams({ status, page: String(p) })}
         />
       )}

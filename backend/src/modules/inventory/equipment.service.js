@@ -2,6 +2,7 @@ import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { containsAny, op, paginate } from '../../utils/query.js';
 import { activeReservationsFor, blockedByReservations } from '../reservations/integrity.js';
+import { signalInventoryAvailable } from './availabilitySignals.js';
 import { Category } from './category.model.js';
 import { Equipment } from './equipment.model.js';
 import { chooseSlug, slugInUse } from './slug.js';
@@ -163,6 +164,8 @@ export const equipmentService = {
       );
     }
     equipment.set({ status: 'active', archivedAt: null });
-    return save(equipment);
+    const restored = await save(equipment);
+    await signalInventoryAvailable([restored._id], { reason: 'equipment_restored' });
+    return restored;
   },
 };

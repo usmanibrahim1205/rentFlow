@@ -25,6 +25,21 @@ export const EVENT_TYPES = Object.freeze([
   'rental.unit_returned',
   'rental.returned',
   'rental.completed',
+  // Batch B: extension requests (approval itself is recorded as rental.extended)
+  'extension.requested',
+  'extension.revised',
+  'extension.rejected',
+  'extension.withdrawn',
+  // Batch B: QR / code-verified handovers (audit; the checkout/return events notify)
+  'handover.verified',
+  // Batch B: a financial document (invoice, adjustment, refund receipt) was issued
+  'document.issued',
+  // Batch C: verified reviews and customer–shop messages (no text in event data)
+  'review.created',
+  'review.responded',
+  'message.inquiry',
+  'message.unread', // a customer has unread shop messages (one per read episode)
+  'message.vendor_unread', // the shop has unread customer messages (one per read episode)
   // inspection and maintenance
   'inspection.passed',
   'inspection.failed',
@@ -42,6 +57,8 @@ export const EVENT_TYPES = Object.freeze([
   'reminder.vendor_settlement',
   // waitlist and automation health
   'waitlist.available',
+  // Batch A: stock may have grown (unit back in service / added, listing restored)
+  'inventory.available',
   'automation.delivery_failures',
   // support requests (Phase 7)
   'support.issue_created',

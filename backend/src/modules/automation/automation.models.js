@@ -12,6 +12,51 @@ const { ObjectId, Mixed } = mongoose.Schema.Types;
 export const EVENT_STATUSES = Object.freeze(['pending', 'processing', 'processed', 'failed']);
 
 /**
+ * Event handoff states (RentFlow → n8n):
+ *   ready       processed by RentFlow (in-app done); waiting for n8n to claim it
+ *   claimed     n8n holds a time-limited claim (claimToken, claimedUntil)
+ *   dispatched  n8n decided the external messages (/dispatch) — final
+ *   expired     too old to message about when n8n came to it — final
+ *   failed      claimed repeatedly without a dispatch — final, needs a person
+ *   returned    routing went back to RentFlow before n8n dispatched it; RentFlow
+ *               planned its external messages itself — final
+ */
+export const HANDOFF_STATES = Object.freeze([
+  'ready',
+  'claimed',
+  'dispatched',
+  'expired',
+  'failed',
+  'returned',
+]);
+
+const handoffSchema = new mongoose.Schema(
+  {
+    state: { type: String, enum: HANDOFF_STATES, required: true },
+    readyAt: { type: Date, required: true },
+    // Best-effort webhook push to n8n (W1). Failure never affects the event.
+    notify: {
+      attempts: { type: Number, default: 0 },
+      lastAttemptAt: { type: Date, default: null },
+      notifiedAt: { type: Date, default: null },
+      nextAt: { type: Date, default: null },
+      lastError: { type: String, default: null },
+    },
+    claimToken: { type: String, default: null },
+    claimedUntil: { type: Date, default: null },
+    claimedBy: { type: String, default: null },
+    claimCount: { type: Number, default: 0 },
+    // Token of the claim whose dispatch was recorded: a repeated dispatch is recognised.
+    finalizedClaimToken: { type: String, default: null },
+    finishedAt: { type: Date, default: null },
+    // What /dispatch decided (no addresses): template, channels, per-channel outcome.
+    result: { type: Mixed, default: null },
+    lastError: { type: String, default: null },
+  },
+  { _id: false },
+);
+
+/**
  * A durable record that something happened. Written in the SAME transaction as
  * the business change, so an event exists if and only if the change committed.
  * The event processor turns it into in-app notifications and delivery jobs.
@@ -39,10 +84,16 @@ const eventSchema = new mongoose.Schema(
     lockedBy: { type: String, default: null },
     processedAt: { type: Date, default: null },
     lastError: { type: String, default: '' },
+    // n8n handoff (automation Phase 1). Absent on events that were never offered
+    // to n8n (legacy events, and every event while RentFlow routes external
+    // messages itself). See handoff.js for the state machine.
+    handoff: { type: handoffSchema, default: undefined },
   },
   { timestamps: true },
 );
 eventSchema.index({ status: 1, occurredAt: 1 });
+eventSchema.index({ 'handoff.state': 1, occurredAt: 1 }, { sparse: true });
+eventSchema.index({ 'handoff.state': 1, 'handoff.notify.nextAt': 1 }, { sparse: true });
 eventSchema.index({ status: 1, leaseUntil: 1 });
 eventSchema.index({ reservation: 1, occurredAt: 1 });
 eventSchema.index({ type: 1, occurredAt: -1 });
@@ -64,7 +115,36 @@ export const JOB_STATUSES = Object.freeze([
   'failed', // permanent failure or retries exhausted
   'suppressed', // no longer eligible / no consent / channel disabled
   'uncertain', // the provider may or may not have sent it — needs review
+  'deferred', // certainly not sent; waiting (quiet hours, pacing, provider offline)
 ]);
+/**
+ * Where a job came from: RentFlow's planner (legacy routing), an n8n /dispatch, or an
+ * account-security challenge (Milestones A/C: verification and recovery messages).
+ */
+// Batch E: `conversation` — a Flo WhatsApp reply to a message the sender wrote. It is not a
+// notification: its address and text are sealed on the job (wiped when the job ends) and it
+// may have no account (a public sender). It still goes through the same checkpoint.
+export const JOB_ORIGINS = Object.freeze(['planner', 'dispatch', 'security', 'conversation']);
+/**
+ * What the provider later said about an accepted message (receipts), ranked so
+ * that updates only move forward: a late "delivered" never hides a "read", and
+ * a bounce or complaint is never overwritten.
+ */
+export const PROVIDER_STATUS_RANK = Object.freeze({
+  accepted: 1,
+  deferred: 1,
+  // Milestone B: WhatsApp single tick (WAHA ack SERVER) — on WhatsApp's servers, not yet on the phone.
+  sent: 2,
+  soft_bounce: 2,
+  delivered: 3,
+  read: 4,
+  hard_bounce: 5,
+  invalid: 5,
+  blocked: 5,
+  spam: 5,
+  unsubscribed: 5,
+  failed: 5,
+});
 /** Who called the provider. */
 export const DELIVERY_MECHANISMS = Object.freeze(['express', 'n8n']);
 /**
@@ -84,6 +164,9 @@ const attemptSchema = new mongoose.Schema(
     // Set just before the provider is called: an abandoned attempt without it
     // certainly sent nothing.
     providerCalledAt: { type: Date, default: null },
+    // Phase 2B (WhatsApp via n8n): when n8n really started the provider request,
+    // as reported with the result and clamped to the checkpoint's send window.
+    sendAttemptAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
     outcome: { type: String, default: null }, // delivered | retryable | permanent | uncertain
     provider: { type: String, default: null },
@@ -96,6 +179,14 @@ const attemptSchema = new mongoose.Schema(
     providerMessageId: { type: String, default: null },
     errorCode: { type: String, default: null },
     errorMessage: { type: String, default: null },
+    // Phase 1 (n8n): whether the provider declared at the pre-send checkpoint
+    // deduplicates repeats, the template n8n rendered, and the n8n execution.
+    idempotentProvider: { type: Boolean, default: null },
+    templateId: { type: String, default: null },
+    templateVersion: { type: String, default: null },
+    executionId: { type: String, default: null },
+    // SHA-256 of the address handed out for this attempt (bounce suppression).
+    addressHash: { type: String, default: null },
   },
   { _id: false },
 );
@@ -111,7 +202,15 @@ const jobSchema = new mongoose.Schema(
     event: { type: ObjectId, ref: 'BusinessEvent', default: null },
     template: { type: String, required: true },
     channel: { type: String, enum: CHANNELS, required: true },
-    recipient: { type: ObjectId, ref: 'User', required: true },
+    // Optional only for Flo replies to a public (unlinked) WhatsApp sender.
+    recipient: {
+      type: ObjectId,
+      ref: 'User',
+      default: null,
+      required() {
+        return this.origin !== 'conversation';
+      },
+    },
     reservation: { type: ObjectId, ref: 'Reservation', default: null },
     waitlistEntry: { type: ObjectId, ref: 'WaitlistEntry', default: null },
     // Template variables that are not secret (reference, amounts, times).
@@ -156,6 +255,61 @@ const jobSchema = new mongoose.Schema(
     },
     deliveredAt: { type: Date, default: null },
     suppressedReason: { type: String, default: '' },
+    // ---- Phase 1 (n8n) ----
+    origin: { type: String, enum: JOB_ORIGINS, default: 'planner' },
+    // Template version n8n's routing table chose at dispatch, and the provider
+    // template it finally rendered (reported with the result).
+    templateVersion: { type: String, default: null },
+    templateId: { type: String, default: null },
+    // Provider whose deduplication window `idempotencyWindowStartedAt` refers to.
+    idempotencyProvider: { type: String, default: null },
+    // Waiting without having been sent (quiet hours, pacing, provider offline…).
+    deferral: {
+      reason: { type: String, default: null },
+      until: { type: Date, default: null },
+      count: { type: Number, default: 0 },
+    },
+    // Provider acceptance (status delivered + deliveredAt) is not delivery:
+    // receipts record what happened afterwards, forward-only.
+    providerStatus: {
+      state: { type: String, default: null },
+      rank: { type: Number, default: 0 },
+      at: { type: Date, default: null },
+    },
+    confirmedDeliveredAt: { type: Date, default: null },
+    // ---- Milestones A/C (origin 'security') ----
+    // The challenge this message carries. The address comes from the challenge (it may be
+    // a pending new e-mail or an unverified phone), never from the job.
+    security: {
+      challenge: { type: ObjectId, ref: 'AccountChallenge', default: null },
+      purpose: { type: String, default: null },
+      expiresAt: { type: Date, default: null },
+    },
+    // AES-256-GCM sealed { token } / { code } (accountSecurity/secrets.js). Never selected by
+    // default and deleted as soon as the job ends or the challenge ends.
+    secret: {
+      type: { ciphertext: String, iv: String, tag: String, keyId: String, _id: false },
+      default: undefined,
+      select: false,
+    },
+    // ---- Batch E (origin 'conversation') ----
+    conversation: {
+      type: {
+        _id: false,
+        contact: { type: ObjectId, ref: 'WhatsappContact', required: true },
+        inbound: { type: ObjectId, ref: 'WhatsappInbound', default: null },
+        // The newest inbound sequence number this reply answers: a newer message supersedes it.
+        seq: { type: Number, required: true },
+        // reply | notice | optout_confirmation | link_status
+        kind: { type: String, default: 'reply' },
+        // Contains account information: sent only while the same link is still active.
+        private: { type: Boolean, default: false },
+        link: { type: ObjectId, ref: 'WhatsappLink', default: null },
+        // Not sent after this time (stale).
+        expiresAt: { type: Date, required: true },
+      },
+      default: undefined,
+    },
     lastError: {
       code: { type: String, default: null },
       message: { type: String, default: null },
@@ -165,10 +319,24 @@ const jobSchema = new mongoose.Schema(
   { timestamps: true },
 );
 jobSchema.index({ jobKey: 1 }, { unique: true });
+// Batch E: per-address limits for conversation replies (the sender may have no account).
+jobSchema.index({ channel: 1, 'attempts.addressHash': 1, 'attempts.providerCalledAt': 1 });
+jobSchema.index(
+  { 'conversation.contact': 1, status: 1 },
+  { partialFilterExpression: { origin: 'conversation' } },
+);
 jobSchema.index({ owner: 1, status: 1, nextAttemptAt: 1 }); // claiming
 jobSchema.index({ status: 1, leaseUntil: 1 }); // lease recovery
 jobSchema.index({ status: 1, updatedAt: -1 }); // vendor history
 jobSchema.index({ reservation: 1, createdAt: -1 });
+jobSchema.index({ event: 1, channel: 1 }); // dispatch results
+jobSchema.index({ providerMessageId: 1 }, { sparse: true }); // receipts
+jobSchema.index({ recipient: 1, channel: 1, 'attempts.providerCalledAt': 1 }); // recipient limits
+jobSchema.index({ channel: 1, 'attempts.providerCalledAt': 1 }); // channel pacing
+jobSchema.index(
+  { status: 1, 'security.expiresAt': 1 },
+  { partialFilterExpression: { origin: 'security' } },
+); // security payload purge
 
 export const NotificationJob =
   mongoose.models.NotificationJob ?? mongoose.model('NotificationJob', jobSchema);
@@ -270,6 +438,18 @@ const waitlistSchema = new mongoose.Schema(
     notifyCount: { type: Number, default: 0 },
     lastEvaluatedAt: { type: Date, default: null },
     fulfilledBy: { type: String, default: null }, // reservation reference
+    // Batch A — availability alerts: the external channels this alert may use (in-app is
+    // always on), and when it stops (never later than the requested start). Entries from
+    // before Batch A have no `channels`: they follow the account preferences as before.
+    channels: {
+      type: {
+        _id: false,
+        email: { type: Boolean, default: true },
+        whatsapp: { type: Boolean, default: false },
+      },
+      default: undefined,
+    },
+    expiresAt: { type: Date, default: null },
     history: [
       {
         _id: false,
