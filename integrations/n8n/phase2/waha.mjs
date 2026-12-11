@@ -63,6 +63,9 @@ export function wahaGuard(settings) {
 /** "+92 300-1234567" → "923001234567@c.us"; null when it is not a plausible E.164 number. */
 export function wahaChatId(address) {
   const raw = String(address || '').trim();
+  // Batch F: a Flo reply to a WhatsApp privacy-id chat goes back to that LID unchanged.
+  const lid = /^lid:(\d{6,25})$/.exec(raw);
+  if (lid) return `${lid[1]}@lid`;
   if (!/^\+?[\d\s().-]{8,24}$/.test(raw)) return null;
   const digits = raw.replace(/\D/g, '');
   if (digits.length < 8 || digits.length > 15 || digits.startsWith('0')) return null;

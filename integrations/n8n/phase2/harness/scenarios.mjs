@@ -34,7 +34,11 @@ import { openPayload } from '../../../../backend/src/modules/accountSecurity/sec
 import { op } from '../../../../backend/src/utils/query.js';
 import { createUser } from '../../../../backend/src/modules/users/users.service.js';
 import { WF } from '../ids.mjs';
-import { sleep, until } from './environment.mjs';
+import { N8N_PORT, sleep, until } from './environment.mjs';
+import {
+  WhatsappContact,
+  WhatsappInbound,
+} from '../../../../backend/src/modules/whatsapp/whatsapp.models.js';
 
 const HOUR = 3600_000;
 const MINUTE = 60_000;
@@ -87,12 +91,83 @@ const jobView = (j) => ({
   suppressedReason: j.suppressedReason ?? null,
   providerStatus: j.providerStatus?.state ?? null,
 });
+// Batch F: every WhatsApp send also takes the shared transport gate (replies + notifications), so
+// a scenario that resets the proactive slot must reset that gate too, or the previous scenario's
+// conservative reservation (send window + gap) defers its first job with PACING.
+const TRANSPORT_FREE = {
+  'pacing.whatsapp.transportNextAllowedAt': null,
+  'pacing.whatsapp.transportHolder': null,
+};
 const fastWhatsapp = () =>
   AutomationControl.updateOne(
     { _id: 'delivery' },
-    { $set: { 'pacing.whatsapp.minIntervalSeconds': 1, 'pacing.whatsapp.nextAllowedAt': null } },
+    {
+      $set: {
+        'pacing.whatsapp.minIntervalSeconds': 1,
+        'pacing.whatsapp.nextAllowedAt': null,
+        ...TRANSPORT_FREE,
+      },
+    },
   );
 
+// ---- Batch F: Flo on WhatsApp helpers --------------------------------------------------------
+const simHash = (value) =>
+  createHash('sha256')
+    .update(String(value ?? ''))
+    .digest('hex')
+    .slice(0, 16);
+let floCounter = 0;
+const floRun = String(Date.now()).slice(-5);
+const floPhone = (i) => `+92311${floRun}${String(i).padStart(3, '0')}`;
+const chatIdOf = (phone) => `${phone.slice(1)}@c.us`;
+/** A WAHA `message` webhook body (raw bytes, exactly what WAHA signs). */
+const floEvent = ({ phone, text }) =>
+  Buffer.from(
+    JSON.stringify({
+      id: `evt_${randomBytes(8).toString('hex')}`,
+      timestamp: Date.now(),
+      event: 'message',
+      session: 'default',
+      me: { id: '923339999999@c.us' },
+      payload: {
+        id: `false_${chatIdOf(phone)}_${(++floCounter).toString(16).toUpperCase()}${randomBytes(6).toString('hex').toUpperCase()}`,
+        timestamp: Math.floor(Date.now() / 1000),
+        from: chatIdOf(phone),
+        fromMe: false,
+        to: '923339999999@c.us',
+        body: text,
+        hasMedia: false,
+      },
+    }),
+  );
+/** Posts to F1 as WAHA does: header token + HMAC-SHA512 of the raw body. */
+const postFlo = async (ctx, raw, { token, hmac } = {}) => {
+  const res = await fetch(`http://127.0.0.1:${N8N_PORT}/webhook/waha-messages`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'X-RentFlow-Webhook-Token': token ?? ctx.secrets.wahaInboundWebhook,
+      'x-webhook-hmac':
+        hmac ?? createHmac('sha512', ctx.secrets.wahaHmac).update(raw).digest('hex'),
+      'x-webhook-hmac-algorithm': 'sha512',
+    },
+    body: raw,
+  });
+  await res.text().catch(() => null);
+  return res.status;
+};
+const resetWhatsappGates = () =>
+  AutomationControl.updateOne(
+    { _id: 'delivery' },
+    {
+      $set: {
+        'pacing.whatsapp.nextAllowedAt': null,
+        'pacing.whatsapp.slotHolder': null,
+        'pacing.whatsapp.transportNextAllowedAt': null,
+        'pacing.whatsapp.transportHolder': null,
+      },
+    },
+  );
 // ---- shared fixtures ----------------------------------------------------------------------------
 async function fixtures(ctx) {
   const { client, env } = ctx;
@@ -281,7 +356,13 @@ async function pacing30(ctx) {
   );
   await AutomationControl.updateOne(
     { _id: 'delivery' },
-    { $set: { 'pacing.whatsapp.nextAllowedAt': null, 'pacing.whatsapp.slotHolder': null } },
+    {
+      $set: {
+        'pacing.whatsapp.nextAllowedAt': null,
+        'pacing.whatsapp.slotHolder': null,
+        ...TRANSPORT_FREE,
+      },
+    },
   );
 }
 
@@ -1196,7 +1277,7 @@ export const scenarios = [
         const beforeC = wahaSends(ctx);
         await AutomationControl.updateOne(
           { _id: 'delivery' },
-          { $set: { 'pacing.whatsapp.nextAllowedAt': null } },
+          { $set: { 'pacing.whatsapp.nextAllowedAt': null, ...TRANSPORT_FREE } },
         );
         await ctx.trigger('whatsapp-dispatcher');
         const late = await until(
@@ -1430,6 +1511,10 @@ export const scenarios = [
       const out = {};
       await drainWhatsapp(ctx);
       const caseRun = async (label, behaviours, who = 'bilal') => {
+        // Each case checks how one WAHA outcome is classified, not pacing (covered by the pacing
+        // scenarios): start with free gates so the 2 s shared transport gap left by the previous
+        // case cannot defer this one before WAHA's scripted behaviour is reached.
+        await resetWhatsappGates();
         await simScript(ctx.sim, 'whatsapp', behaviours, 1);
         const before = ctx.sim.requests.length;
         const acceptedBefore = ctx.sim.accepted.whatsapp;
@@ -2385,6 +2470,316 @@ export const scenarios = [
         { owner: done.owner, provider: done.provider, captured },
       );
       return { job: { status: done.status, template: done.template }, webhookRuns };
+    },
+  },
+  // ==== Batch F: Flo on WhatsApp through the real n8n runtime (F1 → RentFlow → S5X → WAHA sim) ====
+  {
+    name: 'flo-conversations',
+    title:
+      'Flo replies: event-driven, concurrent, during quiet hours, outside proactive quotas; latency measured end to end',
+    verifies: [
+      'Conversational replies are not blocked by quiet hours or notification limits',
+      'Event-driven near-real-time delivery (no one-minute schedule)',
+      'Concurrent independent conversations',
+      'Shared transport gate between WhatsApp sends',
+      'Webhook duplication: one inbound, one reply',
+      'Proactive notifications still wait for quiet hours',
+    ],
+    async run(ctx) {
+      const { fx } = ctx.shared;
+      await drainWhatsapp(ctx);
+      await simReset(ctx.sim);
+      await updateDeliveryControl(
+        {
+          quietHours: { enabled: true, start: '00:00', end: '23:59' },
+          pacing: { whatsapp: { minIntervalSeconds: 30, maxPerHour: 1, maxPerDay: 1 } },
+          recipientLimits: { whatsapp: { perDay: 1 } },
+        },
+        { env: ctx.env, by: 'phase2-harness' },
+      );
+      await resetWhatsappGates();
+      try {
+        // 1. Five independent customers write at the same moment.
+        const senders = Array.from({ length: 5 }, (_, i) => floPhone(i));
+        const before = wahaSends(ctx);
+        const started = {};
+        const statuses = await Promise.all(
+          senders.map((phone) => {
+            started[phone] = Date.now();
+            return postFlo(ctx, floEvent({ phone, text: `Do you rent tripods? (${phone})` }));
+          }),
+        );
+        ctx.check(
+          'F1 accepted all five webhooks',
+          statuses.every((st) => st === 200),
+          statuses,
+        );
+        const arrivals = await until(
+          async () => {
+            const got = ctx.sim.requests.filter((x) => x.provider === 'waha').slice(before);
+            return got.length >= 5 ? got : null;
+          },
+          { ms: 90_000, label: 'five Flo replies at the WAHA simulator' },
+        );
+        await sleep(3000);
+        const latencies = senders.map((phone) => {
+          const hit = arrivals.find((x) => x.recipientHash === simHash(chatIdOf(phone)));
+          return hit ? new Date(hit.at).getTime() - started[phone] : null;
+        });
+        const sorted = latencies.filter((x) => x !== null).sort((a, b) => a - b);
+        const gaps = secondsBetween(arrivals.slice(0, 5).map((x) => x.at));
+        ctx.check(
+          'five replies sent during quiet hours, with proactive 1/hour, 1/day and 1/recipient limits set',
+          sorted.length === 5,
+          { latencies },
+        );
+        ctx.check(
+          'no duplicate send: exactly one WAHA request per conversation',
+          ctx.sim.requests.filter((x) => x.provider === 'waha').slice(before).length === 5,
+        );
+        ctx.check(
+          'shared transport gate: consecutive provider arrivals ≥ 1.9 s apart (2 s gap)',
+          gaps.every((g) => g >= 1.9),
+          { gapsSeconds: gaps },
+        );
+        ctx.check(
+          'near-real-time: every reply well under the old 30 s proactive interval × queue (max < 30 s)',
+          sorted[sorted.length - 1] < 30_000,
+          { latencyMs: sorted },
+        );
+
+        // 2. The same customer keeps talking: several replies in one day despite perDay = 1.
+        const talker = senders[0];
+        const t2 = [];
+        for (const text of ['And microphones?', 'What about lights?']) {
+          const b = wahaSends(ctx);
+          const t = Date.now();
+          await postFlo(ctx, floEvent({ phone: talker, text }));
+          await until(async () => (wahaSends(ctx) > b ? true : null), {
+            ms: 60_000,
+            label: 'follow-up reply',
+          });
+          t2.push(Date.now() - t);
+        }
+        ctx.check(
+          'a follow-up conversation is answered each time (no per-recipient cap)',
+          t2.length === 2,
+          {
+            followUpLatencyMs: t2,
+          },
+        );
+
+        // 3. WAHA delivers the same webhook twice (retry): one inbound, one reply.
+        const dupPhone = floPhone(9);
+        const raw = floEvent({ phone: dupPhone, text: 'Duplicate delivery test' });
+        const b3 = wahaSends(ctx);
+        await Promise.all([postFlo(ctx, raw), postFlo(ctx, raw), postFlo(ctx, raw)]);
+        await until(async () => (wahaSends(ctx) > b3 ? true : null), {
+          ms: 60_000,
+          label: 'reply to duplicated webhook',
+        });
+        await sleep(6000);
+        const providerId = JSON.parse(raw.toString()).payload.id;
+        ctx.check(
+          'duplicated webhook → one inbound message and exactly one reply',
+          (await WhatsappInbound.countDocuments({ providerMessageId: providerId })) === 1 &&
+            wahaSends(ctx) - b3 === 1,
+          { sends: wahaSends(ctx) - b3 },
+        );
+
+        // 4. Proactive notifications are still held by quiet hours meanwhile.
+        const res = await fx.book('bilal');
+        const ev = await fx.latestEvent(res._id, 'reservation.created');
+        await dispatched(ev._id);
+        const b4 = wahaSends(ctx);
+        await ctx.trigger('whatsapp-dispatcher');
+        await sleep(5000);
+        const proactive = (await jobsFor(ev._id)).find((j) => j.channel === 'whatsapp');
+        ctx.check(
+          'the proactive WhatsApp notification is NOT sent during quiet hours',
+          wahaSends(ctx) === b4 && proactive && proactive.status !== 'delivered',
+          { status: proactive?.status, reason: proactive?.deferral?.reason ?? null },
+        );
+        const replies = await NotificationJob.find({ origin: 'conversation' }).lean();
+        ctx.check(
+          'every Flo reply delivered with one attempt (pacing/gate used no attempt)',
+          replies.length >= 8 &&
+            replies.every((j) => j.status === 'delivered' && j.attemptCount === 1),
+          replies.map((j) => ({ status: j.status, attempts: j.attemptCount })),
+        );
+        return {
+          concurrentSenders: 5,
+          latencyMs: {
+            each: latencies,
+            min: sorted[0],
+            median: sorted[2],
+            max: sorted[4],
+          },
+          providerArrivalGapsSeconds: gaps,
+          followUpLatencyMs: t2,
+        };
+      } finally {
+        // Restore the harness fixture limits (fixtures()), not the production defaults: later
+        // scenarios and the drain below rely on them.
+        await updateDeliveryControl(
+          {
+            quietHours: { enabled: false },
+            pacing: { whatsapp: { maxPerHour: 200, maxPerDay: 1000 } },
+            recipientLimits: { whatsapp: { perDay: 50 } },
+          },
+          { env: ctx.env, by: 'phase2-harness' },
+        );
+        await fastWhatsapp();
+        await drainWhatsapp(ctx);
+      }
+    },
+  },
+  {
+    name: 'flo-failures',
+    title:
+      'Flo replies under failure: WAHA session down, uncertain send, interrupted processing, forged webhooks, execution-data privacy',
+    verifies: [
+      'Unavailable provider: reply waits, recovered by F3, sent once',
+      'Uncertain WAHA result is never resent',
+      'Interrupted processing recovered by F2',
+      'WAHA HMAC and webhook token enforced through the real F1',
+      'No message text in n8n execution data',
+    ],
+    async run(ctx) {
+      await simReset(ctx.sim);
+      await resetWhatsappGates();
+      const observed = {};
+      // 1. WAHA session down: the reply is deferred (certainly not sent), then F3 recovers it.
+      await simSession(ctx.sim, 'STOPPED');
+      const p1 = floPhone(20);
+      const b1 = wahaSends(ctx);
+      await postFlo(ctx, floEvent({ phone: p1, text: 'Session down test' }));
+      const deferred = await until(
+        async () =>
+          (await NotificationJob.findOne({ origin: 'conversation', status: 'deferred' }).lean()) ??
+          null,
+        { ms: 60_000, label: 'deferred reply while WAHA is down' },
+      );
+      ctx.check('WAHA down → reply deferred, nothing sent', wahaSends(ctx) === b1, {
+        reason: deferred.lastError?.code ?? deferred.deferral?.reason,
+      });
+      await simSession(ctx.sim, 'WORKING');
+      await NotificationJob.updateOne(
+        { _id: deferred._id },
+        { $set: { nextAttemptAt: new Date() } },
+      );
+      await ctx.trigger('flo-whatsapp-replies');
+      await until(
+        async () =>
+          (await NotificationJob.findById(deferred._id).lean()).status === 'delivered' || null,
+        { ms: 60_000, label: 'recovered reply' },
+      );
+      ctx.check('F3 recovery sends it exactly once', wahaSends(ctx) - b1 === 1);
+
+      // 2. Uncertain send (timeout after WAHA accepted): never resent.
+      await simScript(ctx.sim, 'whatsapp', ['timeoutAfter', 'accept']);
+      const p2 = floPhone(21);
+      const b2 = wahaSends(ctx);
+      await postFlo(ctx, floEvent({ phone: p2, text: 'Timeout test' }));
+      const uncertain = await until(
+        async () =>
+          (await NotificationJob.findOne({ origin: 'conversation', status: 'uncertain' }).lean()) ??
+          null,
+        { ms: 90_000, label: 'uncertain reply' },
+      );
+      await NotificationJob.updateMany(
+        { origin: 'conversation', status: 'uncertain' },
+        { $set: { nextAttemptAt: new Date() } },
+      );
+      await ctx.trigger('flo-whatsapp-replies');
+      await sleep(5000);
+      ctx.check('uncertain reply is not resent by F3', wahaSends(ctx) - b2 === 1, {
+        status: uncertain.status,
+      });
+      await simScript(ctx.sim, 'whatsapp', ['accept']);
+
+      // 3. Interrupted processing: the chat is busy (another run holds its lock) → F2 recovers.
+      const p3 = floPhone(22);
+      await postFlo(ctx, floEvent({ phone: p3, text: 'Warm-up' }));
+      await sleep(4000);
+      const { phoneHash } = await import('../../../../backend/src/modules/whatsapp/secrets.js');
+      const contact = await WhatsappContact.findOne({ phoneHash: phoneHash(ctx.env, p3) }).lean();
+      await WhatsappContact.updateOne(
+        { _id: contact._id },
+        { $set: { busyUntil: new Date(Date.now() + 60_000), busyToken: 'harness' } },
+      );
+      const b3 = wahaSends(ctx);
+      await postFlo(ctx, floEvent({ phone: p3, text: 'Interrupted test' }));
+      await sleep(5000);
+      ctx.check('while the chat is locked nothing is processed or sent', wahaSends(ctx) === b3);
+      await WhatsappContact.updateOne(
+        { _id: contact._id },
+        { $set: { busyUntil: null, busyToken: null } },
+      );
+      await ctx.trigger('flo-whatsapp-sweep');
+      await until(
+        async () =>
+          (await NotificationJob.countDocuments({
+            origin: 'conversation',
+            'conversation.contact': contact._id,
+            status: op({ $in: ['pending', 'delivered'] }),
+          })) >= 2 || null,
+        { ms: 60_000, label: 'sweep processed the stuck message' },
+      );
+      await ctx.trigger('flo-whatsapp-replies');
+      await until(async () => (wahaSends(ctx) > b3 ? true : null), {
+        ms: 60_000,
+        label: 'reply after sweep',
+      });
+      ctx.check('F2 sweep + F3 recovery answer the interrupted message', wahaSends(ctx) - b3 === 1);
+
+      // 4. Forged webhooks through the real F1.
+      const forgedText = `forged-${randomBytes(6).toString('hex')}`;
+      const inboundBefore = await WhatsappInbound.countDocuments();
+      const p4 = floPhone(23);
+      const badHmac = await postFlo(ctx, floEvent({ phone: p4, text: forgedText }), {
+        hmac: 'f'.repeat(128),
+      });
+      const badToken = await postFlo(ctx, floEvent({ phone: p4, text: forgedText }), {
+        token: 'wrong-token',
+      });
+      await sleep(4000);
+      ctx.check(
+        'wrong webhook token refused by n8n; wrong HMAC refused by RentFlow; nothing stored',
+        badToken === 403 &&
+          badHmac === 200 &&
+          (await WhatsappInbound.countDocuments()) === inboundBefore,
+        { badToken, badHmac },
+      );
+      observed.forged = { badToken, badHmac };
+
+      // 5. Execution-data privacy: no message text in n8n's database for F1/F3 runs.
+      const db = new DatabaseSync(ctx.dbPath, { readOnly: true });
+      try {
+        const rows = (t) =>
+          db.prepare('SELECT COUNT(*) AS n FROM execution_data WHERE data LIKE ?').get(`%${t}%`).n;
+        const texts = [
+          'Session down test',
+          'Timeout test',
+          'Interrupted test',
+          'Do you rent tripods?',
+        ];
+        const found = await until(
+          async () => {
+            const counts = texts.map(rows);
+            return counts.every((n) => n === 0) ? counts : null;
+          },
+          { ms: 180_000, every: 10_000, label: 'no message text in execution data' },
+        ).catch(() => texts.map(rows));
+        ctx.check(
+          'no customer message text kept in n8n execution data (F1/F3/S5X keep none)',
+          found.every((n) => n === 0),
+          { counts: found },
+        );
+      } finally {
+        db.close();
+      }
+      return observed;
     },
   },
   {
