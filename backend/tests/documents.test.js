@@ -3,12 +3,14 @@
  * are immutable snapshots, are numbered uniquely under concurrency, are
  * issued once, and are only visible to the rental's customer and the shop.
  */
+import { createRequire } from 'node:module';
+import { openSync } from 'fontkit';
 import mongoose from 'mongoose';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BusinessEvent } from '../src/modules/automation/automation.models.js';
 import { FinancialDocument } from '../src/modules/billing/document.model.js';
-import { renderDocumentPdf } from '../src/modules/billing/pdf.js';
+import { fontFor, renderDocumentPdf } from '../src/modules/billing/pdf.js';
 import { Equipment } from '../src/modules/inventory/equipment.model.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { User } from '../src/modules/users/user.model.js';
@@ -347,6 +349,62 @@ describe('access and integrity', () => {
     expect(pages).toBeGreaterThan(2);
     expect(text).toContain('Item 70');
     expect(text).toContain(`Page ${pages} of ${pages}`);
+  });
+
+  it('Urdu names and items are drawn in a font that has every Urdu letter (Batch F)', async () => {
+    const require = createRequire(import.meta.url);
+    const open = (path) => openSync(require.resolve(path));
+    const fonts = {
+      regular: open('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'),
+      arabic: open(
+        '@expo-google-fonts/noto-naskh-arabic/400Regular/NotoNaskhArabic_400Regular.ttf',
+      ),
+      'arabic-bold': open(
+        '@expo-google-fonts/noto-naskh-arabic/700Bold/NotoNaskhArabic_700Bold.ttf',
+      ),
+    };
+    const missing = (font, value) => font.layout(value).glyphs.filter((g) => g.id === 0).length;
+    const urdu = ['علی کرایہ دار', 'کیمرہ ٹرائی پوڈ', 'مکان ۱۲، لاہور۔', 'ے ہ ۂ ڈ ڑ ں گ'];
+    for (const value of urdu) {
+      // The defect: DejaVu has no ے / ہ / ۔ glyphs, so these printed as empty boxes.
+      expect(fontFor(value)).toBe('arabic');
+      expect(fontFor(value, 'bold')).toBe('arabic-bold');
+      expect(missing(fonts.arabic, value)).toBe(0);
+      expect(missing(fonts['arabic-bold'], value)).toBe(0);
+    }
+    expect(missing(fonts.regular, 'کرایہ دار ے')).toBeGreaterThan(0);
+    // Latin, Greek and Cyrillic stay in DejaVu.
+    expect(fontFor('Ali Rentals — Σ Ж')).toBe('regular');
+    expect(fontFor('Ali Rentals', 'bold')).toBe('bold');
+
+    const buffer = await renderDocumentPdf({
+      type: 'invoice',
+      title: 'Rental invoice',
+      number: 'INV-2026-000002',
+      issuedAt: new Date().toISOString(),
+      seller: { name: 'RentFlow' },
+      customer: { name: 'علی کرایہ دار', email: 'a@example.test' },
+      rental: { reference: 'RF-URDU01', startAt: new Date().toISOString() },
+      lines: [
+        {
+          description: 'کیمرہ ٹرائی پوڈ',
+          detail: 'Brand Model',
+          period: '2 days',
+          rate: 'Rs 1,000/day',
+          quantity: 1,
+          unitAmount: 2000,
+          amount: 2000,
+        },
+      ],
+      totals: [{ label: 'Total payable', amount: 2000, strong: true }],
+      notes: ['واپسی پر شناختی کارڈ ساتھ لائیں۔'],
+    });
+    const embedded = buffer.toString('latin1').match(/\/FontName \/[A-Z]{6}\+[\w-]+/g) ?? [];
+    expect(embedded.some((name) => name.endsWith('+NotoNaskhArabic-Bold'))).toBe(true);
+    expect(embedded.some((name) => name.endsWith('+NotoNaskhArabic-Regular'))).toBe(true);
+    const { text } = await pdfText(buffer);
+    expect(text).toContain('INV-2026-000002');
+    expect(text).toContain('RF-URDU01');
   });
 
   it('issued documents cannot be modified, and tampering is detected', async () => {

@@ -63,10 +63,19 @@ describe('Flo WhatsApp workflows (generated exports)', () => {
       responseMode: 'onReceived',
     });
     expect(hook.parameters.options.rawBody).toBe(true);
+    // Batch F regression: n8n drops `rawBody` when `noResponseBody` is set (found by running F1
+    // on the real n8n 2.49.6 runtime), so the two must never be combined.
+    expect(hook.parameters.options.noResponseBody).toBeUndefined();
     expect(hook.credentials.httpHeaderAuth.id).toBe(CRED.wahaInboundWebhook.id);
     expect(CRED.wahaInboundWebhook.id).not.toBe(CRED.wahaWebhook.id);
     const calls = F1.nodes.filter((n) => n.type === 'n8n-nodes-base.executeWorkflow');
-    expect(calls.map((n) => n.parameters.workflowId.value)).toEqual([WF.S1X, WF.S1X]);
+    // Batch F: hand-over, processing and the event-driven reply claim (all S1X), then S5X.
+    expect(calls.map((n) => n.parameters.workflowId.value)).toEqual([
+      WF.S1X,
+      WF.S1X,
+      WF.S1X,
+      WF.S5X,
+    ]);
     for (const name of ['Inbound request', 'Process request']) {
       const scope = node(F1, name).parameters.assignments.assignments.find(
         (a) => a.name === 'scope',
@@ -126,13 +135,79 @@ describe('Flo WhatsApp workflows (generated exports)', () => {
     ).toBe(false);
   });
 
+  it('F1 delivers the new replies at once: claim by id (delivery credential via S1X) → S5X', async () => {
+    const claim = node(F1, 'Claim reply request').parameters.assignments.assignments;
+    expect(claim.find((a) => a.name === 'path').value).toBe('/jobs/claim');
+    expect(claim.find((a) => a.name === 'body').value).toContain("origin: 'conversation'");
+    expect(claim.find((a) => a.name === 'body').value).toContain('jobId: $json.jobId');
+    // The claim is not made with the conversation-only credential.
+    expect(claim.find((a) => a.name === 'scope')?.value).not.toBe('conversation');
+    expect(node(F1, 'Send reply (S5X)').parameters.workflowId.value).toBe(WF.S5X);
+    const ids = ['a'.repeat(24), 'not-an-id', 'b'.repeat(24)];
+    const out = await runCode(F1, 'Replies to deliver', {
+      input: [{ json: { ok: true, data: { replyJobIds: ids } } }, { json: { ok: false } }],
+    });
+    expect(out.map((o) => o.json.jobId)).toEqual(['a'.repeat(24), 'b'.repeat(24)]);
+    const many = await runCode(F1, 'Replies to deliver', {
+      input: [{ json: { ok: true, data: { replyJobIds: Array(9).fill('c'.repeat(24)) } } }],
+    });
+    expect(many).toHaveLength(5);
+  });
+
+  it('S5/S5X precheck: replies ignore quiet hours, notifications do not', async () => {
+    for (const file of ['s5-send-whatsapp-waha', 's5x-send-whatsapp-security']) {
+      const wf = workflow(file);
+      const config = {
+        ok: true,
+        data: {
+          config: {
+            quietHours: { endsAt: new Date(Date.now() + 3600_000).toISOString() },
+            channels: {
+              whatsapp: {
+                deliverable: false,
+                blockedReason: 'QUIET_HOURS',
+                conversation: { deliverable: true, blockedReason: null },
+              },
+            },
+          },
+        },
+      };
+      const job = { jobId: 'j', claimToken: 't', template: 'x', render: { templateVersion: '1' } };
+      const reply = await runCode(wf, 'Channel precheck', {
+        json: config,
+        nodes: { Rendered: { ...job, conversation: true } },
+      });
+      expect(reply.action).toBe('continue');
+      const notice = await runCode(wf, 'Channel precheck', {
+        json: config,
+        nodes: { Rendered: job },
+      });
+      expect(notice.action).toBe('defer');
+      expect(notice.report.errorCode).toBe('QUIET_HOURS');
+      // Paused: neither is sent.
+      const paused = structuredClone(config);
+      paused.data.config.channels.whatsapp.conversation = {
+        deliverable: false,
+        blockedReason: 'PAUSED',
+      };
+      const held = await runCode(wf, 'Channel precheck', {
+        json: paused,
+        nodes: { Rendered: { ...job, conversation: true } },
+      });
+      expect(held.action).toBe('defer');
+      expect(held.report.errorCode).toBe('PAUSED');
+    }
+  });
+
   it('F2 sweeps with the conversation scope; F3 claims only conversation replies and sends through S5X', () => {
     const sweep = node(F2, 'Sweep request').parameters.assignments.assignments;
     expect(sweep.find((a) => a.name === 'path').value).toBe('/whatsapp/process-pending');
     expect(sweep.find((a) => a.name === 'scope').value).toBe('conversation');
     const claim = node(F3, 'Claim reply request').parameters.assignments.assignments;
     expect(claim.find((a) => a.name === 'body').value).toContain("origin: 'conversation'");
-    expect(claim.find((a) => a.name === 'body').value).toContain('limit: 1');
+    // Batch F: F3 is the recovery sweep (a few per run; the transport gate spaces them).
+    expect(claim.find((a) => a.name === 'body').value).toContain('limit: 5');
+    expect(claim.find((a) => a.name === 'body').value).not.toContain('jobId');
     expect(node(F3, 'Send reply (S5X)').parameters.workflowId.value).toBe(WF.S5X);
     // The ordinary dispatcher never claims conversation replies.
     const w4 = JSON.stringify(workflow('w4-whatsapp-dispatcher'));

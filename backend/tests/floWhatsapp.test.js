@@ -264,7 +264,8 @@ describe('inbound normalisation', () => {
     ['status update', { from: 'status@broadcast' }, 'STATUS_UPDATE'],
     ['broadcast list', { from: '1234567890@broadcast' }, 'BROADCAST'],
     ['channel', { from: '120363000000000000@newsletter' }, 'CHANNEL_MESSAGE'],
-    ['LID sender', { from: '123456789012345@lid' }, 'UNSUPPORTED_SENDER'],
+    ['malformed LID sender', { from: '12ab@lid' }, 'UNSUPPORTED_SENDER'],
+    ['unknown sender kind', { from: '923001234567@lid.example' }, 'UNSUPPORTED_SENDER'],
     ['media', { extra: { hasMedia: true } }, 'UNSUPPORTED_TYPE'],
     ['location', { extra: { _data: { type: 'location' } } }, 'UNSUPPORTED_TYPE'],
     ['empty body', { text: '   ' }, 'EMPTY'],
@@ -274,6 +275,21 @@ describe('inbound normalisation', () => {
   ])('ignores %s', (_label, override, reason) => {
     const r = normalizeWahaEvent(wahaEvent({ phone, ...override }), opts);
     expect(r).toEqual({ ok: false, reason });
+  });
+
+  it('accepts a LID sender as its own identity and never derives a phone number (Batch F)', () => {
+    const r = normalizeWahaEvent(wahaEvent({ phone, from: '123456789012345@lid' }), opts);
+    expect(r.ok).toBe(true);
+    expect(r.message).toMatchObject({
+      chatId: '123456789012345@lid',
+      phone: null,
+      lid: '123456789012345',
+      address: 'lid:123456789012345',
+    });
+    // A phone-number chat keeps its own, separate identity namespace.
+    const p = normalizeWahaEvent(wahaEvent({ phone }), opts);
+    expect(p.message.address).toBe(phone);
+    expect(p.message.lid).toBeNull();
   });
 
   it('bounds the message length', () => {
@@ -473,6 +489,39 @@ describe('inbound intake', () => {
     expect(sameId.status).toBe(200);
     const fromSelf = await deliver(wahaEvent({ phone: '+923339999999' }));
     expect(fromSelf.body).toMatchObject({ ignored: true, reason: 'OWN_NUMBER' });
+  });
+
+  it('serves a LID sender as its own chat identity: replies go to the LID, linking shows a private id', async () => {
+    const lid = `${String(Date.now()).slice(-9)}${String(++phoneCounter).padStart(6, '0')}`;
+    const phone = newPhone();
+    const from = `${lid}@lid`;
+    const accepted = await say(phone, 'Do you rent tripods?', { from });
+    expect(accepted.accepted).toBe(true);
+    const processed = await processMsg(accepted.inboundId);
+    const job = await NotificationJob.findById(processed.replyJobId).select('+secret').lean();
+    const { openPayload } = await import('../src/modules/accountSecurity/secrets.js');
+    expect(openPayload(env, job.secret).to).toBe(`lid:${lid}`);
+    const { phoneHash } = await import('../src/modules/whatsapp/secrets.js');
+    const contact = await WhatsappContact.findOne({
+      phoneHash: phoneHash(env, `lid:${lid}`),
+    }).lean();
+    expect(contact).toMatchObject({ idKind: 'lid', phoneLast4: lid.slice(-4) });
+    // No phone-number contact was created or guessed for this sender.
+    expect(await WhatsappContact.exists({ phoneHash: phoneHash(env, phone) })).toBeNull();
+    // Linking: the owner sees a labelled private id, not a "number".
+    const customer = await verifiedCustomer('Lid Customer');
+    const issued = await expectStatus(customer.api.post('/customer/whatsapp/link', {}), 201);
+    const claim = await say(phone, issued.body.challenge.message, { from });
+    const linkProcessed = await processMsg(claim.inboundId);
+    expect(await replyText(linkProcessed.replyJobId)).toMatch(/private WhatsApp ID ending/);
+    const status = await expectStatus(customer.api.get('/customer/whatsapp'), 200);
+    expect(status.body.whatsapp.pending.phone).toBe(`private WhatsApp ID •••• ${lid.slice(-4)}`);
+    const confirmed = await expectStatus(
+      customer.api.post(`/customer/whatsapp/link/${issued.body.challenge.id}/confirm`, {}),
+      200,
+    );
+    expect(confirmed.body.whatsapp.link.phone).toBe(`private WhatsApp ID •••• ${lid.slice(-4)}`);
+    await expectStatus(customer.api.delete('/customer/whatsapp/link'), 200);
   });
 
   it('answers a public sender with an AI introduction, grounded in the catalogue', async () => {
@@ -1083,64 +1132,32 @@ describe('consent and conversational delivery policy', () => {
     await claimConversation();
     const expired = await NotificationJob.findById(r.processed.replyJobId).lean();
     expect(expired.suppressedReason).toBe('REPLY_EXPIRED');
-    expect(CONVERSATION_POLICY.mode).toBe('inherit_proactive_limits');
+    expect(CONVERSATION_POLICY.mode).toBe('conversational');
   });
 
-  it('applies quiet hours, the 30 s pacing gap and the live gate to replies', async () => {
-    await clearReplies();
-    const phone = newPhone();
-    await converse(phone, 'Quiet hours test');
-    // Quiet hours always on (00:00–23:59).
-    await updateDeliveryControl(
-      { quietHours: { enabled: true, start: '00:00', end: '23:59' } },
-      { env },
-    );
-    try {
-      const quiet = await claimConversation();
-      expect(quiet.body.items).toHaveLength(0);
-      expect(quiet.body.blocked.whatsapp.reason).toBe('QUIET_HOURS');
-    } finally {
-      await updateDeliveryControl({ quietHours: { enabled: false } }, { env });
-    }
-    // Pacing: two replies to two senders; the second checkpoint is paced.
-    await AutomationControl.updateOne(
+  // ---- Batch F: the conversational delivery policy --------------------------------------------
+
+  const resetGates = () =>
+    AutomationControl.updateOne(
       { _id: 'delivery' },
-      { $set: { 'pacing.whatsapp.nextAllowedAt': null, 'pacing.whatsapp.slotHolder': null } },
+      {
+        $set: {
+          'pacing.whatsapp.nextAllowedAt': null,
+          'pacing.whatsapp.slotHolder': null,
+          'pacing.whatsapp.transportNextAllowedAt': null,
+          'pacing.whatsapp.transportHolder': null,
+        },
+      },
     );
-    await converse(newPhone(), 'Second sender');
-    const c1 = await claimConversation();
-    expect(c1.body.items).toHaveLength(1);
-    const item = c1.body.items[0];
-    expect(item).toMatchObject({
-      origin: 'dispatch',
-      conversation: true,
-      template: 'flo_reply',
-      checkpointRequired: true,
-    });
-    expect(item.vars.text).toBeTruthy();
-    expect(item.recipient.firstName).toBeNull();
-    const cp1 = await n8n(
+  const checkpointOf = (item, extra = {}) =>
+    n8n(
       'post',
       `/jobs/${item.jobId}/sending`,
-      { claimToken: item.claimToken, provider: 'waha' },
+      { claimToken: item.claimToken, provider: 'waha', ...extra },
       { token: SERVICE_TOKEN },
     );
-    expect(cp1.body.proceed).toBe(true);
-    // A repeated checkpoint for the same claim is refused (WAHA is not idempotent).
-    const repeat = await n8n(
-      'post',
-      `/jobs/${item.jobId}/sending`,
-      { claimToken: item.claimToken, provider: 'waha' },
-      { token: SERVICE_TOKEN },
-    );
-    expect(repeat.status).toBe(409);
-    expect(repeat.body.error.code).toBe('CHECKPOINT_REPEATED');
-    // The next reply cannot be claimed while the slot is reserved.
-    const c2 = await claimConversation();
-    expect(c2.body.items).toHaveLength(0);
-    expect(c2.body.blocked.whatsapp.reason).toBe('PACING');
-    // Live mode is refused unless enabled for authorised test numbers.
-    const result = await n8n(
+  const resultOf = (item, sendAttemptAt = new Date()) =>
+    n8n(
       'post',
       `/jobs/${item.jobId}/result`,
       {
@@ -1148,22 +1165,251 @@ describe('consent and conversational delivery policy', () => {
         outcome: 'delivered',
         provider: 'waha',
         providerMessageId: `true_x_${randomUUID()}`,
-        sendAttemptAt: new Date().toISOString(),
+        sendAttemptAt: sendAttemptAt.toISOString(),
         environment: 'mock',
       },
       { token: SERVICE_TOKEN },
     );
-    expect(result.status).toBe(200);
-    const done = await NotificationJob.findById(item.jobId).select('+secret').lean();
-    expect(done.status).toBe('delivered');
-    expect(done.secret).toBeUndefined();
+  const claimReply = (jobId) =>
+    n8n(
+      'post',
+      '/jobs/claim',
+      { limit: 1, channels: ['whatsapp'], origin: 'conversation', ...(jobId && { jobId }) },
+      { token: SERVICE_TOKEN },
+    );
+  /** Runs `fn` against an app instance with changed conversational settings (same database). */
+  async function withEnv(values, fn) {
+    const original = app;
+    app = createApp(Object.freeze({ ...env, ...values }), {
+      providers: createProviders(env),
+      aiProvider: ai,
+    });
+    try {
+      return await fn();
+    } finally {
+      app = original;
+    }
+  }
+
+  it('replies are delivered during quiet hours; proactive messages still wait', async () => {
+    await clearReplies();
+    await resetGates();
+    const r = await converse(newPhone(), 'Quiet hours test');
+    expect(CONVERSATION_POLICY).toMatchObject({
+      appliesQuietHours: false,
+      appliesProactivePacing: false,
+      appliesRecipientLimit: false,
+      sharedTransportGate: true,
+    });
+    await updateDeliveryControl(
+      { quietHours: { enabled: true, start: '00:00', end: '23:59' } },
+      { env },
+    );
+    try {
+      // Proactive notifications are still held by quiet hours …
+      const proactive = await n8n(
+        'post',
+        '/jobs/claim',
+        { limit: 1, channels: ['whatsapp'], origin: 'dispatch' },
+        { token: SERVICE_TOKEN },
+      );
+      expect(proactive.body.blocked.whatsapp.reason).toBe('QUIET_HOURS');
+      // … but the reply is claimed (by id: event-driven) and passes the checkpoint at once.
+      const c = await claimReply(r.processed.replyJobId);
+      expect(c.body.items).toHaveLength(1);
+      expect(c.body.items[0]).toMatchObject({ conversation: true, template: 'flo_reply' });
+      const cp = await checkpointOf(c.body.items[0]);
+      expect(cp.body.proceed).toBe(true);
+      // n8n's precheck view says the same thing.
+      const config = await n8n('get', '/config', undefined, { token: SERVICE_TOKEN });
+      expect(config.body.config.channels.whatsapp.deliverable).toBe(false);
+      expect(config.body.config.channels.whatsapp.conversation).toEqual({
+        deliverable: true,
+        blockedReason: null,
+      });
+      expect((await resultOf(c.body.items[0])).status).toBe(200);
+    } finally {
+      await updateDeliveryControl({ quietHours: { enabled: false } }, { env });
+    }
+  });
+
+  it('processing returns the waiting replies for event-driven delivery; jobId needs origin conversation', async () => {
+    await clearReplies();
+    const r = await converse(newPhone(), 'Event driven');
+    expect(r.processed.replyJobIds).toEqual([r.processed.replyJobId]);
+    const wrongOrigin = await n8n(
+      'post',
+      '/jobs/claim',
+      { limit: 1, channels: ['whatsapp'], origin: 'dispatch', jobId: r.processed.replyJobId },
+      { token: SERVICE_TOKEN },
+    );
+    expect(wrongOrigin.status).toBe(422);
+    // The conversation-scoped credential still cannot claim messages.
+    const scoped = await n8n('post', '/jobs/claim', {
+      limit: 1,
+      channels: ['whatsapp'],
+      origin: 'conversation',
+      jobId: r.processed.replyJobId,
+    });
+    expect([401, 403]).toContain(scoped.status);
+    // Claiming a different job id claims nothing else.
+    const other = await claimReply('0123456789abcdef01234567');
+    expect(other.body.items).toHaveLength(0);
+  });
+
+  it('no 30 s gap, proactive caps or per-recipient limit; replies share only the transport gate', async () => {
+    await clearReplies();
+    await resetGates();
+    await updateDeliveryControl(
+      {
+        pacing: { whatsapp: { maxPerHour: 1, maxPerDay: 1 } },
+        recipientLimits: { whatsapp: { perDay: 1 } },
+      },
+      { env },
+    );
+    try {
+      await withEnv(
+        { WHATSAPP_TRANSPORT_MIN_GAP_MS: 500, FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: 3000 },
+        async () => {
+          const phone = newPhone();
+          const sends = [];
+          for (const text of ['First question', 'Second question', 'Third question']) {
+            const r = await converse(phone, text);
+            const c = await claimReply(r.processed.replyJobId);
+            expect(c.body.items, JSON.stringify(c.body.blocked)).toHaveLength(1);
+            const cp = await checkpointOf(c.body.items[0]);
+            expect(cp.body.proceed, JSON.stringify(cp.body)).toBe(true);
+            const at = new Date();
+            sends.push(at.getTime());
+            expect((await resultOf(c.body.items[0], at)).status).toBe(200);
+          }
+          // Three replies to ONE chat within seconds, despite perDay 1 and 1/hour proactive.
+          expect(sends[2] - sends[0]).toBeLessThan(15_000);
+          // … each at least the transport gap after the previous one.
+          expect(sends[1] - sends[0]).toBeGreaterThanOrEqual(490);
+          expect(sends[2] - sends[1]).toBeGreaterThanOrEqual(490);
+        },
+      );
+      // Replies do not use up the proactive quota: proactive claims are not capped.
+      const proactive = await n8n(
+        'post',
+        '/jobs/claim',
+        { limit: 1, channels: ['whatsapp'], origin: 'dispatch' },
+        { token: SERVICE_TOKEN },
+      );
+      expect(proactive.body.blocked?.whatsapp?.reason).not.toBe('CHANNEL_HOURLY_LIMIT');
+      expect(proactive.body.blocked?.whatsapp?.reason).not.toBe('CHANNEL_DAILY_LIMIT');
+    } finally {
+      await updateDeliveryControl(
+        {
+          pacing: { whatsapp: { maxPerHour: 40, maxPerDay: 200 } },
+          recipientLimits: { whatsapp: { perDay: 50 } },
+        },
+        { env },
+      );
+    }
+  });
+
+  it('a proactive send holding the shared gate makes a reply wait, never burst', async () => {
+    await clearReplies();
+    await resetGates();
+    await withEnv(
+      { WHATSAPP_TRANSPORT_MIN_GAP_MS: 30_000, FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: 0 },
+      async () => {
+        // Another provider request (e.g. a notification) holds the transport gate.
+        await AutomationControl.updateOne(
+          { _id: 'delivery' },
+          {
+            $set: {
+              'pacing.whatsapp.transportNextAllowedAt': new Date(Date.now() + 30_000),
+              'pacing.whatsapp.transportHolder': 'other:1',
+            },
+          },
+        );
+        const r = await converse(newPhone(), 'Gate test');
+        const c = await claimReply(r.processed.replyJobId);
+        const cp = await checkpointOf(c.body.items[0]);
+        expect(cp.body).toMatchObject({
+          proceed: false,
+          status: 'paced',
+          reason: 'TRANSPORT_PACING',
+        });
+        const job = await NotificationJob.findById(r.processed.replyJobId).lean();
+        // Certainly not sent: no attempt used, payload kept for the recovery sweep.
+        expect(job.status).toBe('deferred');
+        expect(job.attemptCount).toBe(0);
+      },
+    );
+    await resetGates();
+  });
+
+  it('keeps per-chat order and applies the conversational circuit breakers', async () => {
+    await clearReplies();
+    await resetGates();
+    await withEnv({ WHATSAPP_TRANSPORT_MIN_GAP_MS: 500 }, async () => {
+      const phone = newPhone();
+      const first = await converse(phone, 'Order one');
+      const c1 = await claimReply(first.processed.replyJobId);
+      expect((await checkpointOf(c1.body.items[0])).body.proceed).toBe(true);
+      // While reply 1 is in flight, reply 2 of the same chat waits (ORDERING).
+      const second = await converse(phone, 'Order two');
+      const c2 = await claimReply(second.processed.replyJobId);
+      expect(c2.body.items).toHaveLength(0);
+      expect(c2.body.blocked.whatsapp.reason).toBe('ORDERING');
+      expect((await resultOf(c1.body.items[0])).status).toBe(200);
+      await NotificationJob.updateOne(
+        { _id: second.processed.replyJobId },
+        { $set: { nextAttemptAt: new Date() } },
+      );
+      const c2b = await claimReply(second.processed.replyJobId);
+      expect(c2b.body.items).toHaveLength(1);
+      expect((await checkpointOf(c2b.body.items[0])).body.proceed).toBe(true);
+      expect((await resultOf(c2b.body.items[0])).status).toBe(200);
+      // Per-chat circuit breaker (default 60/hour; 2 here): the third reply is deferred.
+      await withEnv({ FLO_WHATSAPP_REPLY_MAX_PER_CONTACT_HOUR: 2 }, async () => {
+        const third = await converse(phone, 'Order three');
+        const c3 = await claimReply(third.processed.replyJobId);
+        expect(c3.body.items).toHaveLength(0);
+        const job = await NotificationJob.findById(third.processed.replyJobId).lean();
+        expect(job.status).toBe('deferred');
+        expect(job.lastError?.code ?? job.deferral?.reason).toBe('REPLY_CONTACT_LIMIT');
+      });
+      // Shop-wide hourly circuit breaker.
+      await withEnv({ FLO_WHATSAPP_REPLY_MAX_PER_HOUR: 1 }, async () => {
+        await converse(newPhone(), 'Shop-wide');
+        const c = await claimReply();
+        expect(c.body.items).toHaveLength(0);
+        expect(c.body.blocked.whatsapp.reason).toBe('REPLY_HOURLY_LIMIT');
+      });
+    });
+    await resetGates();
+  });
+
+  it('the global pause and the channel switch still stop replies', async () => {
+    await clearReplies();
+    await resetGates();
+    const r = await converse(newPhone(), 'Pause test');
+    await updateDeliveryControl({ pause: { all: true, reason: 'test' } }, { env });
+    try {
+      const c = await claimReply(r.processed.replyJobId);
+      expect(c.body.items).toHaveLength(0);
+      expect(c.body.blocked.whatsapp.reason).toBe('PAUSED');
+    } finally {
+      await updateDeliveryControl({ pause: { all: false } }, { env });
+    }
   });
 
   it('a live-mode checkpoint never sends a reply unless the live gate allows the number', async () => {
     await clearReplies();
     await AutomationControl.updateOne(
       { _id: 'delivery' },
-      { $set: { 'pacing.whatsapp.nextAllowedAt': null, 'pacing.whatsapp.slotHolder': null } },
+      {
+        $set: {
+          'pacing.whatsapp.nextAllowedAt': null,
+          'pacing.whatsapp.slotHolder': null,
+          'pacing.whatsapp.transportNextAllowedAt': null,
+        },
+      },
     );
     await converse(newPhone(), 'Live gate test');
     const c = await claimConversation();
@@ -1182,7 +1428,13 @@ describe('consent and conversational delivery policy', () => {
     await clearReplies();
     await AutomationControl.updateOne(
       { _id: 'delivery' },
-      { $set: { 'pacing.whatsapp.nextAllowedAt': null, 'pacing.whatsapp.slotHolder': null } },
+      {
+        $set: {
+          'pacing.whatsapp.nextAllowedAt': null,
+          'pacing.whatsapp.slotHolder': null,
+          'pacing.whatsapp.transportNextAllowedAt': null,
+        },
+      },
     );
     await converse(newPhone(), 'Uncertain test');
     const c = await claimConversation();

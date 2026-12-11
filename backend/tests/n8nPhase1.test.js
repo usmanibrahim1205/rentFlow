@@ -185,7 +185,12 @@ async function isolate() {
   );
   await AutomationControl.updateOne(
     { _id: 'delivery' },
-    { $set: { 'pacing.whatsapp.nextAllowedAt': null } },
+    {
+      $set: {
+        'pacing.whatsapp.nextAllowedAt': null,
+        'pacing.whatsapp.transportNextAllowedAt': null,
+      },
+    },
   );
 }
 
@@ -205,7 +210,12 @@ async function claimAndDispatch(event, channels = ['email', 'whatsapp']) {
 async function claimMessage(eventId, channel) {
   await AutomationControl.updateOne(
     { _id: 'delivery' },
-    { $set: { 'pacing.whatsapp.nextAllowedAt': null } },
+    {
+      $set: {
+        'pacing.whatsapp.nextAllowedAt': null,
+        'pacing.whatsapp.transportNextAllowedAt': null,
+      },
+    },
   );
   const res = await expectStatus(
     n8n('post', '/jobs/claim', {
