@@ -1,0 +1,55 @@
+{
+  "startedAt": "2026-12-12T21:42:48.984Z",
+  "checked": [
+    {
+      "label": "only selected test drafts temporarily enabled in Brevo",
+      "ok": true
+    },
+    {
+      "label": "isolated email verification challenge succeeds once",
+      "ok": true
+    },
+    {
+      "label": "isolated reset link validates, changes password once and permits login",
+      "ok": true
+    },
+    {
+      "label": "document_issued.invoice accepted once by Brevo",
+      "ok": true
+    },
+    {
+      "label": "document_issued.invoice delivered HTML used mapped template, personalized greeting and logo",
+      "ok": true
+    },
+    {
+      "label": "document_issued.invoice delivered event from Brevo",
+      "ok": true
+    },
+    {
+      "label": "invoice included actual sample data and one PDF attachment",
+      "ok": true
+    },
+    {
+      "label": "actual Brevo delivery replayed through isolated W8, deduplicated and monotonic",
+      "ok": true
+    },
+    {
+      "label": "replayed event kept one job and one live provider call",
+      "ok": true
+    },
+    {
+      "label": "test draft 21 restored to inactive",
+      "ok": true
+    }
+  ],
+  "messages": [
+    {
+      "key": "document_issued.invoice",
+      "templateId": 21,
+      "messageRef": "e2fa42e637da",
+      "event": "delivered",
+      "attachmentCount": 1
+    }
+  ],
+  "finishedAt": "2026-12-12T21:44:43.252Z"
+}

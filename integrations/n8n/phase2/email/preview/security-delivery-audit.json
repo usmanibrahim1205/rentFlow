@@ -1,0 +1,34 @@
+[
+  {
+    "id": 28,
+    "matchedTestMessages": 1,
+    "displayWidth": 190,
+    "logoHost": "r.mail.rentflow.software",
+    "exactApprovedLogoBytes": true,
+    "forestHeader": true,
+    "personalizedGreeting": true,
+    "bodyWithoutPlaceholders": true,
+    "trackingRedirect": "r.mail.rentflow.software",
+    "correctDestination": true,
+    "tokenFragmentPreserved": true,
+    "delivered": true,
+    "logoCacheStatus": 200,
+    "logoCacheMime": "image/png"
+  },
+  {
+    "id": 29,
+    "matchedTestMessages": 1,
+    "displayWidth": 190,
+    "logoHost": "r.mail.rentflow.software",
+    "exactApprovedLogoBytes": true,
+    "forestHeader": true,
+    "personalizedGreeting": true,
+    "bodyWithoutPlaceholders": true,
+    "trackingRedirect": "r.mail.rentflow.software",
+    "correctDestination": true,
+    "tokenFragmentPreserved": true,
+    "delivered": true,
+    "logoCacheStatus": 200,
+    "logoCacheMime": "image/png"
+  }
+]

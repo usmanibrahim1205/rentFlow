@@ -1,0 +1,13 @@
+{{ params.heading }}
+
+{{ params.greeting }}
+
+{% for item in params.paragraphs %}{{ item }}
+{% endfor %}
+{% if params.status_label %}{{ params.status_label }}
+{% endif %}{% for item in params.details %}{{ item.label }}: {{ item.value }}
+{% endfor %}{% if params.highlight_amount %}{{ params.highlight_label }}: {{ params.highlight_amount }}
+{% endif %}{% if params.action_url %}{{ params.action_label }}: {{ params.action_url }}
+{% endif %}{% if params.note %}{{ params.note }}
+{% endif %}
+RentFlow | support@rentflow.software

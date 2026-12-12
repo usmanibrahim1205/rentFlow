@@ -1,0 +1,506 @@
+{
+  "startedAt": "2026-12-12T21:45:27.323Z",
+  "n8nVersion": "2.49.6",
+  "node": "v26.13.0",
+  "database": "n8n: SQLite (isolated temp folder); RentFlow: in-memory MongoDB replica set",
+  "scenarios": [
+    {
+      "name": "setup-config-sync",
+      "title": "W0 config sync: data tables created/filled from the repository; repeat-safe",
+      "verifies": ["Routing and template data tables", "Repeat-safe initialisation"],
+      "checks": [
+        {
+          "label": "W0 run 1 succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-10.2",
+                "templatesVersion": "2026-12-11.1",
+                "rules": 24,
+                "templates": 26
+              }
+            ]
+          }
+        },
+        {
+          "label": "W0 run 2 (repeat) succeeded",
+          "pass": true,
+          "detail": {
+            "status": 200,
+            "body": [
+              {
+                "synced": true,
+                "rulesVersion": "2026-12-10.2",
+                "templatesVersion": "2026-12-11.1",
+                "rules": 24,
+                "templates": 26
+              }
+            ]
+          }
+        },
+        {
+          "label": "isolated DB: owner n8n, routing n8n",
+          "pass": true
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "first": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-10.2",
+            "templatesVersion": "2026-12-11.1",
+            "rules": 24,
+            "templates": 26
+          }
+        ],
+        "second": [
+          {
+            "synced": true,
+            "rulesVersion": "2026-12-10.2",
+            "templatesVersion": "2026-12-11.1",
+            "rules": 24,
+            "templates": 26
+          }
+        ]
+      },
+      "n8nExecutions": {
+        "count": 2,
+        "byWorkflowModeStatus": {
+          "W0:webhook:success": 2
+        }
+      },
+      "durationMs": 5936
+    },
+    {
+      "name": "brevo-retries",
+      "title": "Brevo simulator: transient errors, 429, timeouts, duplicate key, retry window, auth and invalid recipient",
+      "verifies": ["Brevo retries within and outside the safe window"],
+      "checks": [
+        {
+          "label": "503, 503 → retried with the same key → delivered once",
+          "pass": true,
+          "detail": ["http503", "http503", "accept"]
+        },
+        {
+          "label": "429 Retry-After 2 → waited, retried same key → delivered",
+          "pass": true,
+          "detail": ["rate429", "accept"]
+        },
+        {
+          "label": "timeout after acceptance → same key → Brevo duplicate → delivered, ONE acceptance",
+          "pass": true,
+          "detail": {
+            "requests": ["timeoutAfter", "duplicate"],
+            "accepted": 1,
+            "job": {
+              "channel": "email",
+              "status": "delivered",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": null,
+              "suppressedReason": "",
+              "providerStatus": null
+            }
+          }
+        },
+        {
+          "label": "timeout before acceptance → same key → delivered once",
+          "pass": true,
+          "detail": ["timeoutBefore", "accept"]
+        },
+        {
+          "label": "invalid recipient (400) → failed, not retried",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "failed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_400",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "persistent 5xx (3 tries) → job waits for a later retry (inside window)",
+          "pass": true,
+          "detail": {
+            "job": {
+              "channel": "email",
+              "status": "retry",
+              "owner": "n8n",
+              "origin": "dispatch",
+              "provider": "brevo",
+              "templateVersion": "1",
+              "attempts": 1,
+              "providerCalls": 1,
+              "providerMessageId": null,
+              "lastError": "HTTP_500",
+              "suppressedReason": "",
+              "providerStatus": null
+            },
+            "requests": ["http500", "http500", "http500"],
+            "sameKey": true,
+            "accepted": 0,
+            "raw": {
+              "_id": "6b1dc0f1ade103d7f1df3e0b",
+              "jobKey": "6b1dc0ef960bc34f6b573a99:email:6b1dc0be960bc34f6b573a37",
+              "__v": 0,
+              "attemptCount": 1,
+              "attempts": [
+                {
+                  "worker": "n8n",
+                  "owner": "n8n",
+                  "startedAt": "2026-12-12T21:47:29.905Z",
+                  "providerCalledAt": "2026-12-12T21:47:30.741Z",
+                  "sendAttemptAt": null,
+                  "finishedAt": "2026-12-12T21:47:37.206Z",
+                  "outcome": "retryable",
+                  "provider": "brevo",
+                  "mode": null,
+                  "mechanism": "n8n",
+                  "environment": "mock",
+                  "providerMessageId": null,
+                  "errorCode": "HTTP_500",
+                  "errorMessage": "No definite answer from Brevo [Retried with the same brevo idempotency key inside its deduplication window]",
+                  "idempotentProvider": true,
+                  "templateId": "reservation_received",
+                  "templateVersion": "1",
+                  "executionId": "67",
+                  "addressHash": "67d6c7cba7911313111baa6782bf33019d54b9a9fb4338794d873f21d4b8fb00"
+                }
+              ],
+              "channel": "email",
+              "claimToken": null,
+              "confirmedDeliveredAt": null,
+              "createdAt": "2026-12-12T21:47:29.669Z",
+              "deferral": {
+                "count": 0,
+                "reason": null,
+                "until": null
+              },
+              "deliveredAt": null,
+              "environment": "mock",
+              "event": "6b1dc0ef960bc34f6b573a99",
+              "finalizedClaimToken": "6p_GSEnpDUcPE-pp7sMJ-K8bZtFUTiP_",
+              "idempotencyKey": "rentflow-24f220f66bc95bdc03e7f786846295f6dbe21ece",
+              "idempotencyProvider": "brevo",
+              "idempotencyWindowStartedAt": "2026-12-12T21:47:30.741Z",
+              "lastError": {
+                "code": "HTTP_500",
+                "message": "No definite answer from Brevo [Retried with the same brevo idempotency key inside its deduplication window]",
+                "retryable": true
+              },
+              "leaseUntil": null,
+              "lockedBy": "n8n",
+              "manualRetries": [],
+              "maxAttempts": 6,
+              "mechanism": "n8n",
+              "mode": null,
+              "nextAttemptAt": "2026-12-12T21:48:09.693Z",
+              "notBefore": "2026-12-12T21:47:29.657Z",
+              "origin": "dispatch",
+              "owner": "n8n",
+              "provider": "brevo",
+              "providerMessageId": null,
+              "providerStatus": {
+                "at": null,
+                "rank": 0,
+                "state": null
+              },
+              "recipient": "6b1dc0be960bc34f6b573a37",
+              "reservation": "6b1dc0ef960bc34f6b573a96",
+              "security": {
+                "challenge": null,
+                "expiresAt": null,
+                "purpose": null
+              },
+              "status": "retry",
+              "suppressedReason": "",
+              "template": "reservation_received",
+              "templateId": "reservation_received",
+              "templateVersion": "1",
+              "updatedAt": "2026-12-12T21:47:37.206Z",
+              "vars": {
+                "reference": "RF-7JFETA",
+                "reservationId": "6b1dc0ef960bc34f6b573a96",
+                "startAt": "2026-12-17T08:47:27.725Z",
+                "endAt": "2026-12-17T14:47:27.725Z",
+                "equipment": "1 × LED panel 6",
+                "holdExpiresAt": "2026-12-12T22:17:27.845Z"
+              },
+              "waitlistEntry": null
+            },
+            "key": "9523f19d-719c-51cd-85b1-16bd8fd9ebf2"
+          }
+        },
+        {
+          "label": "a later execution retried with the SAME idempotency key → delivered (attempt 2)",
+          "pass": true,
+          "detail": {
+            "attempts": 2,
+            "requests": ["accept"]
+          }
+        },
+        {
+          "label": "outside the safe window → uncertain for review, Brevo NOT called again",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "uncertain",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": null,
+            "templateVersion": "1",
+            "attempts": 2,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "IDEMPOTENCY_WINDOW_EXPIRED",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        },
+        {
+          "label": "401 from Brevo → deferred (not failed), one request",
+          "pass": true,
+          "detail": {
+            "channel": "email",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_401",
+            "suppressedReason": "",
+            "providerStatus": null
+          }
+        }
+      ],
+      "ok": true,
+      "observed": {
+        "transient503": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": ["http503", "http503", "accept"],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "rateLimited": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": ["rate429", "accept"],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "timeoutAfterAcceptance": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": ["timeoutAfter", "duplicate"],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "timeoutBeforeAcceptance": {
+          "job": {
+            "channel": "email",
+            "status": "delivered",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": "present",
+            "lastError": null,
+            "suppressedReason": "",
+            "providerStatus": "accepted"
+          },
+          "requests": ["timeoutBefore", "accept"],
+          "sameKey": true,
+          "accepted": 1
+        },
+        "invalidRecipient": {
+          "job": {
+            "channel": "email",
+            "status": "failed",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_400",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": ["invalidRecipient"],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "persistent5xx": {
+          "job": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_500",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": ["http500", "http500", "http500"],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "laterRetry": {
+          "channel": "email",
+          "status": "delivered",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": "brevo",
+          "templateVersion": "1",
+          "attempts": 2,
+          "providerCalls": 2,
+          "providerMessageId": "present",
+          "lastError": null,
+          "suppressedReason": "",
+          "providerStatus": "accepted"
+        },
+        "outsideWindow": {
+          "job": {
+            "channel": "email",
+            "status": "retry",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_500",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": ["http500", "http500", "http500"],
+          "sameKey": true,
+          "accepted": 0
+        },
+        "outsideWindowParked": {
+          "channel": "email",
+          "status": "uncertain",
+          "owner": "n8n",
+          "origin": "dispatch",
+          "provider": null,
+          "templateVersion": "1",
+          "attempts": 2,
+          "providerCalls": 1,
+          "providerMessageId": null,
+          "lastError": "IDEMPOTENCY_WINDOW_EXPIRED",
+          "suppressedReason": "",
+          "providerStatus": null
+        },
+        "authFailure": {
+          "job": {
+            "channel": "email",
+            "status": "deferred",
+            "owner": "n8n",
+            "origin": "dispatch",
+            "provider": "brevo",
+            "templateVersion": "1",
+            "attempts": 1,
+            "providerCalls": 1,
+            "providerMessageId": null,
+            "lastError": "HTTP_401",
+            "suppressedReason": "",
+            "providerStatus": null
+          },
+          "requests": ["auth401"],
+          "sameKey": true,
+          "accepted": 0
+        }
+      },
+      "n8nExecutions": {
+        "count": 99,
+        "byWorkflowModeStatus": {
+          "S1:integrated:success": 52,
+          "S2:integrated:success": 8,
+          "S4:integrated:success": 9,
+          "S3:integrated:success": 9,
+          "S6:integrated:success": 9,
+          "W1:webhook:success": 4,
+          "F3:trigger:success": 1,
+          "S1X:integrated:success": 2,
+          "W4:trigger:success": 1,
+          "W2:webhook:success": 2,
+          "W13:trigger:success": 1,
+          "W7:webhook:success": 1
+        }
+      },
+      "durationMs": 77701
+    }
+  ],
+  "finishedAt": "2026-12-12T21:47:56.675Z",
+  "summary": {
+    "scenarios": 2,
+    "passed": 2,
+    "checks": 12,
+    "checksPassed": 12
+  }
+}
