@@ -449,7 +449,7 @@ export default function AssistantChat() {
               close();
             }
           }}
-          className="rf-chat-panel fixed inset-x-0 top-[var(--rf-vv-top,0px)] z-50 flex h-[var(--rf-vv-h,100dvh)] flex-col overflow-hidden bg-porcelain font-manrope text-ink sm:inset-auto sm:h-auto sm:right-[max(1.25rem,env(safe-area-inset-right))] sm:bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.25rem)] sm:max-h-[min(42rem,calc(100dvh-var(--sf-header-h)-6.5rem))] sm:data-[size=full]:h-[min(42rem,calc(100dvh-var(--sf-header-h)-6.5rem))] sm:w-[min(25.5rem,calc(100vw-2.5rem))] sm:rounded-lg sm:border sm:border-pine/10 sm:shadow-[0_28px_60px_-24px_rgb(16_39_31/0.45),0_0_0_1px_rgb(16_39_31/0.04)]"
+          className="rf-chat-panel fixed inset-x-0 top-[var(--rf-vv-top,0px)] z-50 flex h-[var(--rf-vv-h,100dvh)] flex-col overflow-hidden bg-porcelain font-manrope text-ink sm:inset-auto sm:h-auto sm:right-[max(1.25rem,env(safe-area-inset-right))] sm:bottom-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-[min(46.25rem,calc(100dvh-var(--sf-header-h)-2.25rem))] sm:data-[size=full]:h-[min(46.25rem,calc(100dvh-var(--sf-header-h)-2.25rem))] sm:w-[min(25.5rem,calc(100vw-2.5rem))] sm:rounded-lg sm:border sm:border-pine/10 sm:shadow-[0_28px_60px_-24px_rgb(16_39_31/0.45),0_0_0_1px_rgb(16_39_31/0.04)]"
         >
           <header
             data-surface="inverse"
@@ -613,7 +613,7 @@ export default function AssistantChat() {
         aria-label={open ? 'Minimize Flo chat' : 'Ask Flo'}
         onClick={() => (open ? close() : chat.openChat())}
         data-open={open}
-        className="rf-chat-launcher rf-chat-launcher-glow group fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 inline-flex size-16 items-center justify-center rounded-full bg-forest text-ivory shadow-[0_18px_36px_-16px_rgb(16_39_31/0.55),0_0_0_1px_rgb(16_39_31/0.08)] transition-[background-color,transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:bg-pine max-sm:right-[max(1rem,env(safe-area-inset-right))] max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))] max-sm:size-14 data-[open=true]:max-sm:hidden"
+        className="rf-chat-launcher rf-chat-launcher-glow group fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 inline-flex size-16 items-center justify-center rounded-full bg-forest text-ivory shadow-[0_18px_36px_-16px_rgb(16_39_31/0.55),0_0_0_1px_rgb(16_39_31/0.08)] transition-[background-color,transform,box-shadow,opacity] duration-300 hover:-translate-y-0.5 hover:bg-pine max-sm:right-[max(1rem,env(safe-area-inset-right))] max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))] max-sm:size-14 data-[open=true]:max-sm:hidden"
       >
         <span className="relative inline-flex size-11 items-center justify-center">
           <AssistantAvatar
