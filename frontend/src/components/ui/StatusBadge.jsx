@@ -30,7 +30,7 @@ export default function StatusBadge({ status, tone, children, marker = true, wra
   return (
     <span
       data-tone={key}
-      className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
         wrap ? 'text-left whitespace-normal' : 'whitespace-nowrap'
       } ${resolved.box}`}
     >

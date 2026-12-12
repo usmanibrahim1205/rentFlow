@@ -47,13 +47,13 @@ const reply = (id, text) => ({
   createdAt: '2026-12-01T05:00:01.000Z',
 });
 const user = (id, text) => ({ id, role: 'user', text, createdAt: '2026-12-01T05:00:00.000Z' });
-const launcher = () => screen.findByRole('button', { name: 'Ask RentFlow AI chat' });
+const launcher = () => screen.findByRole('button', { name: 'Ask Flo' });
 /** Opens the mini chat (it may still be open from before a navigation). */
 async function openMini() {
-  const button = await screen.findByRole('button', { name: /RentFlow AI chat/ });
+  const button = await screen.findByRole('button', { name: /Ask Flo|Minimize chat/ });
   if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
 }
-const chatWindow = () => screen.findByRole('dialog', { name: 'Ask RentFlow' });
+const chatWindow = () => screen.findByRole('dialog', { name: 'Flo' });
 
 /** A small in-memory assistant backend: conversations can be created and deleted. */
 function backend(extra = {}) {
@@ -152,7 +152,7 @@ describe('conversation deletion and synchronisation', () => {
     await openMini();
     const dialog = await chatWindow();
     expect(within(dialog).queryByText('First question')).toBeNull();
-    expect(await within(dialog).findByText(/What are you creating\?/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Hey! I.m Flo\./)).toBeTruthy();
 
     // A new message creates a new conversation instead of "Conversation not found".
     await sendInMini('Second question');
@@ -170,7 +170,7 @@ describe('conversation deletion and synchronisation', () => {
     renderApp('/equipment');
     fireEvent.click(await launcher());
     const dialog = await chatWindow();
-    expect(await within(dialog).findByText(/What are you creating\?/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Hey! I.m Flo\./)).toBeTruthy();
     await waitFor(() => expect(sessionStorage.getItem(KEY)).toBeNull());
     expect(within(dialog).queryByText(/couldn’t load this conversation/)).toBeNull();
   });
@@ -287,7 +287,7 @@ describe('account isolation', () => {
     renderApp('/equipment');
     fireEvent.click(await launcher());
     await chatWindow();
-    expect(await screen.findByText(/What are you creating\?/)).toBeTruthy();
+    expect(await screen.findByText(/Hey! I.m Flo\./)).toBeTruthy();
     expect(callsTo(api.fetchMock, 'GET /customer/ai/conversations/cX')).toHaveLength(0);
   });
 });

@@ -7,6 +7,7 @@ import HomeAssistant from './home/HomeAssistant.jsx';
 import { HomeCategories, HomePackages, HomeShowcase } from './home/HomeCollections.jsx';
 import HomeHero from './home/HomeHero.jsx';
 import HomeSteps from './home/HomeSteps.jsx';
+import HomeTestimonials from './home/HomeTestimonials.jsx';
 
 // One bounded catalogue request feeds the showcase (four cards) and supplies real
 // photos for categories that have no editorial cover.
@@ -16,8 +17,9 @@ const PACKAGE_LIMIT = 4;
 /**
  * Customer homepage (`/`, Phase C1 — Forest Editorial storefront): cinematic
  * hero, photography-led categories, a compact equipment showcase, packages, the
- * RentFlow AI band and how renting works. Every listing, price, count and stock
- * figure comes from the API; editorial photography only sets the scene.
+ * RentFlow AI band, how renting works, and verified customer reviews. Every
+ * listing, price, count, stock figure and quote comes from the API; editorial
+ * photography only sets the scene.
  */
 export default function CustomerHomePage() {
   const categories = useResource(
@@ -47,6 +49,7 @@ export default function CustomerHomePage() {
       </div>
       <HomeAssistant />
       <HomeSteps />
+      <HomeTestimonials />
     </>
   );
 }

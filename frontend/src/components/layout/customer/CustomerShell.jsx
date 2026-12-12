@@ -9,6 +9,7 @@ import DropdownMenu from '../../ui/DropdownMenu.jsx';
 import Wordmark from '../../storefront/Wordmark.jsx';
 import { CONTAINER, sfButton } from '../../storefront/styles.js';
 import CustomerFooter from './CustomerFooter.jsx';
+import HeaderSearch from './HeaderSearch.jsx';
 import MobileNav from './MobileNav.jsx';
 import { useDocumentTitle } from '../../../lib/documentTitle.js';
 import AssistantChat from '../../../features/assistant/chat/AssistantChat.jsx';
@@ -45,7 +46,7 @@ const VENDOR_ACCOUNT_LINKS = [{ to: '/vendor/account', label: 'Profile' }];
 // Compact pills (approved C4 navigation): the focus ring hugs the pill instead
 // of outlining the full header height.
 const navLinkClass = ({ isActive }) =>
-  `inline-flex h-9 items-center rounded-md px-3.5 text-sm font-semibold transition-colors duration-200 ${
+  `inline-flex h-9 items-center rounded-full px-3.5 text-sm font-semibold transition-colors duration-200 ${
     isActive ? 'bg-sf-lime-soft text-forest' : 'text-ink-soft hover:bg-sf-hover hover:text-ink'
   }`;
 
@@ -60,7 +61,7 @@ function CartLink() {
       title={label}
       {...navLinkProps(
         ({ isActive }) =>
-          `relative inline-flex min-h-11 items-center gap-2 rounded-md px-2.5 text-sm font-semibold transition-colors hover:bg-sf-hover ${
+          `relative inline-flex min-h-11 items-center gap-2 rounded-full px-2.5 text-sm font-semibold transition-colors hover:bg-sf-hover ${
             isActive ? 'text-forest' : 'text-ink-soft hover:text-ink'
           }`,
       )}
@@ -190,6 +191,9 @@ function ShellFrame() {
                 </Link>
               ))}
             </nav>
+          </div>
+          <div className="hidden min-w-0 flex-1 justify-center px-4 lg:flex">
+            <HeaderSearch className="w-full max-w-xs" />
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <NotificationBell />

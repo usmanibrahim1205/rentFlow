@@ -155,7 +155,7 @@ export default function RentPanel({ equipment }) {
           <Button
             size="lg"
             icon={ShoppingBag}
-            className="flex-1 rounded-lg bg-forest text-ivory hover:bg-pine"
+            className="flex-1 rounded-full bg-forest text-ivory hover:bg-pine"
             disabled={quote ? !availability.available : false}
             onClick={add}
           >

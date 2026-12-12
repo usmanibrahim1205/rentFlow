@@ -11,7 +11,7 @@ export function SkeletonGrid({ count = 4, className = '', itemClassName = 'aspec
         <span
           key={n}
           aria-hidden="true"
-          className={`block animate-pulse rounded-lg bg-sf-skeleton ${itemClassName}`}
+          className={`block animate-pulse rounded-2xl bg-sf-skeleton ${itemClassName}`}
         />
       ))}
     </div>
@@ -38,7 +38,7 @@ export function LoadFailure({ what, error, onRetry, className = '' }) {
   return (
     <div
       role="alert"
-      className={`flex flex-wrap items-start gap-x-4 gap-y-3 rounded-lg border border-danger/25 bg-danger-soft/70 px-5 py-4 text-sm ${className}`}
+      className={`flex flex-wrap items-start gap-x-4 gap-y-3 rounded-2xl border border-danger/25 bg-danger-soft/70 px-5 py-4 text-sm ${className}`}
     >
       <CircleAlert aria-hidden="true" strokeWidth={1.75} className="mt-0.5 size-4 text-danger" />
       <div className="min-w-0 flex-1">
@@ -49,7 +49,7 @@ export function LoadFailure({ what, error, onRetry, className = '' }) {
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-10 items-center gap-2 rounded-md border border-forest/35 px-3.5 text-sm font-semibold text-forest transition-colors hover:border-forest"
+          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-forest/35 px-3.5 text-sm font-semibold text-forest transition-colors hover:border-forest"
         >
           <RotateCw aria-hidden="true" strokeWidth={1.75} className="size-4" />
           Try again

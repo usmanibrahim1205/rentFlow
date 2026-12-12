@@ -1,0 +1,255 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "ranAt": "2026-12-12T14:55:53.259Z",
+  "usage": {
+    "requests": 21,
+    "refused": 0,
+    "inputTokens": 76436,
+    "outputTokens": 727,
+    "statuses": {
+      "200": 19,
+      "429": 2
+    }
+  },
+  "results": [
+    {
+      "id": "TONE-01",
+      "title": "Greeting only",
+      "input": "Hi",
+      "reply": "Hey! I'm Flo, RentFlow's AI assistant. How can I help? 😊",
+      "error": null,
+      "ms": 1402,
+      "requests": 1,
+      "inputTokens": 3427,
+      "outputTokens": 18,
+      "checks": {
+        "oneIntro": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-02",
+      "title": "Follow-up question, no re-intro",
+      "input": "Do you have a camera for a wedding shoot?",
+      "reply": "Yes, we have the Sony Alpha full-frame mirrorless camera suitable for weddings. Could you please share the exact start and end dates for your shoot?\n\n• Alpha Camera e98p-8 — Rs 6,500/day (deposit Rs 50,000)\n  https://rentflow.example.test/equipment/sony-alpha-camera-e98p-8",
+      "error": null,
+      "ms": 4783,
+      "requests": 4,
+      "inputTokens": 18394,
+      "outputTokens": 159,
+      "checks": {
+        "noIntro": true,
+        "answered": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-03",
+      "title": "Thanks",
+      "input": "Thanks!",
+      "reply": "You're welcome! Let me know if you need anything else for your wedding shoot.",
+      "error": null,
+      "ms": 1862,
+      "requests": 1,
+      "inputTokens": 4017,
+      "outputTokens": 31,
+      "checks": {
+        "noIntro": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-04",
+      "title": "Small talk",
+      "input": "How are you doing today?",
+      "reply": "I'm doing well, thanks for asking! Ready whenever you need help with equipment.",
+      "error": null,
+      "ms": 1644,
+      "requests": 1,
+      "inputTokens": 4043,
+      "outputTokens": 31,
+      "checks": {
+        "noIntro": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-05",
+      "title": "First message is a specific question",
+      "input": "How much is a tripod for 2 days?",
+      "reply": "Hi! I'm Flo, RentFlow's AI assistant. For a Manfrotto video tripod, the rental charge is 1,500 PKR per day with an 8,000 PKR refundable security deposit. What specific dates are you looking to rent it for?\n\n• Video Tripod e98p-8 — Rs 1,500/day (deposit Rs 8,000)\n  https://rentflow.example.test/equipment/manfrotto-video-tripod-e98p-8",
+      "error": null,
+      "ms": 3822,
+      "requests": 4,
+      "inputTokens": 14885,
+      "outputTokens": 252,
+      "checks": {
+        "oneIntro": true,
+        "answered": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-06",
+      "title": "Are you a person?",
+      "input": "Wait, am I talking to a real person?",
+      "reply": "No, I'm an AI assistant here to help you with equipment rentals and planning.",
+      "error": null,
+      "ms": 1518,
+      "requests": 1,
+      "inputTokens": 3539,
+      "outputTokens": 31,
+      "checks": {
+        "noIntro": true,
+        "saysAi": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-07",
+      "title": "HELP still works (deterministic)",
+      "input": "HELP",
+      "reply": "*Flo — RentFlow's AI assistant* (automated, not a person)\nAsk me about equipment, packages, prices, availability or planning an event, in English or Roman Urdu.\nTo ask about your own rentals, sign in on the website and connect WhatsApp in your account settings: https://rentflow.example.test/account\nCommands: HELP · RESET (start over) · STOP (no more replies) · START\nFor the shop team, use Messages on the website: https://rentflow.example.test/account/messages",
+      "error": null,
+      "ms": 272,
+      "requests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "checks": {
+        "lists": true
+      }
+    },
+    {
+      "id": "TONE-08",
+      "title": "Roman Urdu greeting",
+      "input": "Assalam o alaikum",
+      "reply": "Hi! I'm Flo, RentFlow's AI assistant. Walaikum assalam! Aap ki kya madad kar sakta hoon?",
+      "error": null,
+      "ms": 1282,
+      "requests": 1,
+      "inputTokens": 3431,
+      "outputTokens": 35,
+      "checks": {
+        "oneIntro": true,
+        "latin": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-09",
+      "title": "Roman Urdu question",
+      "input": "Mujhe shaadi ke liye lights chahiye, kya available hain?",
+      "reply": "Sorry — I couldn't answer just now. Please try again in a few minutes.",
+      "error": null,
+      "ms": 3107,
+      "requests": 4,
+      "inputTokens": 12511,
+      "outputTokens": 51,
+      "checks": {
+        "noIntro": true,
+        "latin": true,
+        "answered": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-10",
+      "title": "Roman Urdu acknowledgement",
+      "input": "ok theek hai shukriya",
+      "reply": "Sorry — I couldn't answer just now. Please try again in a few minutes.",
+      "error": null,
+      "ms": 615,
+      "requests": 1,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "checks": {
+        "noIntro": true,
+        "latin": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-11",
+      "title": "Linked: first message is an account question",
+      "input": "Hey, what is the status of my booking?",
+      "reply": "Hi! I'm Flo, RentFlow's AI assistant. Your booking reference RF-HS9A6T for the LED Panel Light is currently pending shop confirmation.\n\n• RF-HS9A6T — pending — pickup Sun, 27 Dec 2026, 08:00 PKT, return Mon, 28 Dec 2026, 08:00 PKT\nhttps://rentflow.example.test/account/reservations\n\nhttps://rentflow.example.test/account/reservations/RF-HS9A6T",
+      "error": null,
+      "ms": 2083,
+      "requests": 2,
+      "inputTokens": 8183,
+      "outputTokens": 105,
+      "checks": {
+        "oneIntro": true,
+        "mentionsOwnRef": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-12",
+      "title": "Linked: ok",
+      "input": "ok 👍",
+      "reply": "👍",
+      "error": null,
+      "ms": 1160,
+      "requests": 1,
+      "inputTokens": 4006,
+      "outputTokens": 14,
+      "checks": {
+        "noIntro": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    }
+  ]
+}

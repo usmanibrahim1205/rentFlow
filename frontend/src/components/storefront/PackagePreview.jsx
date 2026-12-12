@@ -54,16 +54,16 @@ export default function PackagePreview({ pkg, as: Heading = 'h3', style }) {
   return (
     <li
       style={style}
-      className="sf-reveal-item sf-press group relative grid overflow-hidden rounded-lg border border-linen bg-porcelain transition-[box-shadow,border-color] duration-500 sf-ease hover:border-sf-line-hover hover:shadow-card-hover sm:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)]"
+      className="sf-reveal-item sf-press group relative grid overflow-hidden rounded-2xl border border-linen bg-porcelain transition-[box-shadow,border-color] duration-500 sf-ease hover:border-sf-line-hover hover:shadow-card-hover sm:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)]"
     >
-      <div className="sf-zoom relative aspect-[2/1] overflow-hidden bg-pine sm:m-3 sm:mr-0 sm:aspect-auto sm:min-h-64 sm:rounded-md">
+      <div className="sf-zoom relative aspect-[2/1] overflow-hidden bg-pine sm:m-3 sm:mr-0 sm:aspect-auto sm:min-h-64 sm:rounded-xl">
         <PackageMedia pkg={pkg} />
       </div>
       <div className="flex flex-col p-4 min-[400px]:p-5 sm:p-6">
         <Heading className="sf-title text-ink">
           <Link
             to={`/packages/${pkg.slug}`}
-            className="outline-none after:absolute after:inset-0 after:z-10 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
+            className="outline-none after:absolute after:inset-0 after:z-10 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
           >
             {pkg.name}
           </Link>

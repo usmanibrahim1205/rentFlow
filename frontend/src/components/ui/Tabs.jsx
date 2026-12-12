@@ -4,17 +4,21 @@ import { linkTo, navLinkProps } from '../../lib/routing.js';
 
 const tabClass = (active) =>
   [
-    '-mb-px inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 text-sm whitespace-nowrap',
+    'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap',
     'transition-colors duration-(--duration-fast)',
     active
-      ? 'border-primary font-medium text-ink'
-      : 'border-transparent text-muted hover:border-line-strong hover:text-ink',
+      ? 'border-primary bg-primary text-on-primary'
+      : 'border-line-strong text-ink-soft hover:border-ink-soft hover:text-ink',
   ].join(' ');
 
-function Count({ value }) {
+function Count({ value, active }) {
   if (value === undefined || value === null) return null;
   return (
-    <span className="rounded-xs bg-sunken px-1.5 text-xs font-medium text-ink-soft tabular-nums">
+    <span
+      className={`min-w-5 rounded-full px-1.5 text-xs leading-5 tabular-nums ${
+        active ? 'bg-white/20' : 'bg-sunken text-ink-soft'
+      }`}
+    >
       {value}
     </span>
   );
@@ -54,7 +58,7 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
     <div
       role="tablist"
       aria-label={label}
-      className={`flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line ${className}`}
+      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden ${className}`}
     >
       {items.map((item, index) => {
         const selected = item.id === value;
@@ -75,7 +79,7 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
             onKeyDown={(event) => onKeyDown(event, index)}
           >
             {item.label}
-            <Count value={item.count} />
+            <Count value={item.count} active={selected} />
           </button>
         );
       })}
@@ -111,7 +115,7 @@ export function TabLinks({ items, label, className = '' }) {
   return (
     <nav
       aria-label={label}
-      className={`flex gap-6 overflow-x-auto overflow-y-hidden border-b border-line ${className}`}
+      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden ${className}`}
     >
       {items.map((item) => (
         <Link
