@@ -219,6 +219,26 @@ describe('live e-mail configuration', () => {
     expect(liveSendBlock(env, 'email', '')).toBe('LIVE_RECIPIENT_NOT_AUTHORIZED');
     expect(liveSendBlock(env, 'email', ` ${authorised.email.toUpperCase()} `)).toBeNull();
   });
+
+  it('allows eligible public delivery only on channels switched on for live sending', () => {
+    const env = testEnv({
+      N8N_LIVE_RECIPIENT_MODE: 'public',
+      N8N_LIVE_EMAIL_ENABLED: 'true',
+      N8N_LIVE_WHATSAPP_ENABLED: 'true',
+    });
+    expect(liveSendBlock(env, 'email', other.email)).toBeNull();
+    expect(liveSendBlock(env, 'whatsapp', 'lid:123456789012')).toBeNull();
+    expect(liveSendBlock(env, 'whatsapp', '')).toBe('LIVE_RECIPIENT_NOT_AUTHORIZED');
+    expect(
+      liveSendBlock({ ...env, N8N_LIVE_WHATSAPP_ENABLED: false }, 'whatsapp', '+923001112223'),
+    ).toBe('LIVE_DELIVERY_DISABLED');
+    expect(() =>
+      testEnv({
+        N8N_LIVE_RECIPIENT_MODE: 'public',
+        N8N_LIVE_EMAIL_TEST_RECIPIENTS: other.email,
+      }),
+    ).toThrow(/N8N_LIVE_EMAIL_TEST_RECIPIENTS/);
+  });
 });
 
 // ---- the live-send gate at the checkpoint --------------------------------------------------

@@ -660,28 +660,17 @@ async function loadClaimed(id, claimToken, now) {
  * (same key = harmless); for WAHA it is refused, so an n8n node retry cannot
  * send twice.
  */
-/**
- * Phase 4 — may this message go to the REAL provider? RentFlow's own gate, in
- * addition to every other check: live sending must be switched on
- * (N8N_LIVE_EMAIL_ENABLED, off by default), only e-mail can be live, and the
- * address must be one of the authorised test recipients. Returns a refusal
- * code, or null when the live send may go ahead.
- */
+/** Require the channel's live switch and, in test mode, an authorized trial recipient. */
 export function liveSendBlock(env, channel, address) {
-  if (channel === 'whatsapp') {
-    // Milestone B (real WAHA): the same gate, with its own switch and test-number list.
-    if (!env.N8N_LIVE_WHATSAPP_ENABLED) return 'LIVE_DELIVERY_DISABLED';
-    const number = String(address ?? '').trim();
-    return number && liveWhatsappRecipients(env).includes(number)
-      ? null
-      : 'LIVE_RECIPIENT_NOT_AUTHORIZED';
-  }
-  if (channel !== 'email') return 'LIVE_CHANNEL_NOT_ALLOWED';
-  if (!env.N8N_LIVE_EMAIL_ENABLED) return 'LIVE_DELIVERY_DISABLED';
-  const wanted = String(address ?? '')
-    .trim()
-    .toLowerCase();
-  return wanted && liveEmailRecipients(env).includes(wanted)
+  if (channel !== 'email' && channel !== 'whatsapp') return 'LIVE_CHANNEL_NOT_ALLOWED';
+  const email = channel === 'email';
+  const enabled = email ? env.N8N_LIVE_EMAIL_ENABLED : env.N8N_LIVE_WHATSAPP_ENABLED;
+  if (!enabled) return 'LIVE_DELIVERY_DISABLED';
+  const recipient = String(address ?? '').trim();
+  if (!recipient) return 'LIVE_RECIPIENT_NOT_AUTHORIZED';
+  if (env.N8N_LIVE_RECIPIENT_MODE === 'public') return null;
+  const trialRecipients = email ? liveEmailRecipients(env) : liveWhatsappRecipients(env);
+  return trialRecipients.includes(email ? recipient.toLowerCase() : recipient)
     ? null
     : 'LIVE_RECIPIENT_NOT_AUTHORIZED';
 }
@@ -884,6 +873,20 @@ async function applyReceipt(job, receipt) {
     }
   }
   await DeliveryReceipt.updateOne({ _id: receipt._id }, { $set: { applied: true, job: job._id } });
+  // The verified audience gate needs evidence that a callback reached its original job.
+  if (receipt.provider === 'brevo' || receipt.provider === 'waha') {
+    await recordHealth(
+      {
+        kind: 'workflow',
+        name: receipt.provider === 'brevo' ? 'brevo-webhook' : 'waha-webhook',
+        channel: job.channel,
+        state: 'healthy',
+        detail: 'Provider receipt matched to a delivery job',
+        checkedAt: receipt.receivedAt,
+      },
+      { now: receipt.receivedAt },
+    );
+  }
 }
 
 /**
