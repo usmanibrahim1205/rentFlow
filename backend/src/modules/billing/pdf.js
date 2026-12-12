@@ -33,9 +33,12 @@ const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE
 export const fontFor = (value, font = 'regular') =>
   ARABIC_SCRIPT.test(value) ? (font === 'bold' ? 'arabic-bold' : 'arabic') : font;
 
+// Batch G: brand accents match the locked Forest Green / Warm Ivory identity
+// (frontend/src/styles/index.css --color-forest / --color-ivory); the neutral
+// grays below are presentation-only and unrelated to the brand palette.
 const COLORS = {
-  forest: '#17382D',
-  ivory: '#F7F4EC',
+  forest: '#153D2B',
+  ivory: '#F6F5EF',
   ink: '#141414',
   soft: '#3D3D3B',
   muted: '#636360',

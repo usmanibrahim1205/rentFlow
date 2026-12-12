@@ -442,6 +442,38 @@ export const isReminderTemplate = (name) => Boolean(T[name]?.reminder);
 export const templateAudience = (name) => T[name]?.audience ?? null;
 export const isSecurityTemplate = (name) => Boolean(T[name]?.security);
 
+// Batch G: brand accents match the locked Forest Green / Warm Ivory identity
+// (frontend/src/styles/index.css --color-forest / --color-ivory / --color-sage).
+// Table-based layout and inline styles only, by design — this has to render
+// in real email clients (Outlook included), which strip <style> blocks and
+// ignore flexbox/grid; no external assets or web fonts are loaded.
+const EMAIL_COLORS = { forest: '#153D2B', ivory: '#F6F5EF', ink: '#1C2A21', muted: '#5B6960' };
+
+/** Wraps one notification's text in the shared branded email layout. */
+function renderEmailLayout({ greeting, lines, url, action, title }) {
+  const body = [
+    `<p style="margin:0 0 16px;font-size:15px;font-weight:600;color:${EMAIL_COLORS.ink}">${escapeHtml(greeting)}</p>`,
+    ...lines.map(
+      (line) =>
+        `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:${EMAIL_COLORS.ink}">${escapeHtml(line)}</p>`,
+    ),
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 4px"><tr><td style="border-radius:999px;background:${EMAIL_COLORS.forest}">` +
+      `<a href="${escapeHtml(url)}" style="display:inline-block;padding:11px 24px;font-size:14px;font-weight:600;color:${EMAIL_COLORS.ivory};text-decoration:none;border-radius:999px">${escapeHtml(action ?? 'Open in RentFlow')}</a>` +
+      '</td></tr></table>',
+  ].join('');
+  return [
+    '<!doctype html><html><body style="margin:0;padding:24px 12px;background:' +
+      EMAIL_COLORS.ivory +
+      ';font-family:Arial,Helvetica,sans-serif">',
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden">`,
+    `<tr><td style="background:${EMAIL_COLORS.forest};padding:20px 28px"><span style="font-size:18px;font-weight:700;color:${EMAIL_COLORS.ivory}">RentFlow</span></td></tr>`,
+    `<tr><td style="padding:28px">${body}</td></tr>`,
+    `<tr><td style="padding:16px 28px;border-top:1px solid #E3E4DA"><p style="margin:0;font-size:12px;color:${EMAIL_COLORS.muted}">${escapeHtml(title)} — RentFlow equipment rentals. Times are Pakistan Standard Time (PKT).</p></td></tr>`,
+    '</table>',
+    '</body></html>',
+  ].join('');
+}
+
 /**
  * Renders one template for one recipient. Returns the in-app title/message
  * and link, and the email (subject/text/html) and WhatsApp (text) bodies.
@@ -464,14 +496,7 @@ export function render(name, vars, { recipientName, appBaseUrl }) {
     '',
     '— RentFlow',
   ].join('\n');
-  const html = [
-    '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#1f2933;line-height:1.5">',
-    `<p>${escapeHtml(greeting)}</p>`,
-    ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-    `<p><a href="${escapeHtml(url)}">${escapeHtml(template.action ?? 'Open in RentFlow')}</a></p>`,
-    '<p style="color:#6b7280;font-size:12px">RentFlow — equipment rentals. Times are Pakistan Standard Time (PKT).</p>',
-    '</body></html>',
-  ].join('');
+  const html = renderEmailLayout({ greeting, lines, url, action: template.action, title });
   return {
     title,
     message: lines.join(' '),

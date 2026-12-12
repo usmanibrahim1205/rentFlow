@@ -6,10 +6,35 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
 import { linkTo, useUrlSearchParams } from '../../lib/routing.js';
 import { useResource } from '../../lib/useResource.js';
+import AssistantAvatar from '../assistant/AssistantAvatar.jsx';
+import AssistantEntry from '../assistant/AssistantEntry.jsx';
 import { categoryIcon } from '../catalog/categoryIcons.js';
 import { packageCategories } from './packageCategories.js';
 import PackageTile from './PackageTile.jsx';
 import { rentalApi } from './rental.api.js';
+
+/** "Plan with Flo" band: a real entry point into the assistant's package-building tool. */
+function PlanWithFlo() {
+  return (
+    <div className="mt-8 flex flex-col items-center gap-4 rounded-3xl bg-sf-lime-soft p-5 text-center sm:flex-row sm:gap-5 sm:p-6 sm:text-left">
+      <AssistantAvatar size="lg" state="welcome" />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold text-ink">Not sure which package to pick?</p>
+        <p className="mt-0.5 text-sm text-ink-soft">
+          Tell Flo what you're shooting and it can put together a package from real stock.
+        </p>
+      </div>
+      <AssistantEntry
+        variant="primary"
+        context={{ intent: 'package' }}
+        prompt="Help me build a rental package."
+        className="shrink-0"
+      >
+        Plan with Flo
+      </AssistantEntry>
+    </div>
+  );
+}
 
 const GRID = 'grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4';
 
@@ -103,8 +128,8 @@ export default function PackagesPage() {
               Loading packages…
             </p>
             {[0, 1, 2, 3].map((n) => (
-              <div key={n} className="rounded-lg border border-linen bg-sf-card p-2">
-                <Skeleton className="aspect-[16/9] w-full rounded-md bg-sf-skeleton" />
+              <div key={n} className="rounded-2xl border border-linen bg-sf-card p-2">
+                <Skeleton className="aspect-[16/9] w-full rounded-xl bg-sf-skeleton" />
                 <div className="space-y-2 px-2 pt-3 pb-1.5">
                   <Skeleton className="h-4 w-2/3 bg-sf-skeleton" />
                   <Skeleton className="h-3 w-full bg-sf-skeleton" />
@@ -148,6 +173,7 @@ export default function PackagesPage() {
           </>
         )}
       </div>
+      <PlanWithFlo />
     </div>
   );
 }

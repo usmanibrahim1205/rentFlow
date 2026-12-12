@@ -41,7 +41,7 @@ export default function KpiCard({
   const accent = ACCENTS[iconTone];
   const body = (
     <div className="flex h-full items-start gap-3 p-4 2xl:gap-3.5 2xl:p-5">
-      <IconTile icon={icon} tone={iconTone} size="sm" className="2xl:size-10 2xl:rounded-lg" />
+      <IconTile icon={icon} tone={iconTone} size="sm" className="2xl:size-10 2xl:rounded-full" />
       <div className="min-w-0 flex-1">
         <p className="text-[0.8125rem] leading-5 font-medium text-ink-soft">{label}</p>
         {loading ? (
@@ -97,7 +97,7 @@ export default function KpiCard({
         />
       )}
       {to && !loading ? (
-        <Link {...linkTo(to)} className="block h-full rounded-xl focus-visible:outline-offset-2">
+        <Link {...linkTo(to)} className="block h-full rounded-2xl focus-visible:outline-offset-2">
           {body}
         </Link>
       ) : (

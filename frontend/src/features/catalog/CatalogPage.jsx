@@ -257,7 +257,7 @@ function SavedItems({ view, wishlist }) {
           <Link
             to="/login"
             state={{ from: returnLocation(location) }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-md bg-forest px-4 text-sm font-semibold text-ivory hover:bg-pine"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-forest px-4 text-sm font-semibold text-ivory hover:bg-pine"
           >
             Sign in
           </Link>
@@ -279,7 +279,7 @@ function SavedItems({ view, wishlist }) {
         action={
           <Link
             to="/equipment"
-            className="inline-flex min-h-10 items-center gap-2 rounded-md bg-forest px-4 text-sm font-semibold text-ivory hover:bg-pine"
+            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-forest px-4 text-sm font-semibold text-ivory hover:bg-pine"
           >
             Browse equipment
           </Link>
@@ -408,16 +408,18 @@ export default function CatalogPage() {
 
       <div className="grid gap-6 border-t border-linen pt-4 sm:pt-5 lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:gap-7">
         <aside
-          className="hidden lg:block lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start lg:border-r lg:border-linen lg:pr-5"
+          className="hidden lg:block lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start"
           aria-label="Filters"
         >
-          <FilterPanel
-            categories={categories.data}
-            query={query}
-            hrefFor={hrefFor}
-            update={update}
-            savedCount={savedCount}
-          />
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+            <FilterPanel
+              categories={categories.data}
+              query={query}
+              hrefFor={hrefFor}
+              update={update}
+              savedCount={savedCount}
+            />
+          </div>
         </aside>
 
         <div className="min-w-0">
@@ -432,9 +434,9 @@ export default function CatalogPage() {
                 }}
               >
                 <SearchField
-                  label="Search equipment"
+                  label="Filter equipment"
                   placeholder="Search equipment (e.g. cameras, lenses, lights)…"
-                  className="min-w-0 flex-1 [&_input]:min-h-11 [&_input]:rounded-lg [&_input]:border-linen [&_input]:bg-porcelain [&_input]:pr-32 [&_input]:hover:border-sf-line-hover [&_input]:focus:border-forest/60 [&_button]:right-[5.25rem]"
+                  className="min-w-0 flex-1 [&_input]:min-h-11 [&_input]:rounded-full [&_input]:border-linen [&_input]:bg-porcelain [&_input]:pr-32 [&_input]:hover:border-sf-line-hover [&_input]:focus:border-forest/60 [&_button]:right-[5.25rem]"
                   value={searchText}
                   onChange={(event) => setSearchText(event.target.value)}
                   onClear={() => {
@@ -444,7 +446,7 @@ export default function CatalogPage() {
                 />
                 <button
                   type="submit"
-                  className="absolute top-1/2 right-1.5 inline-flex h-8 -translate-y-1/2 items-center gap-1.5 rounded-md bg-forest px-3 text-xs font-semibold text-ivory transition-colors hover:bg-pine"
+                  className="absolute top-1/2 right-1.5 inline-flex h-8 -translate-y-1/2 items-center gap-1.5 rounded-full bg-forest px-3 text-xs font-semibold text-ivory transition-colors hover:bg-pine"
                 >
                   <Search aria-hidden="true" className="size-3.5 max-sm:hidden" />
                   Search

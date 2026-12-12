@@ -44,11 +44,11 @@ function EntryLink({ entry, index }) {
         variant="bare"
         aria-label={entry.label}
         aria-describedby={descId}
-        className="sf-press group flex min-h-16 items-center gap-3 rounded-md border border-linen bg-porcelain px-3 py-3 min-[400px]:gap-4 min-[400px]:px-4 transition-[border-color,background-color] duration-300 hover:border-forest/40 hover:bg-white"
+        className="sf-press group flex min-h-16 items-center gap-3 rounded-2xl border border-linen bg-porcelain px-3 py-3 min-[400px]:gap-4 min-[400px]:px-4 transition-[border-color,background-color] duration-300 hover:border-forest/40 hover:bg-white"
       >
         <span
           aria-hidden="true"
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-sf-tint text-forest transition-colors duration-300 group-hover:bg-forest group-hover:text-ivory"
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-sf-tint text-forest transition-colors duration-300 group-hover:bg-forest group-hover:text-ivory"
         >
           <Icon strokeWidth={1.6} className="size-[1.125rem]" />
         </span>
@@ -136,7 +136,7 @@ export default function HomeAssistant() {
           />
           <div
             data-surface="default"
-            className="sf-reveal-item relative rounded-lg border border-ivory/25 bg-ivory p-4 text-ink min-[400px]:p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)] sm:p-6"
+            className="sf-reveal-item relative rounded-3xl border border-ivory/25 bg-ivory p-4 text-ink min-[400px]:p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.6)] sm:p-6"
           >
             <h3 className="sf-title text-ink">What are you creating?</h3>
             {disabled ? (

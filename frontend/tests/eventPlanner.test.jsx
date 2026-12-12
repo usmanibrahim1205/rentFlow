@@ -218,7 +218,7 @@ function chat(plan = makePlan(), extra = {}) {
   });
 }
 
-const launcher = () => screen.findByRole('button', { name: 'Ask RentFlow AI chat' });
+const launcher = () => screen.findByRole('button', { name: 'Ask Flo' });
 async function sendInMini(text) {
   const box = await screen.findByLabelText('Message the assistant');
   fireEvent.change(box, { target: { value: text } });
@@ -242,7 +242,7 @@ describe('Plan an event entry points', () => {
     const api = chat();
     renderApp('/equipment');
     fireEvent.click(await launcher());
-    fireEvent.click(await screen.findByRole('button', { name: /Plan an event/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Plan an Event/i }));
     expect(await screen.findByText(/Using context: event planner/)).toBeTruthy();
     await sendInMini('Help me plan the equipment for my event: a wedding on 20 Dec');
     await screen.findByRole('region', { name: 'Event plan' });

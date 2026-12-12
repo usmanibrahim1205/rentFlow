@@ -453,7 +453,7 @@ export function createWhatsappService({ env, assistant }) {
         }
         job = await reply(
           wasOut
-            ? 'Flo replies are on again. Ask me about equipment, prices, availability or an event. Send HELP for options.'
+            ? 'Flo replies are on again. What can I help with? 😊'
             : helpText({ linked: Boolean(linked), appBaseUrl: base }),
         );
         break;
@@ -678,6 +678,7 @@ export function createWhatsappService({ env, assistant }) {
         text,
         history: await contextFor(contact, linked),
         summary: contact.summary,
+        firstTurn: !contact.introducedAt,
         now,
         onAuthorizationFailure: (tool) =>
           audit(
@@ -740,6 +741,7 @@ export function createWhatsappService({ env, assistant }) {
       appBaseUrl: base,
       linked: isLinked,
       intro: !contact.introducedAt,
+      customerText: answer.cleanText,
     });
     await WhatsappTurn.create([
       {

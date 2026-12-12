@@ -4,7 +4,7 @@
 // removed in Phase 9F).
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap select-none ' +
+  'inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap select-none ' +
   'transition-colors duration-(--duration-fast) ease-standard ' +
   'disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-wait ' +
   '[&_svg]:size-4 [&_svg]:shrink-0';
@@ -32,12 +32,12 @@ export function buttonClass(variant = 'primary', size = 'md') {
   return `${base} ${SIZES[size] ?? SIZES.md} ${VARIANTS[variant] ?? VARIANTS.primary}`;
 }
 
-/** Square icon-only button (always paired with an accessible label). */
+/** Circular icon-only button (always paired with an accessible label). */
 export const iconButtonClass = (size = 'md') =>
   `${base} ${size === 'sm' ? 'size-8' : 'size-10'} text-ink-soft hover:bg-hover hover:text-ink [&_svg]:size-[1.125rem]`;
 
 const control =
-  'rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink ' +
+  'rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink ' +
   'placeholder:text-muted transition-colors duration-(--duration-fast) ' +
   'hover:border-ink-soft focus:border-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-solid ' +
   'disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted ' +

@@ -759,11 +759,12 @@ async function main() {
       `/customer/reservations/${active.reference}/extension-quote`,
       { endAt: newEnd },
     );
-    await bilal.post(
-      `/customer/reservations/${active.reference}/extend`,
+    const { request: extensionRequest } = await bilal.post(
+      `/customer/reservations/${active.reference}/extension-requests`,
       { endAt: newEnd, quoteVersion: extension.quoteVersion },
       idem(),
     );
+    await vendor.post(`/vendor/extension-requests/${extensionRequest.id}/approve`, {});
 
     // Partial return: one of two items is back.
     const partial = await book(

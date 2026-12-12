@@ -12,7 +12,8 @@ import { useResource } from '../../lib/useResource.js';
 import NotFoundPage from '../../pages/NotFoundPage.jsx';
 import AssistantAboutEquipment from '../assistant/AssistantAboutEquipment.jsx';
 import RecentlyViewedSection from '../browsing/RecentlyViewedSection.jsx';
-import ListingReviews from '../reviews/ListingReviews.jsx';
+import ListingReviews, { RatingLine } from '../reviews/ListingReviews.jsx';
+import { reviewsApi } from '../reviews/reviews.api.js';
 import ShopCard from '../reviews/ShopCard.jsx';
 import { useRecordView } from '../browsing/useRecentlyViewed.js';
 import RentPanel from '../rental/RentPanel.jsx';
@@ -49,7 +50,7 @@ function MobileRentBar({ target, price }) {
         </p>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center rounded-lg bg-forest px-4 text-sm font-semibold text-ivory transition-colors hover:bg-pine"
+          className="inline-flex min-h-11 items-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-colors hover:bg-pine"
           onClick={() => {
             target.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             target.current?.querySelector('input')?.focus({ preventScroll: true });
@@ -160,6 +161,20 @@ function RentalTerms({ item }) {
   );
 }
 
+/**
+ * A compact "4.3 · 12 reviews" line near the title, from the same public
+ * reviews endpoint the full Customer reviews section below uses (its own,
+ * separate request — the summary is tiny and this avoids coupling the two).
+ */
+function EquipmentRating({ slug }) {
+  const resource = useResource(
+    (signal) => reviewsApi.forEquipment(slug, { limit: 1 }, { signal }).then((r) => r.summary),
+    `equipment-rating:${slug}`,
+  );
+  if (resource.status !== 'success' || !resource.data?.count) return null;
+  return <RatingLine summary={resource.data} className="mt-1.5" />;
+}
+
 /** Public equipment detail: `/equipment/:slug`. */
 export default function EquipmentPage() {
   const { slug } = useParams({ strict: false });
@@ -242,6 +257,7 @@ export default function EquipmentPage() {
           <p className="mt-1 text-[0.8125rem] text-muted">
             {[item.category.name, item.model].filter(Boolean).join(' · ')}
           </p>
+          <EquipmentRating slug={item.slug} />
 
           <dl className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
             <div>
@@ -287,7 +303,7 @@ export default function EquipmentPage() {
             onChange={setTab}
             label="Equipment information"
             idBase={TAB_BASE}
-            className="gap-7 border-linen [&_[role=tab]]:min-h-11 [&_[role=tab]]:font-semibold"
+            className="[&_[role=tab]]:min-h-11"
           />
           <TabPanel idBase={TAB_BASE} id="details" hidden={tab !== 'details'} className="pt-5">
             <h2 className="text-lg font-bold text-ink">Overview</h2>
