@@ -6,7 +6,7 @@ import { useOpenAssistant } from '../../../features/assistant/chat/AssistantChat
 import { CONTAINER } from '../../storefront/styles.js';
 
 /**
- * Dark Pine storefront footer (Phase C1). Only existing, working destinations —
+ * Dark Pine storefront footer (Phase C1). Only existing, working destinations (contact details live on /contact) —
  * no invented contact details or social accounts. Groups follow
  * the visitor's state: account pages for customers, sign-in for visitors. The
  * API/database indicator lives in the vendor portal only.
@@ -24,6 +24,7 @@ export default function CustomerFooter({ flush = false }) {
         { to: '/equipment', label: 'All equipment' },
         { to: '/packages', label: 'Packages' },
         ...(vendor ? [] : [{ to: '/assistant', label: 'Ask RentFlow' }]),
+        { to: '/contact', label: 'Contact us' },
       ],
     },
     {
