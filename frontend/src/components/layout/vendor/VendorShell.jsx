@@ -382,7 +382,12 @@ export default function VendorShell() {
                 aria-hidden="true"
                 className="flex size-9 items-center justify-center rounded-md bg-inverse-raised font-display text-lg font-semibold tracking-[-0.04em] text-on-inverse rail-mark"
               >
-                r<span className="text-brand-mark">.</span>
+                <img
+                  src="/brand/rentflow-mark-inverse.png"
+                  alt=""
+                  className="block h-5 w-auto max-w-none"
+                  draggable="false"
+                />
               </span>
               <span className={`absolute top-0 left-1.5 ${RAIL_TEXT}`}>
                 <Wordmark tone="inverse" className="text-[1.375rem] leading-7" />

@@ -6,10 +6,11 @@
 export default function Wordmark({ tone = 'light', className = '' }) {
   const dark = tone === 'dark';
   return (
-    <span className={`inline-flex items-center ${className}`}>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap ${className}`}>
       <img
         src={dark ? '/brand/rentflow-logo-inverse.png' : '/brand/rentflow-logo.png'}
         alt="RentFlow"
+        className="block max-w-none shrink-0"
         style={{ height: '1.15em', width: 'auto' }}
         draggable="false"
       />
