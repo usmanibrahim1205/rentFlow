@@ -1,21 +1,19 @@
 /**
- * Storefront wordmark (Phase C1): lowercase "rentflow." in Manrope ExtraBold,
- * Deep Forest on ivory with a sage full stop (decorative; the word carries the
- * name), ivory with a light-sage stop on Dark Pine. The vendor portal keeps its
- * own `components/brand/Wordmark.jsx`.
+ * Storefront RentFlow lockup (R lettermark + wordmark). Forest on ivory by
+ * default; `tone="dark"` uses the ivory version for Dark Pine surfaces. Sized
+ * by the font-size in `className`.
  */
 export default function Wordmark({ tone = 'light', className = '' }) {
   const dark = tone === 'dark';
   return (
-    <span
-      className={`font-manrope font-extrabold tracking-[-0.055em] ${
-        dark ? 'text-ivory' : 'text-forest'
-      } ${className}`}
-    >
-      rentflow
-      <span aria-hidden="true" className={dark ? 'text-sage-light' : 'text-sage'}>
-        .
-      </span>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap ${className}`}>
+      <img
+        src={dark ? '/brand/rentflow-logo-inverse.png' : '/brand/rentflow-logo.png'}
+        alt="RentFlow"
+        className="block max-w-none shrink-0"
+        style={{ height: '1.15em', width: 'auto' }}
+        draggable="false"
+      />
     </span>
   );
 }

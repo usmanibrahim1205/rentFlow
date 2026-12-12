@@ -55,8 +55,8 @@ export default function EquipmentTile({
         </Heading>
         {list && item.model && <p className="mt-0.5 text-xs text-muted">{item.model}</p>}
         <div
-          className={`mt-auto flex flex-col items-start gap-1.5 pt-3 @[15rem]:flex-row @[15rem]:items-center @[15rem]:justify-between @[15rem]:gap-3 ${
-            list ? '@[15rem]:justify-start @[15rem]:gap-6' : ''
+          className={`mt-auto flex flex-col items-start gap-1.5 pt-3 @[15rem]:flex-row @[15rem]:flex-wrap @[15rem]:items-center @[15rem]:justify-between @[15rem]:gap-x-3 @[15rem]:gap-y-1.5 ${
+            list ? '@[15rem]:justify-start @[15rem]:gap-x-6' : ''
           }`}
         >
           <p className="text-sm whitespace-nowrap">
@@ -65,10 +65,7 @@ export default function EquipmentTile({
             </span>
             <span className="text-muted"> / day</span>
             {list && item.pricing.hourlyRate != null && (
-              <span className="text-muted">
-                {' '}
-                · {formatPKR(item.pricing.hourlyRate)} / hour
-              </span>
+              <span className="text-muted"> · {formatPKR(item.pricing.hourlyRate)} / hour</span>
             )}
           </p>
           <StockIndicator availability={item.availability} variant="pill" />

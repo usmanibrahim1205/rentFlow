@@ -275,16 +275,15 @@ const envSchema = z
     // value. The secret itself is never sent (the name is kept for compatibility).
     N8N_EVENT_WEBHOOK_TOKEN: optional(z.string().trim()),
     N8N_EVENT_WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(250).max(10_000).default(3000),
-    // Phase 4 (real Brevo): whether RentFlow lets n8n make a LIVE e-mail send at all.
-    // Off by default. Even when on, a live send is allowed only to an address listed in
-    // N8N_LIVE_EMAIL_TEST_RECIPIENTS (comma-separated; the dispatch allowlist still applies).
+    // Live provider delivery is opt-in per channel. Public mode removes the additional trial
+    // recipient filter. Each delivery still has to pass its own eligibility checks.
+    N8N_LIVE_RECIPIENT_MODE: z.enum(['test', 'public']).default('test'),
     N8N_LIVE_EMAIL_ENABLED: z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
     N8N_LIVE_EMAIL_TEST_RECIPIENTS: optional(z.string().trim()),
-    // Milestone B (real WAHA): the same gate for WhatsApp. Off by default; when on, a live
-    // WhatsApp send is allowed only to a number listed here (E.164, comma-separated).
+    // WhatsApp has an independent live switch and trial list.
     N8N_LIVE_WHATSAPP_ENABLED: z
       .enum(['true', 'false'])
       .default('false')
@@ -385,6 +384,10 @@ const envSchema = z
     // handed back (and picked up again by F3 recovery). Kept below n8n's 15 s call timeout (S1),
     // so a waiting checkpoint never outlives the n8n request that made it.
     FLO_WHATSAPP_REPLY_SLOT_WAIT_MS: z.coerce.number().int().min(0).max(10_000).default(10_000),
+    // Batch F closure: the most messages one n8n claim may hand out (W2's e-mail backlog sweep
+    // asks for up to 50). Bounded; each claim is further limited by the channel's remaining
+    // hourly/daily budget, so a larger batch can never exceed the provider caps.
+    N8N_CLAIM_MAX_BATCH: z.coerce.number().int().min(1).max(50).default(20),
     // Shared transport floor between ANY two WhatsApp provider requests (replies and
     // notifications alike), so the two policies together can never burst. The 30-second
     // proactive interval still applies to notifications on top of it.
@@ -502,7 +505,18 @@ const envSchema = z
         ctx.addIssue({ code: 'custom', path: ['N8N_ALLOWED_IPS'], message: parsed.message });
       }
     }
-    if (env.N8N_LIVE_EMAIL_ENABLED) {
+    if (env.N8N_LIVE_RECIPIENT_MODE === 'public') {
+      for (const key of ['N8N_LIVE_EMAIL_TEST_RECIPIENTS', 'N8N_LIVE_WHATSAPP_TEST_RECIPIENTS']) {
+        if (env[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Clear the test recipient list when N8N_LIVE_RECIPIENT_MODE=public',
+          });
+        }
+      }
+    }
+    if (env.N8N_LIVE_EMAIL_ENABLED && env.N8N_LIVE_RECIPIENT_MODE === 'test') {
       const list = liveEmailRecipients(env);
       if (list.length === 0) {
         ctx.addIssue({
@@ -520,7 +534,7 @@ const envSchema = z
         });
       }
     }
-    if (env.N8N_LIVE_WHATSAPP_ENABLED) {
+    if (env.N8N_LIVE_WHATSAPP_ENABLED && env.N8N_LIVE_RECIPIENT_MODE === 'test') {
       const list = liveWhatsappRecipients(env);
       if (list.length === 0) {
         ctx.addIssue({

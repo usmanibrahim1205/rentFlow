@@ -16,7 +16,7 @@ import {
   parseRupees,
   PAYMENT_METHOD_LABELS,
 } from '../../lib/format.js';
-import { formatDateTime } from '../../lib/time.js';
+import { formatDateTime, formatTimestampsIn } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { operationsApi } from './operations.api.js';
 import { OperationError } from './shared.jsx';
@@ -356,7 +356,11 @@ function Ledger({ entries }) {
                 {e.method && (
                   <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
                 )}
-                {e.reason && <span className="block text-xs text-ink-soft">{e.reason}</span>}
+                {e.reason && (
+                  <span className="block text-xs text-ink-soft">
+                    {formatTimestampsIn(e.reason)}
+                  </span>
+                )}
               </td>
               <td className="py-2 pr-4 text-right font-medium tabular-nums sm:pr-5">
                 {formatPKR(e.amount)}

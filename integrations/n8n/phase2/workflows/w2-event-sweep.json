@@ -215,7 +215,7 @@
             {
               "id": "a-0203-0000-4000-8000-000000000000",
               "name": "body",
-              "value": "={{ ({ limit: 5, channels: ['email'], origin: 'dispatch' }) }}",
+              "value": "={{ ({ limit: 50, channels: ['email'], origin: 'dispatch' }) }}",
               "type": "object"
             },
             {

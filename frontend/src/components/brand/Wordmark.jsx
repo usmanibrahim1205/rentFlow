@@ -1,20 +1,19 @@
 /**
- * The lowercase "rentflow." wordmark (Space Grotesk). On dark surfaces the
- * full stop is the brand mark (storefront lime 14:1 on carbon, vendor light
- * sage 8.7:1 on Dark Pine); on light surfaces it stays
- * ink, because neither accent is legible on white.
+ * RentFlow lockup (R lettermark + "RentFlow" wordmark). Sized by the font-size
+ * in `className`, so existing call sites keep their scale. `inverse` swaps the
+ * forest green for ivory (lime accent kept) on dark surfaces.
  */
 export default function Wordmark({ tone = 'default', className = '' }) {
+  const inverse = tone === 'inverse';
   return (
-    <span
-      className={`font-display font-semibold tracking-[-0.04em] ${
-        tone === 'inverse' ? 'text-on-inverse' : 'text-ink'
-      } ${className}`}
-    >
-      rentflow
-      <span aria-hidden="true" className={tone === 'inverse' ? 'text-brand-mark' : 'text-ink'}>
-        .
-      </span>
+    <span className={`inline-flex shrink-0 items-center whitespace-nowrap ${className}`}>
+      <img
+        src={inverse ? '/brand/rentflow-logo-inverse.png' : '/brand/rentflow-logo.png'}
+        alt="RentFlow"
+        className="block max-w-none shrink-0"
+        style={{ height: '1.15em', width: 'auto' }}
+        draggable="false"
+      />
     </span>
   );
 }

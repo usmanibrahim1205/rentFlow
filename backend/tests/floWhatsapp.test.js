@@ -1233,6 +1233,46 @@ describe('consent and conversational delivery policy', () => {
     }
   });
 
+  it('controlled trial: a LIVE reply reaches only an authorised test number (Batch F closure)', async () => {
+    await clearReplies();
+    await resetGates();
+    const tester = newPhone();
+    const stranger = newPhone();
+    const toTester = await converse(tester, 'Live trial from the test phone');
+    const toStranger = await converse(stranger, 'Live trial from a customer phone');
+    const liveCheckpoint = async (jobId) => {
+      const claimed = await claimReply(jobId);
+      expect(claimed.body.items).toHaveLength(1);
+      return checkpointOf(claimed.body.items[0], { mode: 'live' });
+    };
+    // 1. Live WhatsApp switched off: nothing may reach the real provider; the reply waits.
+    await withEnv({ N8N_LIVE_WHATSAPP_ENABLED: false }, async () => {
+      const cp = await liveCheckpoint(toTester.processed.replyJobId);
+      expect(cp.body).toMatchObject({ proceed: false, reason: 'LIVE_DELIVERY_DISABLED' });
+    });
+    await NotificationJob.updateMany(
+      { _id: op({ $in: [toTester.processed.replyJobId, toStranger.processed.replyJobId] }) },
+      { $set: { nextAttemptAt: new Date() } },
+    );
+    await resetGates();
+    // 2. Live on with one authorised test number: only that number is ever sent to.
+    await withEnv(
+      { N8N_LIVE_WHATSAPP_ENABLED: true, N8N_LIVE_WHATSAPP_TEST_RECIPIENTS: tester },
+      async () => {
+        const denied = await liveCheckpoint(toStranger.processed.replyJobId);
+        expect(denied.body).toMatchObject({
+          proceed: false,
+          reason: 'LIVE_RECIPIENT_NOT_AUTHORIZED',
+        });
+        expect(
+          (await NotificationJob.findById(toStranger.processed.replyJobId).lean()).status,
+        ).toBe('suppressed');
+        const allowed = await liveCheckpoint(toTester.processed.replyJobId);
+        expect(allowed.body.proceed).toBe(true);
+      },
+    );
+  });
+
   it('processing returns the waiting replies for event-driven delivery; jobId needs origin conversation', async () => {
     await clearReplies();
     const r = await converse(newPhone(), 'Event driven');

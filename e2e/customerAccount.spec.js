@@ -182,7 +182,7 @@ test('10–12. notifications, waitlist and a support request', async () => {
   await expect(customer.getByRole('link', { name: 'Notifications', exact: true })).toBeVisible();
 
   await customer.goto('/account/waitlist');
-  await expect(customer.getByRole('list', { name: 'How the waitlist works' })).toContainText(
+  await expect(customer.getByRole('list', { name: 'How availability alerts work' })).toContainText(
     'Only a submitted reservation request secures the equipment',
   );
 
@@ -209,7 +209,7 @@ test('13–18. AI workspace: start, recommendations, bundle to cart, delete', as
     .getByRole('button', { name: /Build a rental package/ })
     .click();
   await expect(customer.getByText(/Using context: package builder/)).toBeVisible();
-  await customer.getByRole('button', { name: 'Send' }).click();
+  await customer.getByRole('button', { name: 'Send', exact: true }).click();
   const answer = customer
     .getByRole('list', { name: 'Messages' })
     .locator('> li')
@@ -223,7 +223,7 @@ test('13–18. AI workspace: start, recommendations, bundle to cart, delete', as
   }
 
   // Conversation management: the new conversation is listed, then deleted with confirmation.
-  const history = customer.getByRole('complementary', { name: 'Conversation history' });
+  const history = customer.getByRole('navigation', { name: 'Conversation history' });
   const item = history.getByRole('button', { name: /package/i }).first();
   await expect(item).toBeVisible();
   const title = (await item.textContent()).trim();
@@ -240,7 +240,7 @@ test('20. phone layout: account tabs, conversation drawer, no overflow at 320–
   await customer.setViewportSize({ width: 390, height: 844 });
   await customer.goto('/assistant');
   await customer.getByLabel('Message the assistant').fill('Help me choose a light for interviews');
-  await customer.getByRole('button', { name: 'Send' }).click();
+  await customer.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(
     customer
       .getByRole('list', { name: 'Messages' })

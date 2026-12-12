@@ -377,20 +377,23 @@ export default function VendorShell() {
           className="vendor-rail absolute inset-y-0 left-0 flex flex-col overflow-hidden bg-inverse"
         >
           <div className="relative h-[4.75rem] shrink-0">
-            <Link
-              to="/vendor"
-              aria-label="rentflow vendor portal"
-              className="absolute top-5 left-[1.125rem] block rounded-md"
-            >
+            <Link to="/vendor" className="absolute top-5 left-[1.125rem] block rounded-md">
               <span
                 aria-hidden="true"
                 className="flex size-9 items-center justify-center rounded-md bg-inverse-raised font-display text-lg font-semibold tracking-[-0.04em] text-on-inverse rail-mark"
               >
-                r<span className="text-brand-mark">.</span>
+                <img
+                  src="/brand/rentflow-mark-inverse.png"
+                  alt=""
+                  className="block h-5 w-auto max-w-none"
+                  draggable="false"
+                />
               </span>
               <span className={`absolute top-0 left-1.5 ${RAIL_TEXT}`}>
                 <Wordmark tone="inverse" className="text-[1.375rem] leading-7" />
               </span>
+              {/* Name from content ("rentflow vendor portal"), so it contains the visible wordmark. */}{' '}
+              <span className="sr-only">vendor portal</span>
             </Link>
             <p className={`absolute top-12 left-6 text-xs text-on-inverse-muted ${RAIL_TEXT}`}>
               Vendor portal

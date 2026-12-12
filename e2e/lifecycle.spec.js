@@ -111,7 +111,11 @@ test.describe.serial('rental lifecycle end to end', () => {
       await vendor.getByRole('link', { name: 'Add unit' }).first().click();
       await vendor.getByLabel('Asset code').fill(code);
       await vendor.getByRole('button', { name: 'Add unit' }).click();
-      await expect(vendor.getByRole('heading', { level: 1, name: CAMERA })).toBeVisible();
+      // Wait for the save (the form's own "Add a unit of …" heading also matched a substring).
+      await expect(vendor).not.toHaveURL(/\/units\/new$/);
+      await expect(
+        vendor.getByRole('heading', { level: 1, name: CAMERA, exact: true }),
+      ).toBeVisible();
     }
   });
 
@@ -120,7 +124,7 @@ test.describe.serial('rental lifecycle end to end', () => {
     await customer.goto(`/equipment/${slug}`);
     await customer.getByLabel('Pickup').fill(PERIOD.start);
     await customer.getByLabel('Return').fill(PERIOD.end);
-    await customer.getByLabel('Quantity').fill('2');
+    await customer.getByRole('spinbutton', { name: 'Quantity' }).fill('2');
     await customer.getByRole('button', { name: 'Check availability' }).click();
     await expect(customer.getByText('Available: 2 free for these dates')).toBeVisible();
     await customer.getByRole('button', { name: 'Add to rental' }).click();
@@ -188,12 +192,28 @@ test.describe.serial('rental lifecycle end to end', () => {
     await expect(customer.locator('body')).not.toContainText(CODES[0]);
   });
 
-  test('8. customer extends the active rental', async () => {
+  // Batch B changed extensions from customer self-service to request → shop approval; the step
+  // now follows that flow and keeps the original outcome checks (extended, charged).
+  test('8. customer extends the active rental (request, then the shop approves)', async () => {
     await customer.getByRole('button', { name: 'Check price' }).click();
     const quote = customer.getByTestId('extension-quote');
     await expect(quote).toContainText('Additional charge');
-    await quote.getByRole('button', { name: 'Confirm extension' }).click();
-    await expect(customer.getByText(/Extended to/)).toBeVisible();
+    await quote.getByRole('button', { name: 'Send extension request' }).click();
+    await expect(customer.getByTestId('extension-request')).toBeVisible();
+    // Nothing is extended until the shop decides.
+    await expect(customer.getByText(/Extended to/)).toHaveCount(0);
+
+    await vendor.reload();
+    await vendor.getByRole('tab', { name: 'Rental operations' }).click();
+    await vendor.getByRole('button', { name: 'Review request' }).click();
+    await vendor.getByRole('button', { name: 'Approve extension' }).click();
+    await expect(vendor.getByText('Extension approved')).toBeVisible();
+
+    await customer.reload();
+    // The extension history entry (the charges list also names the new return time).
+    await expect(customer.getByText(/^Extended to .+\(Rs/)).toBeVisible();
+    // Batch F closure defect: the charge's reason was shown as a raw ISO timestamp.
+    await expect(customer.locator('body')).not.toContainText(/Extended to \d{4}-\d\d-\d\dT/);
     await expect(customer.getByTestId('customer-charges')).toContainText('Extensions');
   });
 
@@ -343,7 +363,8 @@ test.describe.serial('rental lifecycle end to end', () => {
       (
         await apiPost(
           stranger,
-          `/customer/reservations/${reference}/extend`,
+          // Batch B: extensions are requested; a stranger cannot request one on this rental.
+          `/customer/reservations/${reference}/extension-requests`,
           { endAt: new Date(Date.now() + HOUR).toISOString(), quoteVersion: 'a'.repeat(64) },
           { 'Idempotency-Key': `e2e-stranger-${run}-0001` },
         )

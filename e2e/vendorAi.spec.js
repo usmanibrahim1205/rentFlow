@@ -328,7 +328,7 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
   test('18. the customer AI assistant still works', async () => {
     await customer.goto('/assistant');
     await customer.getByLabel('Message the assistant').fill(`I need a ${NAME.toLowerCase()}`);
-    await customer.getByRole('button', { name: 'Send' }).click();
+    await customer.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(
       customer
         .getByRole('list', { name: 'Messages' })

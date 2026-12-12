@@ -1,5 +1,4 @@
 import { ArrowUpRight } from 'lucide-react';
-import { useId } from 'react';
 import Link from './Link.jsx';
 import { linkTo } from '../../lib/routing.js';
 import Card from './Card.jsx';
@@ -39,7 +38,6 @@ export default function KpiCard({
   testId,
   children,
 }) {
-  const hintId = useId();
   const accent = ACCENTS[iconTone];
   const body = (
     <div className="flex h-full items-start gap-3 p-4 2xl:gap-3.5 2xl:p-5">
@@ -65,9 +63,7 @@ export default function KpiCard({
               {value}
             </p>
             {children && (
-              <div id={hintId} className="mt-0.5 text-[0.8125rem] leading-5 text-muted">
-                {children}
-              </div>
+              <div className="mt-0.5 text-[0.8125rem] leading-5 text-muted">{children}</div>
             )}
           </>
         )}
@@ -101,12 +97,7 @@ export default function KpiCard({
         />
       )}
       {to && !loading ? (
-        <Link
-          {...linkTo(to)}
-          aria-label={`${label}: ${value}`}
-          aria-describedby={children ? hintId : undefined}
-          className="block h-full rounded-xl focus-visible:outline-offset-2"
-        >
+        <Link {...linkTo(to)} className="block h-full rounded-xl focus-visible:outline-offset-2">
           {body}
         </Link>
       ) : (

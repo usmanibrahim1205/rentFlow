@@ -92,6 +92,34 @@ async function sentSince(match, since) {
 }
 
 /**
+ * Batch F closure: how many more PROACTIVE messages of a channel may be handed out now — the
+ * smaller of the hourly and daily headroom, minus messages already claimed and still in flight
+ * (counted conservatively: a checkpointed in-flight message is counted in both). Infinity
+ * when the channel has no caps. A claim never hands out more than this, so a large sweep batch
+ * cannot overshoot the provider caps between two claims.
+ */
+async function channelBudget(control, channel, now) {
+  const pacing = control.pacing?.[channel] ?? {};
+  if (!pacing.maxPerHour && !pacing.maxPerDay) return Infinity;
+  const base = { channel, owner: 'n8n', origin: { $ne: 'conversation' } };
+  const inFlight = await NotificationJob.countDocuments({
+    channel,
+    owner: 'n8n',
+    origin: op({ $ne: 'conversation' }),
+    status: 'processing',
+    leaseUntil: op({ $gt: now }),
+  });
+  let budget = Infinity;
+  if (pacing.maxPerHour) {
+    budget = Math.min(budget, pacing.maxPerHour - (await sentSince(base, new Date(now - HOUR))));
+  }
+  if (pacing.maxPerDay) {
+    budget = Math.min(budget, pacing.maxPerDay - (await sentSince(base, new Date(now - DAY))));
+  }
+  return Math.max(0, budget - inFlight);
+}
+
+/**
  * Channel caps for PROACTIVE messages: a reason when the hourly/daily cap is reached.
  * Batch F: Flo replies are neither limited by nor counted against these caps (they have
  * their own circuit breakers, whatsapp/conversationPolicy.js).
@@ -391,6 +419,8 @@ export async function claimMessages({
   now = new Date(),
 }) {
   const control = await requireN8nOwner(env);
+  // Batch F closure: bounded, configurable batch size.
+  limit = Math.min(limit, env?.N8N_CLAIM_MAX_BATCH ?? 20);
   const health = await providerHealthByChannel(now);
   const wanted = channels ?? ['email', 'whatsapp'];
   const blocked = {};
@@ -458,6 +488,26 @@ export async function claimMessages({
     }
   }
 
+  // Proactive budget per channel (provider caps); replies use their own circuit breakers.
+  const budget = {};
+  if (!conversationOnly) {
+    for (const channel of [...dispatchChannels]) {
+      budget[channel] = await channelBudget(control, channel, now);
+      // Already used up by messages in flight: hand out none of this channel now.
+      if (budget[channel] <= 0) {
+        dispatchChannels.splice(dispatchChannels.indexOf(channel), 1);
+        blocked[channel] ??= { reason: 'CHANNEL_BUDGET_USED', until: null };
+      }
+    }
+  }
+  const spend = (channel) => {
+    if (!(channel in budget)) return;
+    budget[channel] -= 1;
+    if (budget[channel] <= 0 && dispatchChannels.includes(channel)) {
+      dispatchChannels.splice(dispatchChannels.indexOf(channel), 1);
+      blocked[channel] ??= { reason: 'CHANNEL_BUDGET_USED', until: null };
+    }
+  };
   const items = [];
   const filterFor = () => ({
     ...scope,
@@ -580,6 +630,7 @@ export async function claimMessages({
       }),
       checkpointRequired: true,
     });
+    if (!isConversation) spend(job.channel);
   }
   return { items, blocked };
 }
@@ -609,28 +660,17 @@ async function loadClaimed(id, claimToken, now) {
  * (same key = harmless); for WAHA it is refused, so an n8n node retry cannot
  * send twice.
  */
-/**
- * Phase 4 — may this message go to the REAL provider? RentFlow's own gate, in
- * addition to every other check: live sending must be switched on
- * (N8N_LIVE_EMAIL_ENABLED, off by default), only e-mail can be live, and the
- * address must be one of the authorised test recipients. Returns a refusal
- * code, or null when the live send may go ahead.
- */
+/** Require the channel's live switch and, in test mode, an authorized trial recipient. */
 export function liveSendBlock(env, channel, address) {
-  if (channel === 'whatsapp') {
-    // Milestone B (real WAHA): the same gate, with its own switch and test-number list.
-    if (!env.N8N_LIVE_WHATSAPP_ENABLED) return 'LIVE_DELIVERY_DISABLED';
-    const number = String(address ?? '').trim();
-    return number && liveWhatsappRecipients(env).includes(number)
-      ? null
-      : 'LIVE_RECIPIENT_NOT_AUTHORIZED';
-  }
-  if (channel !== 'email') return 'LIVE_CHANNEL_NOT_ALLOWED';
-  if (!env.N8N_LIVE_EMAIL_ENABLED) return 'LIVE_DELIVERY_DISABLED';
-  const wanted = String(address ?? '')
-    .trim()
-    .toLowerCase();
-  return wanted && liveEmailRecipients(env).includes(wanted)
+  if (channel !== 'email' && channel !== 'whatsapp') return 'LIVE_CHANNEL_NOT_ALLOWED';
+  const email = channel === 'email';
+  const enabled = email ? env.N8N_LIVE_EMAIL_ENABLED : env.N8N_LIVE_WHATSAPP_ENABLED;
+  if (!enabled) return 'LIVE_DELIVERY_DISABLED';
+  const recipient = String(address ?? '').trim();
+  if (!recipient) return 'LIVE_RECIPIENT_NOT_AUTHORIZED';
+  if (env.N8N_LIVE_RECIPIENT_MODE === 'public') return null;
+  const trialRecipients = email ? liveEmailRecipients(env) : liveWhatsappRecipients(env);
+  return trialRecipients.includes(email ? recipient.toLowerCase() : recipient)
     ? null
     : 'LIVE_RECIPIENT_NOT_AUTHORIZED';
 }
@@ -833,6 +873,20 @@ async function applyReceipt(job, receipt) {
     }
   }
   await DeliveryReceipt.updateOne({ _id: receipt._id }, { $set: { applied: true, job: job._id } });
+  // The verified audience gate needs evidence that a callback reached its original job.
+  if (receipt.provider === 'brevo' || receipt.provider === 'waha') {
+    await recordHealth(
+      {
+        kind: 'workflow',
+        name: receipt.provider === 'brevo' ? 'brevo-webhook' : 'waha-webhook',
+        channel: job.channel,
+        state: 'healthy',
+        detail: 'Provider receipt matched to a delivery job',
+        checkedAt: receipt.receivedAt,
+      },
+      { now: receipt.receivedAt },
+    );
+  }
 }
 
 /**
