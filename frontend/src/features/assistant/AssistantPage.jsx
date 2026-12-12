@@ -1,6 +1,5 @@
 import {
   ArrowUp,
-  Check,
   Columns2,
   History,
   LifeBuoy,
@@ -107,61 +106,6 @@ function describeContext(context) {
   return parts.join(' · ');
 }
 
-// What the assistant can actually do (assistant.service tools) — shown in the
-// intro panel. Nothing here is a capability the API does not provide.
-const CAPABILITIES = [
-  'Equipment recommendations',
-  'Package building and comparisons',
-  'Availability and pricing',
-  'Rental requests you confirm',
-  'Your rentals, charges and deposits',
-];
-
-/** Intro panel: what Flo is and what it can do. */
-function Intro({ compact = false }) {
-  return (
-    <div className="rounded-xl border border-sf-lime-soft bg-sf-lime-wash p-5">
-      <span className="relative inline-flex size-16 items-center justify-center">
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime)_0%,transparent_72%)] opacity-60"
-        />
-        <AssistantAvatar
-          size="lg"
-          state="welcome"
-          className="relative z-10 size-16! rounded-full! bg-transparent! [&_svg]:size-7!"
-        />
-      </span>
-      {/* The page's h1 lives in the conversation column (screen-reader only on desktop). */}
-      <p
-        aria-hidden="true"
-        className="mt-4 font-manrope text-[1.375rem] leading-tight font-bold tracking-[-0.01em] text-ink"
-      >
-        Flo
-      </p>
-      <p className="mt-0.5 text-xs font-semibold text-muted">Your RentFlow Assistant</p>
-      <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
-        Quick answers about equipment, packages, pricing and availability — grounded in the real
-        catalogue and your own records.
-      </p>
-      {!compact && (
-        <ul className="mt-4 space-y-2 text-[0.8125rem] text-ink" aria-label="What it can help with">
-          {CAPABILITIES.map((c) => (
-            <li key={c} className="flex items-center gap-2.5">
-              <Check aria-hidden="true" strokeWidth={2.2} className="size-3.5 text-forest" />
-              {c}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-4 text-xs text-muted">
-        It can prepare a rental request for you to review and confirm. It can’t cancel, change or
-        pay for anything.
-      </p>
-    </div>
-  );
-}
-
 /** Conversation list (desktop sidebar and phone drawer share it). */
 function ConversationList({ conversations, activeId, onOpen, onDelete, onNew }) {
   return (
@@ -255,6 +199,7 @@ export default function AssistantPage() {
   const [announcement, setAnnouncement] = useState('');
   const endRef = useRef(null);
   const composerRef = useRef(null);
+  const scroller = useRef(null);
   const atBottom = useRef(true);
   const [unseen, setUnseen] = useState(false);
 
@@ -299,15 +244,27 @@ export default function AssistantPage() {
   }, [incoming, navigate, location.pathname]);
 
   // Remember whether the reader is at the bottom, so new answers never yank
-  // someone who scrolled up to read older messages.
+  // someone who scrolled up to read older messages. Below lg the whole page
+  // scrolls; at lg the message column scrolls on its own (see `scroller`).
   useEffect(() => {
-    const onScroll = () => {
+    const onWindowScroll = () => {
       const doc = document.documentElement;
       atBottom.current = window.innerHeight + window.scrollY >= doc.scrollHeight - 160;
       if (atBottom.current) setUnseen(false);
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const onColumnScroll = () => {
+      const el = scroller.current;
+      if (!el) return;
+      atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 160;
+      if (atBottom.current) setUnseen(false);
+    };
+    const el = scroller.current;
+    window.addEventListener('scroll', onWindowScroll, { passive: true });
+    el?.addEventListener('scroll', onColumnScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onWindowScroll);
+      el?.removeEventListener('scroll', onColumnScroll);
+    };
   }, []);
 
   // Messages shown: the loaded history, or what this page received since
@@ -434,22 +391,23 @@ export default function AssistantPage() {
 
   return (
     <div
-      className={`grid gap-6 pt-4 pb-4 sm:pt-6 lg:gap-8 ${enabled ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : 'lg:grid-cols-[17rem_minmax(0,1fr)]'}`}
+      className={`grid gap-6 pt-4 pb-4 sm:pt-6 lg:gap-8 lg:items-start ${enabled ? 'lg:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}
     >
-      <aside
-        aria-label="About Ask RentFlow"
-        className="rf-scrollbar-hidden hidden lg:sticky lg:top-[calc(var(--sf-header-h)+1.5rem)] lg:block lg:max-h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
-      >
-        <div className="space-y-5 rounded-2xl border border-line bg-surface p-4 shadow-card">
-          <Intro />
-          {/* With the provider unavailable, no conversation controls are offered. */}
-          {enabled && <nav aria-label="Conversation history">{list}</nav>}
-        </div>
-      </aside>
+      {/* With the provider unavailable, no conversation controls are offered. The intro
+          (what Flo is, what it can do) lives only in the centre welcome screen now — this
+          sidebar is just new chat + chat records, and scrolls on its own. */}
+      {enabled && (
+        <nav
+          aria-label="Conversation history"
+          className="rf-scrollbar-hidden hidden lg:sticky lg:top-[calc(var(--sf-header-h)+1.5rem)] lg:block lg:max-h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+        >
+          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">{list}</div>
+        </nav>
+      )}
 
       <section
         aria-labelledby="assistant-heading"
-        className="flex min-h-[calc(100dvh-var(--sf-header-h)-3rem)] min-w-0 flex-col"
+        className="flex min-h-[calc(100dvh-var(--sf-header-h)-3rem)] min-w-0 flex-col lg:h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:overflow-hidden"
       >
         <h1 id="assistant-heading" className="sr-only">
           Ask RentFlow
@@ -530,116 +488,118 @@ export default function AssistantPage() {
             <p className="sr-only" aria-live="polite" aria-atomic="true">
               {announcement}
             </p>
-            <ol className="mt-5 flex-1 space-y-6" aria-label="Messages">
-              {shownId && history.status === 'loading' && messages.length === 0 && !pending && (
-                <li aria-busy="true" className="space-y-4">
-                  <p role="status" className="sr-only">
-                    Loading conversation…
-                  </p>
-                  <Skeleton className="ml-auto h-11 w-1/2 rounded-2xl bg-sf-skeleton" />
-                  <Skeleton className="h-28 w-4/5 rounded-2xl bg-sf-skeleton" />
-                </li>
-              )}
-              {shownId && history.status === 'error' && messages.length === 0 && (
-                <li>
-                  <LoadError
-                    error={history.error}
-                    onRetry={history.reload}
-                    what="this conversation"
-                  />
-                </li>
-              )}
-              {!shownId && messages.length === 0 && !pending && (
-                <li className="rf-chat-msg">
-                  <div className="flex items-center gap-3">
-                    <span className="relative inline-flex size-14 shrink-0 items-center justify-center">
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime-wash)_0%,transparent_72%)]"
-                      />
-                      <AssistantAvatar
-                        size="lg"
-                        state="welcome"
-                        className="relative z-10 size-14! rounded-full! bg-transparent! [&_svg]:size-6!"
-                      />
-                    </span>
-                    <h2 className="font-manrope text-[1.5rem] leading-tight font-bold tracking-[-0.015em] text-ink sm:text-[1.75rem]">
-                      Hey! I’m Flo.
-                    </h2>
-                  </div>
-                  <p className="mt-3 max-w-reading text-sm text-ink-soft">
-                    Describe your shoot, dates and budget, or pick a starting point — it fills in a
-                    message you can edit before sending. English, Roman Urdu and اردو all work.
-                  </p>
-                  <ul className="mt-5 grid gap-2.5 sm:grid-cols-2" aria-label="Starting points">
-                    {STARTERS.map(({ icon: Icon, ...s }) => (
-                      <li key={s.label}>
-                        <button
-                          type="button"
-                          className="group flex min-h-16 w-full items-start gap-3 rounded-xl border border-linen bg-porcelain px-4 py-3 text-left text-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-sf-line-hover hover:bg-white hover:shadow-card"
-                          onClick={() => {
-                            setDraft(s.prompt);
-                            setContext(s.context ?? null);
-                            composerRef.current?.focus();
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-sf-lime-soft text-forest transition-colors duration-200 group-hover:bg-sf-lime"
-                          >
-                            <Icon strokeWidth={1.8} className="size-4" />
-                          </span>
-                          <span>
-                            <span className="block font-semibold text-ink">{s.label}</span>
-                            <span className="mt-0.5 block text-xs text-muted">{s.prompt}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              )}
-              {messages.map((m) => (
-                <AssistantMessage
-                  key={m.id}
-                  message={m}
-                  onFollowUp={(q) => {
-                    setDraft(q.endsWith('?') ? '' : q);
-                    composerRef.current?.focus();
-                  }}
-                />
-              ))}
-              {pending && (
-                <>
-                  <UserBubble text={pending.text} pending />
-                  <ThinkingRow label="Thinking…" />
-                </>
-              )}
-              <li ref={endRef} aria-hidden="true" />
-            </ol>
-
-            {failure && (
-              <div
-                role="alert"
-                className="rf-chat-msg mt-5 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
-              >
-                <FormMessage>{failure.error.message}</FormMessage>
-                {failure.error.details?.[0]?.retryable !== false && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={RotateCcw}
-                    className="mt-2 rounded-md"
-                    onClick={() => send(failure.text, failure.context)}
-                  >
-                    Retry
-                  </Button>
+            <div ref={scroller} className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+              <ol className="mt-5 space-y-6" aria-label="Messages">
+                {shownId && history.status === 'loading' && messages.length === 0 && !pending && (
+                  <li aria-busy="true" className="space-y-4">
+                    <p role="status" className="sr-only">
+                      Loading conversation…
+                    </p>
+                    <Skeleton className="ml-auto h-11 w-1/2 rounded-2xl bg-sf-skeleton" />
+                    <Skeleton className="h-28 w-4/5 rounded-2xl bg-sf-skeleton" />
+                  </li>
                 )}
-              </div>
-            )}
+                {shownId && history.status === 'error' && messages.length === 0 && (
+                  <li>
+                    <LoadError
+                      error={history.error}
+                      onRetry={history.reload}
+                      what="this conversation"
+                    />
+                  </li>
+                )}
+                {!shownId && messages.length === 0 && !pending && (
+                  <li className="rf-chat-msg">
+                    <div className="flex items-center gap-3">
+                      <span className="relative inline-flex size-14 shrink-0 items-center justify-center">
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime-wash)_0%,transparent_72%)]"
+                        />
+                        <AssistantAvatar
+                          size="lg"
+                          state="welcome"
+                          className="relative z-10 size-14! rounded-full! bg-transparent! [&_svg]:size-6!"
+                        />
+                      </span>
+                      <h2 className="font-manrope text-[1.5rem] leading-tight font-bold tracking-[-0.015em] text-ink sm:text-[1.75rem]">
+                        Hey! I’m Flo.
+                      </h2>
+                    </div>
+                    <p className="mt-3 max-w-reading text-sm text-ink-soft">
+                      Describe your shoot, dates and budget, or pick a starting point — it fills in
+                      a message you can edit before sending. English, Roman Urdu and اردو all work.
+                    </p>
+                    <ul className="mt-5 grid gap-2.5 sm:grid-cols-2" aria-label="Starting points">
+                      {STARTERS.map(({ icon: Icon, ...s }) => (
+                        <li key={s.label}>
+                          <button
+                            type="button"
+                            className="group flex min-h-16 w-full items-start gap-3 rounded-xl border border-linen bg-porcelain px-4 py-3 text-left text-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-sf-line-hover hover:bg-white hover:shadow-card"
+                            onClick={() => {
+                              setDraft(s.prompt);
+                              setContext(s.context ?? null);
+                              composerRef.current?.focus();
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-sf-lime-soft text-forest transition-colors duration-200 group-hover:bg-sf-lime"
+                            >
+                              <Icon strokeWidth={1.8} className="size-4" />
+                            </span>
+                            <span>
+                              <span className="block font-semibold text-ink">{s.label}</span>
+                              <span className="mt-0.5 block text-xs text-muted">{s.prompt}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                )}
+                {messages.map((m) => (
+                  <AssistantMessage
+                    key={m.id}
+                    message={m}
+                    onFollowUp={(q) => {
+                      setDraft(q.endsWith('?') ? '' : q);
+                      composerRef.current?.focus();
+                    }}
+                  />
+                ))}
+                {pending && (
+                  <>
+                    <UserBubble text={pending.text} pending />
+                    <ThinkingRow label="Thinking…" />
+                  </>
+                )}
+                <li ref={endRef} aria-hidden="true" />
+              </ol>
+
+              {failure && (
+                <div
+                  role="alert"
+                  className="rf-chat-msg mt-5 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
+                >
+                  <FormMessage>{failure.error.message}</FormMessage>
+                  {failure.error.details?.[0]?.retryable !== false && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={RotateCcw}
+                      className="mt-2 rounded-md"
+                      onClick={() => send(failure.text, failure.context)}
+                    >
+                      Retry
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
 
             <form
-              className="sticky bottom-0 z-10 -mx-4 mt-6 bg-ivory/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:mx-0 sm:px-0"
+              className="sticky bottom-0 z-10 -mx-4 mt-6 shrink-0 bg-ivory/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-[2px] sm:mx-0 sm:px-0 lg:static lg:mx-0 lg:mt-0 lg:border-t lg:border-linen lg:bg-ivory lg:px-0 lg:pt-4 lg:pb-0 lg:backdrop-blur-none"
               onSubmit={(e) => {
                 e.preventDefault();
                 send();

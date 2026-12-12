@@ -618,8 +618,8 @@ describe('robustness and identity', () => {
   it('the full page’s conversation sidebar scrolls without a visible scrollbar', async () => {
     backend();
     renderApp('/assistant');
-    const aside = await screen.findByRole('complementary', { name: 'About Ask RentFlow' });
-    expect(aside.className).toMatch(/rf-scrollbar-hidden/);
-    expect(aside.className).toMatch(/overflow-y-auto/); // still scrollable (wheel, touch, keys)
+    const sidebar = await screen.findByRole('navigation', { name: 'Conversation history' });
+    expect(sidebar.className).toMatch(/rf-scrollbar-hidden/);
+    expect(sidebar.className).toMatch(/overflow-y-auto/); // still scrollable (wheel, touch, keys)
   });
 });

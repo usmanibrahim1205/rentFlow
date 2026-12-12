@@ -408,7 +408,7 @@ export default function CatalogPage() {
 
       <div className="grid gap-6 border-t border-linen pt-4 sm:pt-5 lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:gap-7">
         <aside
-          className="hidden lg:block lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start"
+          className="rf-scrollbar-hidden hidden lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:max-h-[calc(100dvh-var(--sf-header-h)-2rem)] lg:block lg:self-start lg:overflow-y-auto lg:overscroll-contain"
           aria-label="Filters"
         >
           <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
