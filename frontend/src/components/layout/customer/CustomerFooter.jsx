@@ -7,7 +7,7 @@ import { CONTAINER } from '../../storefront/styles.js';
 
 /**
  * Dark Pine storefront footer (Phase C1). Only existing, working destinations —
- * no invented contact details, social accounts or policy pages. Groups follow
+ * no invented contact details or social accounts. Groups follow
  * the visitor's state: account pages for customers, sign-in for visitors. The
  * API/database indicator lives in the vendor portal only.
  */
@@ -106,7 +106,23 @@ export default function CustomerFooter({ flush = false }) {
         <div
           className={`${CONTAINER} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5 text-xs text-sf-on-dark-muted ${vendor ? '' : 'max-sm:pb-[calc(5.25rem+env(safe-area-inset-bottom))]'}`}
         >
-          <p>© {new Date().getFullYear()} RentFlow</p>
+          <p>
+            © {new Date().getFullYear()} RentFlow
+            {' · '}
+            <Link
+              to="/privacy"
+              className="inline-flex min-h-9 items-center underline-offset-4 transition-colors hover:text-ivory hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            {' · '}
+            <Link
+              to="/terms"
+              className="inline-flex min-h-9 items-center underline-offset-4 transition-colors hover:text-ivory hover:underline"
+            >
+              Terms of Service
+            </Link>
+          </p>
           <p>
             Times are shown in Pakistan Standard Time (PKT)
             {status === 'unauthenticated' && (

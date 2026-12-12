@@ -16,9 +16,11 @@ import { Route as CustomerSplatRouteImport } from './routes/_customer/$';
 import { Route as CustomerSignedInRouteImport } from './routes/_customer/_signedIn';
 import { Route as CustomerForgotPasswordRouteImport } from './routes/_customer/forgot-password';
 import { Route as CustomerLoginRouteImport } from './routes/_customer/login';
+import { Route as CustomerPrivacyRouteImport } from './routes/_customer/privacy';
 import { Route as CustomerRegisterRouteImport } from './routes/_customer/register';
 import { Route as CustomerRentalRouteImport } from './routes/_customer/rental';
 import { Route as CustomerResetPasswordRouteImport } from './routes/_customer/reset-password';
+import { Route as CustomerTermsRouteImport } from './routes/_customer/terms';
 import { Route as CustomerVerifyEmailRouteImport } from './routes/_customer/verify-email';
 import { Route as DevDesignRouteImport } from './routes/dev/design';
 import { Route as VendorSplatRouteImport } from './routes/vendor/$';
@@ -103,6 +105,11 @@ const CustomerLoginRoute = CustomerLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
+const CustomerPrivacyRoute = CustomerPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
 const CustomerRegisterRoute = CustomerRegisterRouteImport.update({
   id: '/register',
   path: '/register',
@@ -116,6 +123,11 @@ const CustomerRentalRoute = CustomerRentalRouteImport.update({
 const CustomerResetPasswordRoute = CustomerResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
+const CustomerTermsRoute = CustomerTermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
 const CustomerVerifyEmailRoute = CustomerVerifyEmailRouteImport.update({
@@ -399,9 +411,11 @@ export interface FileRoutesByFullPath {
   '/$': typeof CustomerSplatRoute;
   '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
+  '/privacy': typeof CustomerPrivacyRoute;
   '/register': typeof CustomerRegisterRoute;
   '/rental': typeof CustomerRentalRoute;
   '/reset-password': typeof CustomerResetPasswordRoute;
+  '/terms': typeof CustomerTermsRoute;
   '/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
@@ -458,9 +472,11 @@ export interface FileRoutesByTo {
   '/': typeof CustomerIndexRoute;
   '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
+  '/privacy': typeof CustomerPrivacyRoute;
   '/register': typeof CustomerRegisterRoute;
   '/rental': typeof CustomerRentalRoute;
   '/reset-password': typeof CustomerResetPasswordRoute;
+  '/terms': typeof CustomerTermsRoute;
   '/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
@@ -517,9 +533,11 @@ export interface FileRoutesById {
   '/_customer/_signedIn': typeof CustomerSignedInRouteWithChildren;
   '/_customer/forgot-password': typeof CustomerForgotPasswordRoute;
   '/_customer/login': typeof CustomerLoginRoute;
+  '/_customer/privacy': typeof CustomerPrivacyRoute;
   '/_customer/register': typeof CustomerRegisterRoute;
   '/_customer/rental': typeof CustomerRentalRoute;
   '/_customer/reset-password': typeof CustomerResetPasswordRoute;
+  '/_customer/terms': typeof CustomerTermsRoute;
   '/_customer/verify-email': typeof CustomerVerifyEmailRoute;
   '/dev/design': typeof DevDesignRoute;
   '/vendor/$': typeof VendorSplatRoute;
@@ -580,9 +598,11 @@ export interface FileRouteTypes {
     | '/$'
     | '/forgot-password'
     | '/login'
+    | '/privacy'
     | '/register'
     | '/rental'
     | '/reset-password'
+    | '/terms'
     | '/verify-email'
     | '/dev/design'
     | '/vendor/$'
@@ -639,9 +659,11 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/login'
+    | '/privacy'
     | '/register'
     | '/rental'
     | '/reset-password'
+    | '/terms'
     | '/verify-email'
     | '/dev/design'
     | '/vendor/$'
@@ -697,9 +719,11 @@ export interface FileRouteTypes {
     | '/_customer/_signedIn'
     | '/_customer/forgot-password'
     | '/_customer/login'
+    | '/_customer/privacy'
     | '/_customer/register'
     | '/_customer/rental'
     | '/_customer/reset-password'
+    | '/_customer/terms'
     | '/_customer/verify-email'
     | '/dev/design'
     | '/vendor/$'
@@ -810,6 +834,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerLoginRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
+    '/_customer/privacy': {
+      id: '/_customer/privacy';
+      path: '/privacy';
+      fullPath: '/privacy';
+      preLoaderRoute: typeof CustomerPrivacyRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
     '/_customer/register': {
       id: '/_customer/register';
       path: '/register';
@@ -829,6 +860,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password';
       fullPath: '/reset-password';
       preLoaderRoute: typeof CustomerResetPasswordRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
+    '/_customer/terms': {
+      id: '/_customer/terms';
+      path: '/terms';
+      fullPath: '/terms';
+      preLoaderRoute: typeof CustomerTermsRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
     '/_customer/verify-email': {
@@ -1246,9 +1284,11 @@ interface CustomerRouteRouteChildren {
   CustomerSignedInRoute: typeof CustomerSignedInRouteWithChildren;
   CustomerForgotPasswordRoute: typeof CustomerForgotPasswordRoute;
   CustomerLoginRoute: typeof CustomerLoginRoute;
+  CustomerPrivacyRoute: typeof CustomerPrivacyRoute;
   CustomerRegisterRoute: typeof CustomerRegisterRoute;
   CustomerRentalRoute: typeof CustomerRentalRoute;
   CustomerResetPasswordRoute: typeof CustomerResetPasswordRoute;
+  CustomerTermsRoute: typeof CustomerTermsRoute;
   CustomerVerifyEmailRoute: typeof CustomerVerifyEmailRoute;
   CustomerIndexRoute: typeof CustomerIndexRoute;
   CustomerEquipmentSlugRoute: typeof CustomerEquipmentSlugRoute;
@@ -1263,9 +1303,11 @@ const CustomerRouteRouteChildren: CustomerRouteRouteChildren = {
   CustomerSignedInRoute: CustomerSignedInRouteWithChildren,
   CustomerForgotPasswordRoute: CustomerForgotPasswordRoute,
   CustomerLoginRoute: CustomerLoginRoute,
+  CustomerPrivacyRoute: CustomerPrivacyRoute,
   CustomerRegisterRoute: CustomerRegisterRoute,
   CustomerRentalRoute: CustomerRentalRoute,
   CustomerResetPasswordRoute: CustomerResetPasswordRoute,
+  CustomerTermsRoute: CustomerTermsRoute,
   CustomerVerifyEmailRoute: CustomerVerifyEmailRoute,
   CustomerIndexRoute: CustomerIndexRoute,
   CustomerEquipmentSlugRoute: CustomerEquipmentSlugRoute,
