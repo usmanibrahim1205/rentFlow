@@ -16,6 +16,8 @@ const TITLES = [
   [/^\/rental$/, 'Rental cart'],
   [/^\/login$/, 'Sign in'],
   [/^\/register$/, 'Create account'],
+  [/^\/privacy$/, 'Privacy Policy'],
+  [/^\/terms$/, 'Terms of Service'],
   [/^\/assistant/, 'Ask RentFlow'],
   [/^\/account\/reservations\/[^/]+$/, 'Rental details'],
   [/^\/account\/reservations$/, 'My rentals'],
