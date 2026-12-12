@@ -232,6 +232,10 @@ export async function startEnvironment({
         brevo_base_url: 'https://api.brevo.com',
         sender_email: live.senderEmail,
         sender_name: live.senderName || 'RentFlow',
+        ...(live.templateIdsPath && {
+          app_base_url: 'https://rentflow.software',
+          test_brevo_invoice_pdf: live.invoicePdf ?? '',
+        }),
       }),
       ...(liveWhatsapp && {
         whatsapp_provider_mode: 'live',
@@ -250,6 +254,7 @@ export async function startEnvironment({
       wfDir,
       '--settings',
       settingsFile,
+      ...(live?.templateIdsPath ? ['--brevo-template-ids', live.templateIdsPath] : []),
     ],
     { encoding: 'utf8' },
   );
@@ -274,7 +279,7 @@ export async function startEnvironment({
     // Live: a placeholder only — the operator replaces it in the n8n editor (never seen here).
     brevoApi: live
       ? {
-          apiKey: 'REPLACE-IN-N8N-EDITOR',
+          apiKey: live.apiKey ?? 'REPLACE-IN-N8N-EDITOR',
           allowedHttpRequestDomains: 'domains',
           allowedDomains: 'api.brevo.com',
         }

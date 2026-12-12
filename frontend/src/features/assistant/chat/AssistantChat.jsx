@@ -18,6 +18,7 @@ import { returnLocation } from '../../../lib/routing.js';
 import AssistantAvatar from '../AssistantAvatar.jsx';
 import { AssistantMessage, ThinkingRow, UserBubble } from '../MessageParts.jsx';
 import { useAssistantChat } from './AssistantChatContext.js';
+import { canRetry, friendlyError } from './useOutgoingMessage.js';
 
 // Conversation starters only PREFILL the composer: the customer reviews and sends.
 const STARTERS = [
@@ -71,22 +72,6 @@ function describeContext(context) {
   if (context.selection?.startAt) parts.push('rental dates');
   if (context.reference) parts.push(context.reference);
   return parts.join(' · ');
-}
-
-/** Errors in plain words: technical failures never reach the customer verbatim. */
-function friendlyError(error) {
-  if (!error) return null;
-  if (error.code === 'AI_DISABLED') {
-    return 'The assistant isn’t available right now. Everything else in RentFlow works as usual.';
-  }
-  if (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' || error.status === 0) {
-    return 'We couldn’t reach RentFlow. Check your connection and try again.';
-  }
-  if (error.status === 401) return 'Your session has ended. Sign in again to continue.';
-  if (/^AI_/.test(error.code ?? '') || (error.status >= 400 && error.status < 500)) {
-    return error.message;
-  }
-  return 'Something went wrong on our side. Please try again in a moment.';
 }
 
 function Welcome({ onPick, disabled }) {
@@ -269,19 +254,23 @@ export default function AssistantChat() {
 
   const messageCount = chat?.messages.length ?? 0;
   const pending = chat?.pending;
-  // New messages scroll into view only when the reader is already at the bottom.
+  const failure = chat?.failure;
+  // New messages scroll into view only when the reader is already at the bottom
+  // (sending a message always brings the reader there).
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || !atBottom.current) return;
-    el.scrollTo?.({ top: el.scrollHeight, behavior: messageCount ? 'smooth' : 'auto' });
-  }, [messageCount, pending, open]);
+    el.scrollTo?.({ top: el.scrollHeight, behavior: messageCount || pending ? 'smooth' : 'auto' });
+  }, [messageCount, pending, failure, open]);
 
   // Announced once per change, briefly — never the whole conversation.
   const announcement = pending
-    ? 'RentFlow AI is thinking…'
-    : messageCount
-      ? 'RentFlow AI replied.'
-      : '';
+    ? 'Message sent. Flo is thinking…'
+    : failure
+      ? 'Your message was not sent.'
+      : messageCount
+        ? 'Flo replied.'
+        : '';
 
   // Grow the composer with its content (up to five lines).
   const draft = chat?.draft ?? '';
@@ -306,6 +295,14 @@ export default function AssistantChat() {
   const fullView = {
     to: '/assistant',
     state: chat.conversationId ? { assistant: { conversationId: chat.conversationId } } : {},
+  };
+
+  // Send: the message moves into the conversation at once, the composer clears
+  // and keeps focus, so the next message can be typed while Flo answers.
+  const submit = () => {
+    if (!chat.send()) return;
+    atBottom.current = true;
+    composer.current?.focus({ preventScroll: true });
   };
 
   const pick = (starter) => {
@@ -415,39 +412,21 @@ export default function AssistantChat() {
           ))}
           {chat.pending && (
             <>
-              <UserBubble text={chat.pending.text} pending density="compact" />
-              <ThinkingRow density="compact" label="Thinking…" />
+              <UserBubble text={chat.pending.text} status="sending" density="compact" />
+              <ThinkingRow density="compact" label="Flo is thinking…" />
             </>
           )}
+          {chat.failure && (
+            <UserBubble
+              text={chat.failure.text}
+              status="failed"
+              error={friendlyError(chat.failure.error)}
+              onRetry={canRetry(chat.failure.error) ? chat.retry : undefined}
+              onDismiss={chat.dismissFailure}
+              density="compact"
+            />
+          )}
         </ol>
-        {chat.failure && (
-          <div
-            role="alert"
-            className="rf-chat-msg mt-4 rounded-md border border-danger/25 bg-danger-soft px-3 py-2.5 text-[0.8125rem] text-danger-ink"
-          >
-            <p>{friendlyError(chat.failure.error)}</p>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {chat.failure.error.details?.[0]?.retryable !== false &&
-                chat.failure.error.status !== 401 && (
-                  <button
-                    type="button"
-                    onClick={chat.retry}
-                    className="inline-flex min-h-8 items-center gap-1.5 font-semibold underline underline-offset-2"
-                  >
-                    <RotateCcw aria-hidden="true" className="size-3.5" />
-                    Retry
-                  </button>
-                )}
-              <button
-                type="button"
-                onClick={chat.dismissFailure}
-                className="min-h-8 text-danger-ink/80 underline underline-offset-2"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
       </>
     );
   }
@@ -552,7 +531,7 @@ export default function AssistantChat() {
               className="shrink-0 border-t border-linen bg-porcelain px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                chat.send();
+                submit();
               }}
             >
               {chat.context && (
@@ -595,7 +574,7 @@ export default function AssistantChat() {
                       !event.nativeEvent.isComposing
                     ) {
                       event.preventDefault();
-                      chat.send();
+                      submit();
                     }
                   }}
                   placeholder={showWelcome ? 'Ask me anything…' : 'Type a message…'}
@@ -611,8 +590,9 @@ export default function AssistantChat() {
                 </button>
               </div>
               <p className="mt-1.5 px-1 text-[0.6875rem] leading-4 text-muted">
-                Answers use RentFlow’s live catalogue and your own records. Requests are only sent
-                when you press Confirm.
+                {chat.pending && draft.trim()
+                  ? 'Flo is still answering — send this when the reply arrives.'
+                  : 'Answers use RentFlow’s live catalogue and your own records. Requests are only sent when you press Confirm.'}
                 {draft.length > maxChars * 0.8 && (
                   <span className="tabular-nums">
                     {' '}

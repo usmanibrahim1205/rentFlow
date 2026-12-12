@@ -34,8 +34,10 @@ describe('rendered e-mail content', () => {
     expect(c.htmlContent).toContain('&lt;b&gt;RF-1&lt;/b&gt;');
     expect(c.htmlContent).toContain('&quot;LED&quot; &amp; co.');
     expect(c.htmlContent).not.toContain('<b>');
+    expect(c.htmlContent).toContain('href="https://app.example.test/account/reservations/RF-1"');
+    expect(c.htmlContent).toContain('>Open in RentFlow</a>');
     expect(c.htmlContent).toContain(
-      '<a href="https://app.example.test/account/reservations/RF-1">Open in RentFlow</a>',
+      'src="https://rentflow.software/brand/rentflow-logo-inverse.png" alt="RentFlow" width="190"',
     );
     expect(c.textContent).toContain('View: https://app.example.test/account/reservations/RF-1');
     expect(c.textContent).toMatch(/^Hello Bilal,\n/);
@@ -64,6 +66,48 @@ describe('rendered e-mail content', () => {
       },
     });
     expect(body).not.toHaveProperty('templateId');
+  });
+
+  it('uses only the hosted template and parameters when a verified ID is selected', () => {
+    const content = brevoEmailContent({ title: 'Test', lines: ['Test message'] });
+    const body = brevoRequestBody({
+      recipient: { address: 'person@example.org' },
+      content,
+      hostedTemplateId: 42,
+      jobId: 'sample-job',
+      template: 'reservation_confirmed',
+    });
+    expect(body).toEqual({
+      to: [{ email: 'person@example.org' }],
+      templateId: 42,
+      params: content.params,
+      tags: ['rentflow', 'reservation_confirmed'],
+      headers: { 'X-Mailin-custom': 'rentflow_job:sample-job' },
+    });
+  });
+
+  it('requests no per-contact tracking on hosted security messages', () => {
+    const body = brevoRequestBody({
+      recipient: { address: 'person@example.org' },
+      content: { params: {} },
+      hostedTemplateId: 43,
+      template: 'account_password_reset',
+      security: true,
+    });
+    expect(body.to).toEqual([{ email: 'person@example.org', contactPixelTrackingConsent: false }]);
+  });
+
+  it('passes a PDF attachment with a hosted template request', () => {
+    const attachment = [{ name: 'RentFlow-Sample-Invoice.pdf', content: 'JVBERi0=' }];
+    const body = brevoRequestBody({
+      recipient: { address: 'person@example.org' },
+      content: { params: { heading: 'Invoice' } },
+      hostedTemplateId: 21,
+      template: 'document_issued',
+      attachment,
+    });
+    expect(body.attachment).toEqual(attachment);
+    expect(body.params).toEqual({ heading: 'Invoice' });
   });
 });
 

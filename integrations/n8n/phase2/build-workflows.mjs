@@ -19,7 +19,7 @@
  * credential restricted to the RentFlow host. No Code node and no expression ever sees a
  * secret, and N8N_BLOCK_ENV_ACCESS_IN_NODE stays true.
  */
-/* global $, $json, $input, $execution -- n8n Code-node globals (functions below become Code-node source) */
+/* global $, $json, $input, $execution, emailCatalogue, hostedEmailIds, testProfile -- references injected into n8n Code nodes */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,6 +32,8 @@ import {
   brevoRequestBody,
   classifyBrevoAnswer,
 } from './brevo.mjs';
+import { brandedEmailLayout, emailText } from './email/layout.mjs';
+import { brandedEmailParams, validBrevoTemplateParams } from './email/params.mjs';
 import { CRED, WF } from './ids.mjs';
 import {
   classifyWahaAnswer,
@@ -45,23 +47,43 @@ import {
 } from './waha.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const args = Object.fromEntries(
-  process.argv
-    .slice(2)
-    .join(' ')
-    .split('--')
-    .filter(Boolean)
-    .map((part) => {
-      const [k, ...v] = part.trim().split(' ');
-      return [k, v.join(' ')];
-    }),
-);
+const args = {};
+for (let index = 2; index < process.argv.length; index += 2) {
+  const [option, value] = process.argv.slice(index, index + 2);
+  if (!option.startsWith('--') || !value || value.startsWith('--')) {
+    throw new Error(`Expected a value for ${option}`);
+  }
+  args[option.slice(2)] = value;
+}
 const PROFILE = args.profile || 'production';
 const OUT = path.resolve(args.out || path.join(HERE, 'workflows'));
 const ROUTING = JSON.parse(readFileSync(path.join(HERE, 'data', 'routing-rules.json'), 'utf8'));
 const TEMPLATES = JSON.parse(
   readFileSync(path.join(HERE, 'data', 'message-templates.json'), 'utf8'),
 );
+const EMAIL_CATALOGUE = JSON.parse(
+  readFileSync(path.join(HERE, 'email', 'catalogue.json'), 'utf8'),
+);
+const EMAIL_ILLUSTRATIONS = JSON.parse(
+  readFileSync(path.join(HERE, 'email', 'hosted-illustrations.json'), 'utf8'),
+);
+for (const [key, item] of Object.entries(EMAIL_CATALOGUE)) {
+  item.illustration = EMAIL_ILLUSTRATIONS[key];
+}
+const HOSTED_EMAIL_IDS = args['brevo-template-ids']
+  ? JSON.parse(readFileSync(args['brevo-template-ids'], 'utf8'))
+  : null;
+if (args['brevo-template-ids']) {
+  const keys = Object.keys(EMAIL_CATALOGUE);
+  const ids = Object.values(HOSTED_EMAIL_IDS ?? {});
+  if (
+    ids.length !== keys.length ||
+    new Set(ids).size !== keys.length ||
+    !keys.every((key) => Number.isSafeInteger(HOSTED_EMAIL_IDS?.[key]) && HOSTED_EMAIL_IDS[key] > 0)
+  ) {
+    throw new Error('Hosted Brevo requires one verified, unique numeric ID per catalogue entry');
+  }
+}
 const DEFAULT_SETTINGS = {
   profile: 'default',
   rentflow_origin: 'http://127.0.0.1:5000',
@@ -85,6 +107,7 @@ const DEFAULT_SETTINGS = {
   // TEST profile only: an artificial delay (ms) between S5's checkpoint and its WAHA request,
   // to prove the send-window guard (Phase 2B). Never present in the production export.
   ...(PROFILE === 'test' && { test_send_delay_ms: '0' }),
+  ...(PROFILE === 'test' && { test_brevo_invoice_pdf: '' }),
 };
 const SETTINGS = args.settings
   ? { ...DEFAULT_SETTINGS, ...JSON.parse(readFileSync(args.settings, 'utf8')) }
@@ -861,20 +884,48 @@ function s3() {
     if (job.channel === 'whatsapp') {
       rendered.whatsappText = [`*${title}*`, ...lines, url].join('\n');
     } else {
-      // Phase 4: subject + HTML + text (the same structure as RentFlow's own e-mail), so the
-      // real Brevo API needs no provider-side templates. Every value is HTML-escaped.
+      const documentKey = `document_issued.${vars.documentType}`;
+      let emailKey =
+        job.template === 'document_issued' && Object.hasOwn(emailCatalogue, documentKey)
+          ? documentKey
+          : job.template;
+      if (job.template === 'waitlist_available' && vars.packages) {
+        emailKey = 'waitlist_available.package';
+      }
+      const brand = { ...emailCatalogue[job.template], ...emailCatalogue[emailKey] };
+      const presentValues = (fields) =>
+        Object.entries(fields ?? {})
+          .filter(([spec]) => {
+            const raw = vars[spec.split(':').at(-1)];
+            return raw != null && raw !== '' && (!spec.startsWith('rs:') || Number.isFinite(raw));
+          })
+          .map(([spec, label]) => ({
+            label,
+            value: spec === 'packages' ? neutral(vars.packages) : value(spec),
+          }));
+      rendered.emailKey = emailKey;
       rendered.email = brevoEmailContent({
         title,
         greeting,
         lines,
         link: url,
         action: def.action,
-        footer: 'Times are Pakistan Standard Time (PKT).',
+        brand,
+        details: presentValues(brand.details),
+        highlight: presentValues(brand.highlight)[0],
       });
     }
     return { ...job, render: rendered };
   };
-  const render = code('Render', withAdapter([brevoEmailContent], renderSource), [660, 0]);
+  const render = code(
+    'Render',
+    `const emailCatalogue = ${JSON.stringify(EMAIL_CATALOGUE)};\n` +
+      withAdapter(
+        [brandedEmailLayout, emailText, brandedEmailParams, brevoEmailContent],
+        renderSource,
+      ),
+    [660, 0],
+  );
   return workflow(
     'S3',
     'RentFlow S3 · render-message',
@@ -930,6 +981,19 @@ function s4() {
       );
     if (job.channel !== 'email' || !job.checkpointRequired)
       return stop('UNSUPPORTED_JOB', 'Only dispatched e-mail jobs are sent by S4');
+    const hostedTemplateId =
+      g.mode === 'live' && hostedEmailIds ? hostedEmailIds[job.render.emailKey] : null;
+    if (
+      g.mode === 'live' &&
+      hostedEmailIds &&
+      (!hostedTemplateId ||
+        !validBrevoTemplateParams(job.render.email.params, job.security ? job.template : null))
+    ) {
+      return stop(
+        'BREVO_TEMPLATE_CONFIG',
+        'Mapped Brevo template or required parameters are invalid',
+      );
+    }
     return {
       action: 'continue',
       mode: g.mode,
@@ -937,9 +1001,23 @@ function s4() {
       sender: { email: s.sender_email, name: s.sender_name },
       environment: g.environment,
       providerHost: g.providerHost,
+      hostedTemplateId,
+      ...(testProfile &&
+        hostedTemplateId &&
+        job.render.emailKey === 'document_issued.invoice' &&
+        s.test_brevo_invoice_pdf && {
+          testAttachment: [
+            { name: 'RentFlow-Sample-Invoice.pdf', content: s.test_brevo_invoice_pdf },
+          ],
+        }),
     };
   };
-  const guard = code('Provider guard', withAdapter([brevoGuard], guardSource), [660, 0]);
+  const guard = code(
+    'Provider guard',
+    `const hostedEmailIds = ${JSON.stringify(HOSTED_EMAIL_IDS)};\nconst testProfile = ${PROFILE === 'test'};\n` +
+      withAdapter([brevoGuard, validBrevoTemplateParams], guardSource),
+    [660, 0],
+  );
   const checkpointReq = apiRequest(
     'Checkpoint request',
     {
@@ -981,6 +1059,9 @@ function s4() {
         idempotencyKey: res.data.idempotencyKey,
         jobId: job.jobId,
         template: job.template,
+        hostedTemplateId: ctx.hostedTemplateId,
+        security: job.security === true,
+        attachment: ctx.testAttachment,
       }),
     };
   };

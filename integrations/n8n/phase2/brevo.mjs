@@ -1,3 +1,6 @@
+import { brandedEmailLayout, emailText } from './email/layout.mjs';
+import { brandedEmailParams } from './email/params.mjs';
+
 /**
  * Automation Phase 4 — the Brevo adapter used by the n8n workflows (S3, S4, W7, W8).
  *
@@ -37,49 +40,54 @@ export function brevoMessageId(value) {
  * Subject, HTML and text from a rendered RentFlow template — the same structure as RentFlow's
  * own e-mail (backend/src/modules/automation/templates.js `render`). Every value is HTML-escaped.
  */
-export function brevoEmailContent({ title, greeting, lines, link, footer, action }) {
-  const esc = (v) =>
-    String(v == null ? '' : v)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  const body = (lines || []).filter(Boolean).map(String);
-  const subject = String(title || 'RentFlow').slice(0, 200);
-  const htmlContent = [
-    '<!doctype html><html><body style="font-family:Arial,sans-serif;color:#1f2933;line-height:1.5">',
-    `<p>${esc(greeting || 'Hello,')}</p>`,
-    ...body.map((line) => `<p>${esc(line)}</p>`),
-    link ? `<p><a href="${esc(link)}">${esc(action || 'Open in RentFlow')}</a></p>` : '',
-    `<p style="color:#6b7280;font-size:12px">${esc(
-      `RentFlow — equipment rentals. ${footer || 'Times are Pakistan Standard Time (PKT).'}`,
-    )}</p>`,
-    '</body></html>',
-  ].join('');
-  const textContent = [
-    greeting || 'Hello,',
-    '',
-    ...body,
-    '',
-    ...(link ? [`${action || 'View'}: ${link}`, ''] : []),
-    '— RentFlow',
-  ].join('\n');
-  return { subject, htmlContent, textContent };
+export function brevoEmailContent(input) {
+  const params = brandedEmailParams(input);
+  return {
+    subject: String(input.brand?.subject || input.title || 'RentFlow').slice(0, 200),
+    htmlContent: brandedEmailLayout(params, {
+      tone: input.brand?.tone,
+      illustration: input.brand?.illustration,
+    }),
+    textContent: emailText(params),
+    params,
+  };
 }
 
 /**
  * The Brevo request body. Correlation: RentFlow's job id in `X-Mailin-custom` and the template in
  * `tags` (both returned in webhook events); the idempotency key as Brevo's documented header name.
  */
-export function brevoRequestBody({ sender, recipient, content, idempotencyKey, jobId, template }) {
+export function brevoRequestBody({
+  sender,
+  recipient,
+  content,
+  idempotencyKey,
+  jobId,
+  template,
+  hostedTemplateId,
+  security,
+  attachment,
+}) {
   const name = recipient && recipient.firstName ? String(recipient.firstName).slice(0, 70) : null;
   return {
-    sender: { email: sender.email, name: String(sender.name || 'RentFlow').slice(0, 70) },
-    to: [{ email: recipient.address, ...(name && { name }) }],
-    subject: content.subject,
-    htmlContent: content.htmlContent,
-    textContent: content.textContent,
+    ...(!hostedTemplateId && {
+      sender: { email: sender.email, name: String(sender.name || 'RentFlow').slice(0, 70) },
+    }),
+    to: [
+      {
+        email: recipient.address,
+        ...(name && { name }),
+        ...(hostedTemplateId && security && { contactPixelTrackingConsent: false }),
+      },
+    ],
+    ...(hostedTemplateId
+      ? { templateId: hostedTemplateId, params: content.params }
+      : {
+          subject: content.subject,
+          htmlContent: content.htmlContent,
+          textContent: content.textContent,
+        }),
+    ...(attachment?.length && { attachment }),
     tags: ['rentflow', String(template || 'unknown').slice(0, 60)],
     headers: {
       ...(idempotencyKey && { IdempotencyKey: idempotencyKey }),

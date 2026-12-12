@@ -283,6 +283,7 @@ describe('signed-in users', () => {
 
     await screen.findByRole('heading', { name: 'Your profile' });
     expect(screen.getByText('casey@example.test')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit your name' }));
     type('Full name', 'Casey Renter');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 

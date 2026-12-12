@@ -227,7 +227,9 @@ describe('assistant conversation interface', () => {
     renderApp('/assistant');
     await sendMessage('Hello');
     expect(await screen.findByText('The AI service is unavailable right now.')).toBeTruthy();
-    expect(screen.getByLabelText('Message the assistant').value).toBe('Hello');
+    // The composer cleared on send; the failed message itself keeps the text and Retry.
+    expect(screen.getByLabelText('Message the assistant').value).toBe('');
+    expect(screen.getByText('Hello').closest('[data-status]').dataset.status).toBe('failed');
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Back online.')).toBeTruthy();

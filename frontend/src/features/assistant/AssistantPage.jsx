@@ -7,19 +7,17 @@ import {
   PartyPopper,
   Plus,
   Replace,
-  RotateCcw,
   Search,
   CalendarPlus,
   Trash2,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.js';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
-import FormMessage from '../../components/form/FormMessage.jsx';
 import Button from '../../components/ui/Button.jsx';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
@@ -36,6 +34,7 @@ import {
   isConversationDeleted,
   isConversationGone,
 } from './chat/conversationLifecycle.js';
+import { canRetry, friendlyError, useOutgoingMessage } from './chat/useOutgoingMessage.js';
 
 // Starter prompts only PREFILL the composer (the customer reviews and sends).
 // Each maps to an existing assistant capability; nothing here is AI output.
@@ -190,8 +189,6 @@ export default function AssistantPage() {
   });
   const [draft, setDraft] = useState(incoming?.prompt ?? '');
   const [context, setContext] = useState(incoming?.context ?? null);
-  const [pending, setPending] = useState(null); // { text } while waiting
-  const [failure, setFailure] = useState(null); // { error, text, context }
   const [thread, setThread] = useState({ id: null, messages: [] });
   const [listVersion, setListVersion] = useState(0);
   const [drawer, setDrawer] = useState(false);
@@ -273,70 +270,79 @@ export default function AssistantPage() {
   const local = shownId && thread.id === shownId ? thread.messages : [];
   const messages = local.length >= loaded.length ? local : loaded;
 
+  // The same outgoing-message logic as the mini chat: optimistic, one at a time,
+  // failures kept on the message with Retry (see chat/useOutgoingMessage.js).
+  const deliverRef = useRef(null);
+  const outgoing = useOutgoingMessage((text, ctx) => deliverRef.current(text, ctx));
+  const { pending, failure, submit, retry, dismissFailure } = outgoing;
+
   useEffect(() => {
-    if (atBottom.current) endRef.current?.scrollIntoView?.({ block: 'end' });
+    if (atBottom.current) endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
     else if (messages.length) {
       const id = requestAnimationFrame(() => setUnseen(true));
       return () => cancelAnimationFrame(id);
     }
-  }, [messages.length, pending]);
+  }, [messages.length, pending, failure]);
 
   const enabled = status.data?.enabled;
   const maxChars = status.data?.maxMessageChars ?? 2000;
   const activeTitle = shownId ? conversations.data?.find((c) => c.id === shownId)?.title : null;
 
-  async function send(text = draft, ctx = context) {
-    const clean = text.trim();
-    if (!clean || pending) return; // one request at a time: no duplicate sends
-    setFailure(null);
-    setPending({ text: clean });
-    setAnnouncement('The assistant is thinking…');
-    atBottom.current = true;
-    try {
-      let id = activeId && !isConversationDeleted(activeId) ? activeId : null;
-      let base = id ? messages : [];
-      let result;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        if (!id) {
-          const created = await aiApi.create({});
-          id = created.conversation.id;
-          setThread({ id, messages: [] });
-          setActiveId(id);
-        }
-        try {
-          result = await aiApi.send(id, { text: clean, ...(ctx && { context: ctx }) });
-          break;
-        } catch (error) {
-          // Deleted meanwhile (another tab): forget it and use a new conversation.
-          if (attempt === 0 && isConversationGone(error)) {
-            forget(id);
-            id = null;
-            base = [];
-            continue;
-          }
-          throw error;
-        }
+  async function deliver(clean, ctx) {
+    let id = activeId && !isConversationDeleted(activeId) ? activeId : null;
+    let base = id ? messages : [];
+    let result;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (!id) {
+        const created = await aiApi.create({});
+        id = created.conversation.id;
+        setThread({ id, messages: [] });
+        setActiveId(id);
       }
-      // A late answer for a conversation deleted while it was on its way is dropped.
-      if (isConversationDeleted(id)) return;
-      const next = [...base, ...result.messages];
-      setThread({ id, messages: next });
-      conversationActivated(id, next);
-      setDraft('');
-      setContext(null);
-      setListVersion((v) => v + 1);
-      // Announce once, briefly — never the whole conversation.
-      setAnnouncement('The RentFlow assistant replied.');
-    } catch (error) {
-      setFailure({ error, text: clean, context: ctx });
-      setAnnouncement('');
-    } finally {
-      setPending(null);
+      try {
+        result = await aiApi.send(id, { text: clean, ...(ctx && { context: ctx }) });
+        break;
+      } catch (error) {
+        // Deleted meanwhile (another tab): forget it and use a new conversation.
+        if (attempt === 0 && isConversationGone(error)) {
+          forget(id);
+          id = null;
+          base = [];
+          continue;
+        }
+        setAnnouncement('Your message was not sent.');
+        throw error;
+      }
     }
+    // A late answer for a conversation deleted while it was on its way is dropped.
+    if (isConversationDeleted(id)) return;
+    const next = [...base, ...result.messages];
+    setThread({ id, messages: next });
+    conversationActivated(id, next);
+    setListVersion((v) => v + 1);
+    // Announce once, briefly — never the whole conversation.
+    setAnnouncement('The RentFlow assistant replied.');
+  }
+  useLayoutEffect(() => {
+    deliverRef.current = deliver;
+  });
+
+  /**
+   * Sends the composer's message: it appears in the conversation at once, the
+   * composer clears and keeps focus, and the customer can type the next message
+   * while Flo answers (it is sent once the answer arrives).
+   */
+  function send() {
+    if (!submit(draft, context)) return;
+    setDraft('');
+    setContext(null);
+    setAnnouncement('Message sent. Flo is thinking…');
+    atBottom.current = true;
+    composerRef.current?.focus({ preventScroll: true });
   }
 
   function open(id) {
-    setFailure(null);
+    dismissFailure();
     setActiveId(id);
     setDrawer(false);
   }
@@ -344,7 +350,7 @@ export default function AssistantPage() {
   function startNew() {
     setActiveId(null);
     setThread({ id: null, messages: [] });
-    setFailure(null);
+    dismissFailure();
     setDraft('');
     setContext(null);
     setDrawer(false);
@@ -570,32 +576,21 @@ export default function AssistantPage() {
                 ))}
                 {pending && (
                   <>
-                    <UserBubble text={pending.text} pending />
-                    <ThinkingRow label="Thinking…" />
+                    <UserBubble text={pending.text} status="sending" />
+                    <ThinkingRow label="Flo is thinking…" />
                   </>
+                )}
+                {failure && (
+                  <UserBubble
+                    text={failure.text}
+                    status="failed"
+                    error={friendlyError(failure.error)}
+                    onRetry={canRetry(failure.error) ? retry : undefined}
+                    onDismiss={dismissFailure}
+                  />
                 )}
                 <li ref={endRef} aria-hidden="true" />
               </ol>
-
-              {failure && (
-                <div
-                  role="alert"
-                  className="rf-chat-msg mt-5 rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
-                >
-                  <FormMessage>{failure.error.message}</FormMessage>
-                  {failure.error.details?.[0]?.retryable !== false && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={RotateCcw}
-                      className="mt-2 rounded-md"
-                      onClick={() => send(failure.text, failure.context)}
-                    >
-                      Retry
-                    </Button>
-                  )}
-                </div>
-              )}
             </div>
 
             <form
@@ -653,14 +648,15 @@ export default function AssistantPage() {
                   type="submit"
                   aria-label="Send"
                   className="size-10 shrink-0 rounded-lg px-0!"
-                  disabled={!draft.trim()}
-                  loading={Boolean(pending)}
+                  disabled={!draft.trim() || Boolean(pending)}
                 >
                   <ArrowUp aria-hidden="true" className="size-5!" />
                 </Button>
               </div>
               <p className="mt-1.5 px-1 text-xs text-muted tabular-nums">
-                {draft.length}/{maxChars} · Enter to send, Shift+Enter for a new line
+                {pending && draft.trim()
+                  ? 'Flo is still answering — send this when the reply arrives.'
+                  : `${draft.length}/${maxChars} · Enter to send, Shift+Enter for a new line`}
               </p>
             </form>
           </>

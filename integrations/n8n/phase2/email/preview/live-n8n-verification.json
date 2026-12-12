@@ -1,0 +1,60 @@
+{
+  "startedAt": "2026-12-12T21:38:22.462Z",
+  "checked": [
+    {
+      "label": "only the three test drafts temporarily enabled in Brevo",
+      "ok": true
+    },
+    {
+      "label": "account_email_verification accepted once by Brevo",
+      "ok": true
+    },
+    {
+      "label": "account_email_verification delivered HTML used mapped template, personalized greeting and logo",
+      "ok": false
+    },
+    {
+      "label": "account_email_verification delivered event from Brevo",
+      "ok": true
+    },
+    {
+      "label": "account_email_verification direct RentFlow href and original token fragment",
+      "ok": false
+    },
+    {
+      "label": "account_email_verification sealed delivery token cleared",
+      "ok": true
+    },
+    {
+      "label": "isolated email verification challenge succeeds once",
+      "ok": true
+    },
+    {
+      "label": "account_password_reset accepted once by Brevo",
+      "ok": true
+    },
+    {
+      "label": "test draft 28 restored to inactive",
+      "ok": true
+    },
+    {
+      "label": "test draft 29 restored to inactive",
+      "ok": true
+    },
+    {
+      "label": "test draft 21 restored to inactive",
+      "ok": true
+    }
+  ],
+  "messages": [
+    {
+      "key": "account_email_verification",
+      "templateId": 28,
+      "messageRef": "ff30c4a81ba7",
+      "event": "delivered",
+      "attachmentCount": 0
+    }
+  ],
+  "error": "Brevo GET smtp/emails returned HTTP 429",
+  "finishedAt": "2026-12-12T21:41:56.040Z"
+}

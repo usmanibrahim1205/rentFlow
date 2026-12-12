@@ -1,4 +1,4 @@
-import { CheckCheck } from 'lucide-react';
+import { CheckCheck, CircleAlert, Clock3, RotateCcw } from 'lucide-react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import AssistantAvatar from './AssistantAvatar.jsx';
 import { SOURCE_LABELS } from './assistant.api.js';
@@ -32,23 +32,88 @@ export function MessageTime({ value, className = '' }) {
   );
 }
 
-export function UserBubble({ text, time, pending = false, density = 'full' }) {
+/**
+ * A customer message. `status`:
+ *   undefined — delivered (shows its time)
+ *   'sending' — shown at once when sent, until RentFlow acknowledges it
+ *   'failed'  — not delivered: the reason and Retry / Remove sit on the message
+ * (`pending` is the older spelling of status 'sending'.)
+ */
+export function UserBubble({
+  text,
+  time,
+  pending = false,
+  status = pending ? 'sending' : undefined,
+  error,
+  onRetry,
+  onDismiss,
+  density = 'full',
+}) {
   const compact = density === 'compact';
+  const sending = status === 'sending';
+  const failed = status === 'failed';
   return (
-    <li className="rf-chat-msg flex flex-col items-end gap-1" data-role="user">
+    <li
+      className="rf-chat-msg flex flex-col items-end gap-1"
+      data-role="user"
+      data-status={status}
+      aria-busy={sending || undefined}
+    >
       <div
         dir="auto"
-        className={`rounded-2xl rounded-br-md bg-forest text-ivory break-words whitespace-pre-line shadow-[0_1px_0_rgb(16_39_31/0.08)] ${
+        className={`relative rounded-2xl rounded-br-md break-words whitespace-pre-line transition-[opacity,background-color,box-shadow] duration-300 ${
           compact
             ? 'max-w-[82%] px-3.5 py-2 text-[0.875rem] leading-relaxed'
             : 'max-w-[min(85%,36rem)] px-4 py-2.5 text-[0.9375rem] leading-relaxed'
-        } ${pending ? 'opacity-70' : ''}`}
+        } ${
+          failed
+            ? 'border border-danger/30 bg-danger-soft text-danger-ink'
+            : `bg-forest text-ivory shadow-[0_1px_0_rgb(16_39_31/0.08)] ${sending ? 'opacity-80' : ''}`
+        }`}
       >
         <span className="sr-only">You: </span>
         {text}
       </div>
-      {pending ? (
-        <span className="text-[0.6875rem] text-muted">Sending…</span>
+      {sending ? (
+        <span className="inline-flex items-center gap-1 text-[0.6875rem] text-muted">
+          <Clock3 aria-hidden="true" strokeWidth={2} className="size-3 animate-pulse" />
+          Sending…
+        </span>
+      ) : failed ? (
+        <div
+          role="alert"
+          className={`flex max-w-[min(85%,36rem)] flex-col items-end gap-1.5 text-right ${
+            compact ? 'text-[0.75rem]' : 'text-xs'
+          }`}
+        >
+          <p className="inline-flex items-start gap-1 text-danger-ink">
+            <CircleAlert aria-hidden="true" strokeWidth={2} className="mt-px size-3.5 shrink-0" />
+            <span>
+              <span className="font-semibold">Not sent.</span> {error}
+            </span>
+          </p>
+          <span className="flex flex-wrap justify-end gap-1.5">
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-forest px-3 font-semibold text-ivory transition-[background-color,transform] duration-200 hover:bg-pine active:scale-95"
+              >
+                <RotateCcw aria-hidden="true" strokeWidth={2} className="size-3.5" />
+                Retry
+              </button>
+            )}
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="inline-flex min-h-8 items-center rounded-full border border-linen bg-porcelain px-3 font-semibold text-ink-soft transition-[border-color,color,transform] duration-200 hover:border-danger/40 hover:text-danger-ink active:scale-95"
+              >
+                Dismiss
+              </button>
+            )}
+          </span>
+        </div>
       ) : (
         <span className="flex items-center gap-1">
           <MessageTime value={time} />

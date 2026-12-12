@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAuth } from '../../auth/AuthContext.js';
 import { aiApi } from '../assistant.api.js';
 import { AssistantChatContext } from './AssistantChatContext.js';
+import { useOutgoingMessage } from './useOutgoingMessage.js';
 import {
   conversationDeleted,
   conversationUpdated,
@@ -45,11 +46,13 @@ export default function AssistantChatProvider({ hidden = false, children }) {
   const [history, setHistory] = useState(IDLE);
   const [draft, setDraft] = useState('');
   const [context, setContext] = useState(null);
-  const [pending, setPending] = useState(null);
-  const [failure, setFailure] = useState(null);
   const [aiStatus, setAiStatus] = useState(IDLE);
   const [focusToken, setFocusToken] = useState(0);
   const requested = useRef({ status: null, history: null });
+  // The message on its way / the one that failed (shared with the full page's logic).
+  const deliverRef = useRef(null);
+  const outgoing = useOutgoingMessage((text, ctx) => deliverRef.current(text, ctx));
+  const { pending, failure, submit, retry, reset: resetOutgoing, dismissFailure } = outgoing;
   // Bumped whenever the active conversation is replaced (switch, delete, new,
   // account change): any request started before then is stale.
   const generation = useRef(0);
@@ -64,8 +67,6 @@ export default function AssistantChatProvider({ hidden = false, children }) {
     setConversationId(remembered.get(customerId));
     setMessages([]);
     setHistory(IDLE);
-    setPending(null);
-    setFailure(null);
     setAiStatus(IDLE);
     if (owner) {
       setDraft('');
@@ -95,8 +96,8 @@ export default function AssistantChatProvider({ hidden = false, children }) {
     setConversationId(null);
     setMessages([]);
     setHistory(IDLE);
-    setFailure(null);
-  }, []);
+    dismissFailure();
+  }, [dismissFailure]);
 
   // Deletions / switches made by the full page (or anywhere else).
   useEffect(
@@ -110,7 +111,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
           generation.current += 1;
           setConversationId(event.id);
           remembered.set(current.current.customerId, event.id);
-          setFailure(null);
+          dismissFailure();
           if (event.messages) {
             requested.current.history = event.id;
             setMessages(event.messages);
@@ -124,7 +125,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
           setMessages(event.messages);
         }
       }),
-    [clearActive],
+    [clearActive, dismissFailure],
   );
 
   const fetchStatus = useCallback((forId) => {
@@ -193,15 +194,15 @@ export default function AssistantChatProvider({ hidden = false, children }) {
 
   const closeChat = useCallback(() => setOpen(false), []);
 
-  const send = useCallback(
-    async (text = draft, ctx = context) => {
-      const clean = String(text ?? '').trim();
-      if (!clean || pending || !customerId) return; // one request at a time
-      setFailure(null);
-      setPending({ text: clean });
+  // Delivers one message (see useOutgoingMessage: one at a time, optimistic,
+  // failures kept on the message). Stale answers are dropped, never failures.
+  const deliver = useCallback(
+    async (clean, ctx) => {
+      const startedFor = current.current.customerId;
+      if (!startedFor) return;
       let gen = generation.current;
-      const startedFor = customerId;
-      let id = conversationId && !isConversationDeleted(conversationId) ? conversationId : null;
+      const activeId = current.current.conversationId;
+      let id = activeId && !isConversationDeleted(activeId) ? activeId : null;
       let base = id ? current.current.messages : [];
       try {
         let result;
@@ -213,6 +214,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
             rememberConversation(id);
             setMessages([]);
             setHistory({ for: id, state: 'ready', data: null, error: null });
+            gen = generation.current;
           }
           try {
             result = await aiApi.send(id, { text: clean, ...(ctx && { context: ctx }) });
@@ -240,28 +242,47 @@ export default function AssistantChatProvider({ hidden = false, children }) {
           return;
         }
         const next = [...base, ...result.messages];
+        current.current = { ...current.current, messages: next };
         setMessages(next);
         conversationUpdated(id, next);
         queryClient?.invalidateQueries({ predicate: isAssistantQuery });
-        setDraft((value) => (value.trim() === clean ? '' : value));
-        setContext(null);
       } catch (error) {
-        if (current.current.customerId !== startedFor) return;
-        setFailure({ error, text: clean, context: ctx });
-      } finally {
-        setPending(null);
+        if (current.current.customerId !== startedFor) return; // signed out: not a failure
+        throw error;
       }
     },
-    [
-      draft,
-      context,
-      pending,
-      customerId,
-      conversationId,
-      rememberConversation,
-      clearActive,
-      queryClient,
-    ],
+    [rememberConversation, clearActive, queryClient],
+  );
+
+  useLayoutEffect(() => {
+    deliverRef.current = deliver;
+  });
+
+  // Account changed: whatever was on its way belonged to the previous account.
+  const outgoingOwner = useRef(customerId);
+  useEffect(() => {
+    if (authStatus === 'loading' || outgoingOwner.current === customerId) return;
+    outgoingOwner.current = customerId;
+    resetOutgoing();
+  }, [authStatus, customerId, resetOutgoing]);
+
+  /**
+   * Sends the composer's message: it appears in the conversation at once and the
+   * composer (and its context) clears immediately, so the customer can type the
+   * next message while Flo answers. Returns false when nothing was sent (empty,
+   * or a message is still on its way) — the draft is then left untouched.
+   */
+  const send = useCallback(
+    (text = draft, ctx = context) => {
+      if (!customerId) return false;
+      const accepted = submit(text, ctx);
+      if (accepted && text === draft) {
+        setDraft('');
+        setContext(null);
+      }
+      return accepted;
+    },
+    [draft, context, customerId, submit],
   );
 
   const newConversation = useCallback(() => {
@@ -270,11 +291,11 @@ export default function AssistantChatProvider({ hidden = false, children }) {
     rememberConversation(null);
     setMessages([]);
     setHistory(IDLE);
-    setFailure(null);
+    dismissFailure();
     setDraft('');
     setContext(null);
     setFocusToken((n) => n + 1);
-  }, [pending, rememberConversation]);
+  }, [pending, rememberConversation, dismissFailure]);
 
   const currentStatus = useMemo(
     () => (aiStatus.for === customerId ? aiStatus : IDLE),
@@ -320,9 +341,9 @@ export default function AssistantChatProvider({ hidden = false, children }) {
       setContext,
       pending,
       failure,
-      dismissFailure: () => setFailure(null),
+      dismissFailure,
       send,
-      retry: () => failure && send(failure.text, failure.context),
+      retry,
       newConversation,
       focusToken,
     }),
@@ -346,6 +367,8 @@ export default function AssistantChatProvider({ hidden = false, children }) {
       context,
       pending,
       failure,
+      retry,
+      dismissFailure,
       send,
       newConversation,
       focusToken,

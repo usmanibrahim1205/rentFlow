@@ -199,6 +199,48 @@ describe('floating RentFlow AI chat', () => {
     expect(await screen.findByText('Here are two cameras that fit.')).toBeTruthy();
   });
 
+  it('clears the composer at once, keeps new typing and never sends twice', async () => {
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = chatApi({
+      'POST /customer/ai/conversations/c1/messages': async (init) => {
+        await held;
+        const text = JSON.parse(init.body).text;
+        return {
+          body: {
+            conversation,
+            messages: [{ id: 'u1', role: 'user', text }, reply(text)],
+          },
+        };
+      },
+    });
+    renderApp('/equipment');
+    fireEvent.click(await launcher());
+    const dialog = await chatWindow();
+    const input = await within(dialog).findByLabelText('Message the assistant');
+    fireEvent.change(input, { target: { value: 'Lights for an interview' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' }); // repeated Enter: ignored
+    // Shown in the conversation as sending, composer already empty and focused.
+    expect(within(dialog).getByText('Lights for an interview')).toBeTruthy();
+    expect(within(dialog).getByText('Sending…')).toBeTruthy();
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    // The next message can be typed, but not sent while Flo is answering.
+    fireEvent.change(input, { target: { value: 'And a tripod' } });
+    expect(within(dialog).getByRole('button', { name: 'Send' }).disabled).toBe(true);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('And a tripod');
+    await act(async () => release());
+    expect(await within(dialog).findByText('Here are two cameras that fit.')).toBeTruthy();
+    await waitFor(() => expect(within(dialog).queryByText('Sending…')).toBeNull());
+    // The answer never overwrites what was typed meanwhile.
+    expect(input.value).toBe('And a tripod');
+    expect(callsTo(fetchMock, 'POST /customer/ai/conversations/c1/messages')).toHaveLength(1);
+  });
+
   it('is not offered to staff accounts or on the full assistant page', async () => {
     mockApi({ ...signedInVendor, 'GET /catalog/equipment': { body: { items: [] } } });
     const { unmount } = renderApp('/equipment');

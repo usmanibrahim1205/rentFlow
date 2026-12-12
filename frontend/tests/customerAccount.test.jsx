@@ -153,7 +153,8 @@ describe('customer account', () => {
       'PATCH /users/me': { body: { user: { ...customerUser, fullName: 'Casey Renamed' } } },
     });
     renderApp('/account');
-    const field = await screen.findByLabelText('Full name');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit your name' }));
+    const field = screen.getByLabelText('Full name');
     fireEvent.change(field, { target: { value: 'Casey Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Profile updated.')).toBeTruthy();

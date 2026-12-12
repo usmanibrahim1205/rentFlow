@@ -874,6 +874,26 @@
   .rf-chat-msg {
     animation: rf-chat-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+
+  /* Customer profile: section cards lift a touch on hover, controls press in,
+     and editors / outcomes open with a short settle (reduced motion: none). */
+  .rf-reveal {
+    animation: rf-chat-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .rf-profile-card {
+    transition:
+      box-shadow 0.25s ease,
+      border-color 0.25s ease;
+  }
+  .rf-profile-card:hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+  .rf-profile :is(button, a[class*='rounded-full']):not(:disabled) {
+    transition-property: color, background-color, border-color, box-shadow, transform;
+  }
+  .rf-profile :is(button, a[class*='rounded-full']):not(:disabled):active {
+    transform: scale(0.97);
+  }
   .rf-chat-launcher-icon,
   .rf-chat-launcher-close {
     transition:
@@ -1081,8 +1101,12 @@
     .sf-drawer[open],
     .sf-drawer[open] .sf-drawer-item,
     .rf-chat-msg,
+    .rf-reveal,
     .rf-typing > span {
       animation: none;
+    }
+    .rf-profile :is(button, a):active {
+      transform: none !important;
     }
     .rf-chat-panel,
     .rf-chat-panel[data-open='false'] {
