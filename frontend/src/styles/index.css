@@ -915,6 +915,18 @@
   .rf-chat-launcher-glow {
     animation: rf-chat-glow 2.6s ease-in-out infinite;
   }
+  /* While the chat is open it takes the launcher's corner (the panel's own
+     header minimises it); the launcher fades back once the chat closes. */
+  .rf-chat-launcher[data-open='true'] {
+    opacity: 0;
+    transform: scale(0.85);
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease,
+      visibility 0s linear 0.18s;
+  }
   .rf-chat-launcher-glow[data-open='true'] {
     animation: none;
   }
