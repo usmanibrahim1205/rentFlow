@@ -332,7 +332,7 @@ export default function RentalPage() {
 
         <section
           aria-labelledby="quote-heading"
-          className="min-w-0 lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:self-start"
+          className="rf-scrollbar-hidden min-w-0 lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:max-h-[calc(100dvh-var(--sf-header-h)-2rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
         >
           <div className="overflow-hidden rounded-xl border border-linen bg-porcelain shadow-card">
             <div className="border-b border-linen px-4 py-4 sm:px-5">

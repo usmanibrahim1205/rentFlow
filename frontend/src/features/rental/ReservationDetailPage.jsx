@@ -373,7 +373,7 @@ export default function ReservationDetailPage() {
         {/* 5: progress (and the raw history) */}
         <aside
           aria-label="Progress"
-          className="min-w-0 space-y-10 lg:sticky lg:top-24 lg:self-start"
+          className="rf-scrollbar-hidden min-w-0 space-y-10 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
         >
           <section aria-labelledby="progress-heading">
             <h2 id="progress-heading" className="type-overline text-muted">

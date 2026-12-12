@@ -356,7 +356,10 @@ export default function EquipmentPage() {
             <RentalTerms item={item} />
           </TabPanel>
         </div>
-        <aside className="min-w-0 space-y-5" aria-label="At a glance">
+        <aside
+          className="rf-scrollbar-hidden min-w-0 space-y-5 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+          aria-label="At a glance"
+        >
           <QuickInfo item={item} />
           <ShopCard context={{ kind: 'equipment', slug: item.slug }} about={item.name} />
         </aside>
