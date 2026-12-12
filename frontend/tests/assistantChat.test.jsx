@@ -70,8 +70,8 @@ function chatApi(extra = {}) {
   });
 }
 
-const launcher = () => screen.findByRole('button', { name: 'Ask RentFlow AI chat' });
-const chatWindow = () => screen.findByRole('dialog', { name: 'Ask RentFlow' });
+const launcher = () => screen.findByRole('button', { name: 'Ask Flo' });
+const chatWindow = () => screen.findByRole('dialog', { name: 'Flo' });
 
 describe('floating RentFlow AI chat', () => {
   it('opens from the launcher with a clear sign-in experience for visitors', async () => {
@@ -95,7 +95,7 @@ describe('floating RentFlow AI chat', () => {
     expect(link.getAttribute('href')).toBe('/assistant'); // deep link kept
     fireEvent.click(link);
     const dialog = await chatWindow();
-    expect(await within(dialog).findByText(/Hi Casey\. What are you creating\?/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Hey! I.m Flo\./)).toBeTruthy();
     expect(router.state.location.pathname).toBe('/packages');
   });
 
@@ -203,14 +203,14 @@ describe('floating RentFlow AI chat', () => {
     mockApi({ ...signedInVendor, 'GET /catalog/equipment': { body: { items: [] } } });
     const { unmount } = renderApp('/equipment');
     await screen.findByRole('link', { name: /Vendor portal/ });
-    expect(screen.queryByRole('button', { name: 'Ask RentFlow AI chat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask Flo' })).toBeNull();
     unmount();
 
     chatApi({ 'GET /customer/ai/conversations': { body: { items: [], pagination: {} } } });
     renderApp('/assistant');
     expect(await screen.findByRole('heading', { name: 'Ask RentFlow', level: 1 })).toBeTruthy();
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Ask RentFlow AI chat' })).toBeNull(),
+      expect(screen.queryByRole('button', { name: 'Ask Flo' })).toBeNull(),
     );
   });
 });

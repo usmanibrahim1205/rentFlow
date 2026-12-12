@@ -19,10 +19,10 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
   const [lead, ...rest] = pictures;
 
   return (
-    <li className="sf-press group relative flex flex-col rounded-lg border border-linen bg-sf-card p-2 transition-[border-color,box-shadow] duration-300 sf-ease hover:border-sf-line-hover hover:shadow-card-hover">
+    <li className="sf-press group relative flex flex-col rounded-2xl border border-linen bg-sf-card p-2 transition-[border-color,box-shadow] duration-300 sf-ease hover:border-sf-line-hover hover:shadow-card-hover">
       <div
         aria-hidden="true"
-        className={`grid aspect-[16/9] gap-1 overflow-hidden rounded-md ${rest.length ? 'grid-cols-[2fr_1fr]' : ''}`}
+        className={`grid aspect-[16/9] gap-1 overflow-hidden rounded-xl ${rest.length ? 'grid-cols-[2fr_1fr]' : ''}`}
       >
         <ProductImage
           image={lead?.equipment.primaryImage ?? null}
@@ -64,7 +64,7 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
         <Heading className="mt-0.5 text-[0.9375rem] leading-snug font-bold text-ink">
           <Link
             to={`/packages/${pkg.slug}`}
-            className="rounded-xs after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none group-has-[a:focus-visible]:after:outline-2 group-has-[a:focus-visible]:after:outline-offset-2 group-has-[a:focus-visible]:after:outline-forest"
+            className="rounded-xs after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none group-has-[a:focus-visible]:after:outline-2 group-has-[a:focus-visible]:after:outline-offset-2 group-has-[a:focus-visible]:after:outline-forest"
           >
             {pkg.name}
           </Link>
@@ -108,7 +108,7 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
           </dl>
           <span
             aria-hidden="true"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-sf-lime text-forest transition-[background-color,transform] duration-300 group-hover:translate-x-0.5 group-hover:bg-sf-lime-hover"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sf-lime text-forest transition-[background-color,transform] duration-300 group-hover:translate-x-0.5 group-hover:bg-sf-lime-hover"
           >
             <ArrowRight strokeWidth={2} className="size-4" />
           </span>

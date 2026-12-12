@@ -163,7 +163,7 @@ function PackageRentPanel({ pkg }) {
         <div className="flex gap-2.5">
           <Button
             size="lg"
-            className="flex-1 rounded-lg"
+            className="flex-1 rounded-full"
             disabled={quote ? !quote.available : false}
             onClick={() => {
               cart.addPackage(

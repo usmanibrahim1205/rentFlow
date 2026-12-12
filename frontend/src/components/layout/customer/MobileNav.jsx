@@ -6,6 +6,7 @@ import { useAuth } from '../../../features/auth/AuthContext.js';
 import Wordmark from '../../storefront/Wordmark.jsx';
 import { sfButton } from '../../storefront/styles.js';
 import { useOpenAssistant } from '../../../features/assistant/chat/AssistantChatContext.js';
+import HeaderSearch from './HeaderSearch.jsx';
 
 /**
  * Phone and tablet navigation (Phase C1): a full-screen ivory sheet on the
@@ -91,7 +92,10 @@ export default function MobileNav({ primary, accountLinks, onSignOut }) {
               aria-label="Mobile"
               className="sf-gutter flex-1 overflow-y-auto overscroll-contain pb-[max(2rem,env(safe-area-inset-bottom))]"
             >
-              <ul className="border-t border-linen">
+              <div className="sf-drawer-item pt-5" style={{ '--i': 0 }}>
+                <HeaderSearch onSubmit={close} />
+              </div>
+              <ul className="mt-5 border-t border-linen">
                 {destinations.map((item, index) => (
                   <li key={item.to} className="sf-drawer-item" style={{ '--i': index }}>
                     <Link

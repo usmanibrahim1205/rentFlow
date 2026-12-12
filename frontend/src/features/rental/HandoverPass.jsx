@@ -83,7 +83,7 @@ export default function HandoverPass({ reservation }) {
       </p>
 
       {live ? (
-        <div className="mt-4 flex flex-wrap items-start gap-6 border border-line bg-surface p-4">
+        <div className="mt-4 flex flex-wrap items-start gap-6 rounded-2xl border border-line bg-surface p-4">
           {qr ? (
             <img
               src={qr}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { linkTo } from '../../lib/routing.js';
@@ -48,9 +48,42 @@ function Availability({ availability }) {
 /**
  * One recommended / alternative item in the storefront's visual language:
  * real catalogue photo (ProductImage, with fallback), real name and link, and
- * the VERIFIED catalogue price — never a model-written figure.
+ * the VERIFIED catalogue price — never a model-written figure. `compact`
+ * (mini chat) shows a photo-topped card with a "View" pill instead of the
+ * wide row the full assistant page uses.
  */
-function EquipmentCard({ equipment, children, footer }) {
+function EquipmentCard({ equipment, children, footer, compact }) {
+  if (compact) {
+    return (
+      <li className="w-[8.75rem] shrink-0 snap-start overflow-hidden rounded-xl border border-linen bg-ivory transition-colors hover:border-sf-line-hover sm:w-40">
+        <ProductImage
+          image={equipment.imageUrl ? { url: equipment.imageUrl } : null}
+          alt=""
+          ratio="aspect-[4/3]"
+          sizes="160px"
+          className="bg-sf-well"
+        />
+        <div className="space-y-1 p-2.5">
+          <Link
+            to={`/equipment/${equipment.slug}`}
+            className="block truncate rounded-xs text-[0.8125rem] font-semibold text-ink underline-offset-4 hover:underline"
+          >
+            {equipment.name}
+          </Link>
+          <p className="truncate text-[0.6875rem] text-ink-soft tabular-nums">
+            From {formatPKR(equipment.pricing.dailyRate)}
+          </p>
+          <Link
+            to={`/equipment/${equipment.slug}`}
+            className="mt-1 inline-flex min-h-7 items-center gap-1 rounded-full bg-sf-lime-soft px-2.5 text-[0.75rem] font-semibold text-forest transition-colors hover:bg-sf-lime"
+          >
+            View
+            <ArrowRight aria-hidden="true" className="size-3" />
+          </Link>
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="flex min-w-0 gap-3 rounded-lg border border-linen bg-ivory p-2.5 transition-colors hover:border-sf-line-hover">
       <ProductImage
@@ -76,6 +109,42 @@ function EquipmentCard({ equipment, children, footer }) {
         {footer}
       </div>
     </li>
+  );
+}
+
+/** Horizontal, snap-scrolling card row with dot pagination (mini chat only). */
+function CardCarousel({ items, renderItem }) {
+  const trackRef = useRef(null);
+  const [index, setIndex] = useState(0);
+  const onScroll = () => {
+    const el = trackRef.current;
+    const card = el?.children?.[0];
+    if (!el || !card) return;
+    const step = card.getBoundingClientRect().width + 10; // card + gap
+    setIndex(Math.round(el.scrollLeft / step));
+  };
+  return (
+    <div>
+      <ul
+        ref={trackRef}
+        onScroll={onScroll}
+        className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {items.map(renderItem)}
+      </ul>
+      {items.length > 1 && (
+        <div aria-hidden="true" className="mt-2 flex justify-center gap-1.5">
+          {items.map((_, i) => (
+            <span
+              key={i}
+              className={`size-1.5 rounded-full transition-colors ${
+                i === index ? 'bg-forest' : 'bg-linen'
+              }`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -107,9 +176,21 @@ function AddToCartButton({ items, period, label = 'Add to rental cart' }) {
 }
 
 function Recommendations({ list, compact }) {
+  if (compact) {
+    return (
+      <section aria-label="Recommended equipment">
+        <CardCarousel
+          items={list}
+          renderItem={(r) => (
+            <EquipmentCard key={r.equipment.slug} equipment={r.equipment} compact />
+          )}
+        />
+      </section>
+    );
+  }
   return (
     <section aria-label="Recommended equipment">
-      <ul className={`grid gap-2.5 ${compact ? '' : 'sm:grid-cols-2'}`}>
+      <ul className="grid gap-2.5 sm:grid-cols-2">
         {list.map((r) => (
           <EquipmentCard
             key={r.equipment.slug}
@@ -368,9 +449,19 @@ function MissingEssentials({ list }) {
 }
 
 function Alternatives({ list, compact }) {
+  if (compact) {
+    return (
+      <section aria-label="Alternatives">
+        <CardCarousel
+          items={list}
+          renderItem={(a) => <EquipmentCard key={a.equipment.slug} equipment={a.equipment} compact />}
+        />
+      </section>
+    );
+  }
   return (
     <section aria-label="Alternatives">
-      <ul className={`grid gap-2.5 ${compact ? '' : 'sm:grid-cols-2'}`}>
+      <ul className="grid gap-2.5 sm:grid-cols-2">
         {list.map((a) => (
           <EquipmentCard
             key={a.equipment.slug}

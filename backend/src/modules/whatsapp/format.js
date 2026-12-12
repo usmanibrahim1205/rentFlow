@@ -8,8 +8,8 @@
  * asks the customer to sign in and to confirm explicitly.
  */
 
-export const MAX_REPLY_CHARS = 1600;
-const MAX_MODEL_TEXT = 700;
+export const MAX_REPLY_CHARS = 1000;
+const MAX_MODEL_TEXT = 450;
 
 const PKR = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
 export const rs = (n) => `Rs ${PKR.format(Math.round(Number(n) || 0))}`;
@@ -83,15 +83,15 @@ function planSection(plan) {
     );
   }
   const t = plan.totals ?? {};
-  lines.push(`Rental: ${rs(t.rentalSubtotal)}`);
-  lines.push(`Refundable deposits: ${rs(t.depositTotal)}`);
-  lines.push(`Total upfront: ${rs(t.totalPayable)}`);
+  lines.push(
+    `Rental ${rs(t.rentalSubtotal)} + refundable deposits ${rs(t.depositTotal)} = ${rs(t.totalPayable)} upfront`,
+  );
   if (plan.budget?.explanation) lines.push(`Budget: ${clip(plan.budget.explanation, 200)}`);
   const alternatives = plan.items
     .flatMap((i) => (i.alternatives ?? []).map((a) => clip(a.name, 60)))
     .slice(0, 2);
   if (alternatives.length) lines.push(`Available alternatives: ${alternatives.join(', ')}`);
-  for (const note of (plan.limitations ?? []).slice(0, 2)) lines.push(`Note: ${clip(note, 160)}`);
+  for (const note of (plan.limitations ?? []).slice(0, 1)) lines.push(`Note: ${clip(note, 160)}`);
   return lines;
 }
 
@@ -132,14 +132,14 @@ function extensionSection(quotes, base) {
   const q = quotes?.[quotes.length - 1];
   if (!q) return [];
   const lines = [`*Extension estimate for ${q.reference}* — not requested yet`];
-  lines.push(`Return now: ${q.currentReturnTime ?? ''}`);
-  lines.push(`Proposed return: ${q.newReturnTime ?? ''}`);
+  lines.push(`Return: ${q.currentReturnTime ?? ''} → ${q.newReturnTime ?? ''}`);
   if (q.available === false) {
     lines.push('The equipment is not free for that time, so it cannot be extended to it.');
     return lines;
   }
-  lines.push(`Additional charge: ${rs(q.totalCharge)}`);
-  lines.push('Request it on the website (sign-in required); the shop must approve it:');
+  lines.push(
+    `Additional charge: ${rs(q.totalCharge)}. Request it on the website; the shop must approve it:`,
+  );
   lines.push(
     linkFor(
       base,
@@ -171,26 +171,34 @@ function documentsSection(documents, base) {
 function rentalsSection(rentals, base) {
   if (!rentals?.length) return [];
   const lines = [];
-  for (const r of rentals.slice(0, 4)) {
+  for (const r of rentals.slice(0, 3)) {
     lines.push(
-      `• ${r.reference} — ${clip(r.stage ?? r.status, 40)} — pickup ${clip(r.pickupTime, 40)}, return ${clip(r.returnTime, 40)}`,
+      `• ${r.reference} — ${clip(r.stage ?? r.status, 40)} — ${clip(r.pickupTime, 40)} to ${clip(r.returnTime, 40)}`,
     );
   }
-  lines.push(linkFor(base, '/account/reservations'));
+  lines.push(
+    linkFor(
+      base,
+      rentals.length === 1
+        ? `/account/reservations/${encodeURIComponent(rentals[0].reference)}`
+        : '/account/reservations',
+    ),
+  );
   return lines;
 }
 
 function recommendationSection(recommendations, base) {
   if (!recommendations?.length) return [];
   const lines = [];
-  for (const rec of recommendations.slice(0, 3)) {
+  for (const rec of recommendations.slice(0, 2)) {
     const e = rec.equipment ?? {};
     if (!e.slug) continue;
     const price = e.pricing?.dailyRate != null ? ` — ${rs(e.pricing.dailyRate)}/day` : '';
     const deposit =
-      e.pricing?.securityDeposit != null ? ` (deposit ${rs(e.pricing.securityDeposit)})` : '';
-    lines.push(`• ${clip(e.name)}${price}${deposit}`);
-    lines.push(`  ${linkFor(base, `/equipment/${encodeURIComponent(e.slug)}`)}`);
+      e.pricing?.securityDeposit != null ? ` + ${rs(e.pricing.securityDeposit)} deposit` : '';
+    lines.push(
+      `• ${clip(e.name, 50)}${price}${deposit}: ${linkFor(base, `/equipment/${encodeURIComponent(e.slug)}`)}`,
+    );
   }
   return lines;
 }
@@ -199,11 +207,36 @@ function recommendationSection(recommendations, base) {
  * The whole reply. `linked` gates account sections defensively (they only exist when the
  * tools ran for a linked customer anyway).
  */
-export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked, intro }) {
+export function formatWhatsappReply({
+  response,
+  extras = {},
+  appBaseUrl,
+  linked,
+  intro,
+  customerText = '',
+}) {
   const base = appBaseUrl;
   const sections = [];
-  if (intro) sections.push([introText({ linked })]);
-  const message = cleanModelText(response?.message);
+  let message = cleanModelText(response?.message);
+  // Greetings are RentFlow's, never the model's: answer the customer's greeting in kind,
+  // introduce Flo once (first message only) and drop any greeting/self-intro the model wrote.
+  const greeting = greetingReply(customerText);
+  const onlyGreeted = Boolean(customerText) && !stripGreeting(customerText);
+  message = stripGreeting(message);
+  const onlyChat =
+    !extras.eventPlan &&
+    !response?.eventPlan &&
+    !response?.recommendations?.length &&
+    !response?.rentalProposal &&
+    !extras.proposal;
+  if (onlyChat && (onlyGreeted || (intro && (!message || isSmallTalk(message))))) {
+    sections.push([
+      intro ? introText({ standalone: true, greeting }) : `${greeting} How can I help you today?`,
+    ]);
+    message = '';
+  } else if (intro) {
+    message = message ? `${introText({ greeting })} ${message}` : introText({ greeting });
+  }
   if (message) sections.push([message]);
 
   const plan = extras.eventPlan ?? response?.eventPlan ?? null;
@@ -227,13 +260,13 @@ export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked,
       `For the shop team, use Messages on the website: ${linkFor(base, '/account/messages')}`,
     );
   }
-  const shown = new Set(
-    sections
-      .flat()
-      .filter((l) => /^\s*https?:\/\//.test(l))
-      .map((l) => l.trim()),
-  );
-  const extraLinks = [...new Set(links)].filter((l) => !shown.has(l)).slice(0, 3);
+  const shown = new Set(sections.flat().flatMap((l) => l.match(/https?:\/\/\S+/g) ?? []));
+  const escalation = links.find((l) => l.startsWith('For the shop team'));
+  const extraLinks = shown.size
+    ? escalation
+      ? [escalation]
+      : []
+    : [...new Set(links)].filter((l) => !shown.has(l)).slice(0, 1);
   if (extraLinks.length) sections.push(extraLinks);
 
   const parts = sections.filter((s) => s.length).map((s) => s.join('\n'));
@@ -253,10 +286,45 @@ export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked,
   return text || 'Sorry, I could not prepare an answer. Please try again.';
 }
 
-export function introText({ linked }) {
-  return linked
-    ? "Hi! I'm Flo, RentFlow's AI assistant — an automated helper, not a person. Your WhatsApp is connected to your RentFlow account. Send HELP for options."
-    : "Hi! I'm Flo, RentFlow's AI assistant — an automated helper, not a person. I can help with equipment, prices, availability and event plans. Send HELP for options.";
+const SALAAM_RE = /^(?:wa?[\s-]*alaikum|walaikum|as+ala+m|salaa?m|aoa)\b/i;
+const GREETING_RE =
+  /^(?:(?:hi|hello|hey|hiya|as+ala+m[\s-]*o?[\s-]*alaikum|salaa?m|wa?[\s-]*alaikum[\s-]*(?:us|as)?[\s-]*salaa?m|aoa|good (?:morning|afternoon|evening))(?![\w-])(?: there)?[!,.\s😊👋🙂]*)/iu;
+const SELF_INTRO_RE =
+  /^(?:i['’]?m|i am|this is|it['’]s|mera naam|main)\s+flo\b[^.!?\n]*[.!?]*\s*(?:(?:i['’]?m|i am)\s+(?:an?\s+)?(?:ai|automated)[^.!?\n]*[.!?]*\s*)?/iu;
+const SMALL_TALK_RE =
+  /^(?:how (?:can|may) i (?:help|assist)(?: you)?(?: today)?|what can i (?:do|help with)(?: for you)?(?: today)?|(?:main )?(?:aap ki )?kya madad kar (?:sakta|sakti) hoon|bataiye,? kya madad chahiye)[?!.\s😊🙂]*$/iu;
+
+/** Removes a leading "Hi!" / "I'm Flo, …" the model added despite the intro. */
+export function stripGreeting(text) {
+  let t = String(text ?? '').trim();
+  for (let i = 0; i < 2; i += 1) {
+    const before = t;
+    t = t.replace(GREETING_RE, '').replace(SELF_INTRO_RE, '').trim();
+    if (t === before) break;
+  }
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+
+const isSmallTalk = (text) => SMALL_TALK_RE.test(String(text ?? '').trim());
+
+/** Answers the customer's own greeting in kind: "Hi" → "Hi!", salaam/AoA → "Walaikum assalam!". */
+export function greetingReply(customerText) {
+  const t = String(customerText ?? '').trim();
+  if (SALAAM_RE.test(t)) return 'Walaikum assalam!';
+  const m = t.match(/^(hi|hello|hey|hiya|good (?:morning|afternoon|evening))(?![\w-])/i);
+  if (!m) return 'Hi!';
+  const word = m[1].toLowerCase();
+  return `${word[0].toUpperCase()}${word.slice(1)}!`;
+}
+
+/**
+ * The single first-message introduction (AI disclosure): the customer's greeting answered in
+ * kind, then who Flo is. Standalone when the customer only greeted.
+ */
+export function introText({ standalone = false, greeting = 'Hi!' } = {}) {
+  return standalone
+    ? `${greeting} I am Flo - your RentFlow AI assistant, how can I help you today?`
+    : `${greeting} I am Flo - your RentFlow AI assistant.`;
 }
 
 export function helpText({ linked, appBaseUrl }) {

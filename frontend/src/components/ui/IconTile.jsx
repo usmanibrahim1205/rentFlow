@@ -8,13 +8,13 @@ const TONES = {
 };
 
 const SIZES = {
-  xs: 'size-6 rounded-md [&_svg]:size-3.5',
-  sm: 'size-8 rounded-md [&_svg]:size-4',
-  md: 'size-10 rounded-lg [&_svg]:size-[1.125rem]',
+  xs: 'size-6 rounded-full [&_svg]:size-3.5',
+  sm: 'size-8 rounded-full [&_svg]:size-4',
+  md: 'size-10 rounded-full [&_svg]:size-[1.125rem]',
 };
 
 /**
- * A Lucide icon on a soft square — the leading mark of KPI cards and action
+ * A Lucide icon on a soft circle — the leading mark of KPI cards and action
  * rows. Decorative: the row or card text always carries the meaning.
  */
 export default function IconTile({ icon: Icon, tone = 'neutral', size = 'md', className = '' }) {

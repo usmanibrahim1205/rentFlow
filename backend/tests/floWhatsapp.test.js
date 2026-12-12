@@ -30,7 +30,8 @@ import {
   WhatsappTurn,
 } from '../src/modules/whatsapp/whatsapp.models.js';
 import { CONVERSATION_POLICY } from '../src/modules/whatsapp/conversationPolicy.js';
-import { formatWhatsappReply } from '../src/modules/whatsapp/format.js';
+import { formatWhatsappReply, stripGreeting } from '../src/modules/whatsapp/format.js';
+import { whatsappInstruction } from '../src/modules/ai/assistant.service.js';
 import { op } from '../src/utils/query.js';
 import { connectTestDatabase, dropTestDatabase, testEnv } from './helpers.js';
 import { expectStatus } from './inventoryHelpers.js';
@@ -524,12 +525,59 @@ describe('inbound intake', () => {
     await expectStatus(customer.api.delete('/customer/whatsapp/link'), 200);
   });
 
+  it('uses one short introduction and strips duplicate greetings from the model', () => {
+    const base = { appBaseUrl: 'https://rentflow.example.test', linked: false };
+    expect(
+      formatWhatsappReply({
+        ...base,
+        intro: true,
+        customerText: 'hello',
+        response: { message: 'Hello! How can I help you today?' },
+      }),
+    ).toBe('Hello! I am Flo - your RentFlow AI assistant, how can I help you today?');
+    expect(
+      formatWhatsappReply({
+        ...base,
+        intro: true,
+        response: {
+          message: "Hi! I'm Flo, RentFlow's AI assistant. Ji haan, camera available hai.",
+        },
+      }),
+    ).toBe('Hi! I am Flo - your RentFlow AI assistant. Ji haan, camera available hai.');
+    expect(
+      formatWhatsappReply({ ...base, intro: false, response: { message: 'Anytime! 😊' } }),
+    ).toBe('Anytime! 😊');
+    expect(
+      formatWhatsappReply({
+        ...base,
+        intro: true,
+        customerText: 'AoA',
+        response: { message: 'Walaikum assalam! Aap ki kya madad kar sakta hoon?' },
+      }),
+    ).toBe('Walaikum assalam! I am Flo - your RentFlow AI assistant, how can I help you today?');
+    expect(
+      formatWhatsappReply({
+        ...base,
+        intro: false,
+        customerText: 'Hi there!',
+        response: {
+          message:
+            'Hi there! I am Flo, your RentFlow rental assistant. How can I help you with our camera and media equipment today? Please let me know what gear you are looking for or if you are planning an event.',
+        },
+      }),
+    ).toBe('Hi! How can I help you today?');
+    expect(stripGreeting('Hi-res cameras are in stock.')).toBe('Hi-res cameras are in stock.');
+    expect(whatsappInstruction({ linked: false, firstTurn: true })).toMatch(/do NOT greet/);
+    expect(whatsappInstruction({ linked: false, firstTurn: false })).toMatch(/Never re-introduce/);
+  });
+
   it('answers a public sender with an AI introduction, grounded in the catalogue', async () => {
     const phone = newPhone();
     const { processed, reply } = await converse(phone, `Do you have a camera for weddings?`);
     expect(processed.status).toBe('answered');
-    expect(reply).toMatch(/I'm Flo, RentFlow's AI assistant/);
-    expect(reply).toMatch(/not a person/);
+    expect(reply).toMatch(/I am Flo - your RentFlow AI assistant/);
+    expect(reply.match(/I am Flo/g)).toHaveLength(1);
+    expect(reply).not.toMatch(/Send HELP/);
     const job = await NotificationJob.findById(processed.replyJobId).lean();
     expect(job).toMatchObject({
       origin: 'conversation',
@@ -539,7 +587,7 @@ describe('inbound intake', () => {
     });
     // The second answer has no introduction.
     const second = await converse(phone, 'What about a tripod?');
-    expect(second.reply).not.toMatch(/I'm Flo/);
+    expect(second.reply).not.toMatch(/I am Flo/);
     // Inbound text is not kept on the inbound record once processed.
     const stored = await WhatsappInbound.findById(processed.inboundId).select('+body').lean();
     expect(stored.body).toBeUndefined();
@@ -952,8 +1000,7 @@ describe('event planner, rental requests, extensions and documents', () => {
       'Wedding on 28 December 2026 from 10:00 to 22:00 for 120 guests, indoor',
     );
     expect(reply).toMatch(/Event plan — estimate only, not a reservation/);
-    expect(reply).toMatch(/Total upfront: Rs/);
-    expect(reply).toMatch(/Refundable deposits: Rs/);
+    expect(reply).toMatch(/Rental Rs [\d,]+ \+ refundable deposits Rs [\d,]+ = Rs [\d,]+ upfront/);
     const contact = await contactOf(phone);
     const plan = await AiEventPlan.findOne({ waContact: contact._id }).lean();
     expect(plan).toMatchObject({ customer: null, channel: 'whatsapp' });

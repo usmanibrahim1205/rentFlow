@@ -1,13 +1,13 @@
 /**
- * Vendor surface (Phase R1): white, hairline border, 12px radius, a barely-there
- * shadow. One level only — never put a Card inside a Card; group rows inside a
- * card with dividers instead. `as` sets the element (section by default, so a
+ * Shared surface: white, hairline border, 16px radius, a barely-there shadow.
+ * One level only — never put a Card inside a Card; group rows inside a card
+ * with dividers instead. `as` sets the element (section by default, so a
  * labelled card is a landmark region for screen readers).
  */
 export default function Card({ as: Tag = 'section', className = '', children, ...props }) {
   return (
     <Tag
-      className={`min-w-0 rounded-xl border border-line bg-surface shadow-card ${className}`}
+      className={`min-w-0 rounded-2xl border border-line bg-surface shadow-card ${className}`}
       {...props}
     >
       {children}

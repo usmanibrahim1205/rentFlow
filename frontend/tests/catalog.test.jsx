@@ -83,7 +83,7 @@ describe('public catalogue', () => {
     fireEvent.click(screen.getByLabelText('In stock only'));
     await waitFor(() => expect(last().stock).toBe('available'));
 
-    fireEvent.change(screen.getByLabelText('Search equipment'), { target: { value: 'godox' } });
+    fireEvent.change(screen.getByLabelText('Filter equipment'), { target: { value: 'godox' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() =>
       expect(last()).toMatchObject({ category: 'lighting', stock: 'available', search: 'godox' }),

@@ -1,14 +1,14 @@
 import {
   ArrowUp,
+  CalendarClock,
+  CalendarRange,
   ChevronDown,
-  Columns2,
-  LifeBuoy,
   Maximize2,
-  PackagePlus,
-  PartyPopper,
+  Package,
+  Plus,
   RotateCcw,
-  Search,
   SquarePen,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
@@ -22,31 +22,28 @@ import { useAssistantChat } from './AssistantChatContext.js';
 // Conversation starters only PREFILL the composer: the customer reviews and sends.
 const STARTERS = [
   {
-    icon: Search,
-    label: 'Help me choose equipment',
-    prompt: 'Help me choose equipment for ',
+    icon: Package,
+    label: 'Find Equipment',
+    description: 'Browse and get recommendations',
+    prompt: 'Help me find equipment for ',
   },
   {
-    icon: PackagePlus,
-    label: 'Build a rental package',
-    prompt: 'Build a rental package for ',
-    context: { intent: 'package' },
-  },
-  {
-    icon: PartyPopper,
-    label: 'Plan an event',
+    icon: CalendarRange,
+    label: 'Plan an Event',
+    description: 'Get a complete rental setup',
     prompt: 'Help me plan the equipment for my event: ',
     context: { intent: 'event' },
   },
   {
-    icon: Columns2,
-    label: 'Compare equipment',
-    prompt: 'Compare two cameras for interview work and tell me the trade-offs.',
-    context: { intent: 'compare' },
+    icon: CalendarClock,
+    label: 'Check Availability',
+    description: 'See if items are free for your date',
+    prompt: 'Check availability for ',
   },
   {
-    icon: LifeBuoy,
-    label: 'Help with my rental',
+    icon: UserRound,
+    label: 'My Rentals',
+    description: 'Track your bookings and requests',
     prompt: 'What is the status of my reservations?',
     context: { intent: 'rental' },
   },
@@ -92,34 +89,47 @@ function friendlyError(error) {
   return 'Something went wrong on our side. Please try again in a moment.';
 }
 
-function Welcome({ name, onPick, disabled }) {
+function Welcome({ onPick, disabled }) {
   return (
-    <div className="rf-chat-msg">
-      <AssistantAvatar size="lg" state="welcome" className="mb-3" />
-      <p className="text-[1.0625rem] leading-snug font-semibold text-ink">
-        {name ? `Hi ${name}. What are you creating?` : 'What are you creating?'}
+    <div className="rf-chat-msg flex flex-col items-center pt-1 text-center">
+      <span className="relative mb-2 inline-flex size-28 items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime-wash)_0%,transparent_72%)]"
+        />
+        <AssistantAvatar
+          size="xl"
+          state="welcome"
+          className="relative z-10 size-24! rounded-full! bg-transparent! [&_svg]:size-10!"
+        />
+      </span>
+      <p className="font-manrope text-[1.3125rem] leading-tight font-bold text-ink">
+        Hey! I’m Flo.
       </p>
-      <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-        Describe your shoot or event and I’ll suggest real equipment from this catalogue, check
-        dates and prices, prepare a rental request for you to confirm, or explain your own rentals.
-        English, Roman Urdu and اردو all work.
+      <p className="mt-1.5 max-w-[20rem] text-[0.8125rem] leading-relaxed text-muted">
+        I can help you find equipment, plan events and get rental guidance.
       </p>
       {!disabled && (
-        <ul className="mt-4 grid gap-2" aria-label="Conversation starters">
+        <ul className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left" aria-label="Conversation starters">
           {STARTERS.map(({ icon: Icon, ...starter }) => (
             <li key={starter.label}>
               <button
                 type="button"
                 onClick={() => onPick(starter)}
-                className="group flex min-h-11 w-full items-center gap-3 rounded-md border border-linen bg-porcelain px-3 text-left text-[0.8125rem] font-semibold text-ink transition-[border-color,background-color] duration-300 hover:border-forest/40 hover:bg-white"
+                className="group flex h-full w-full flex-col items-start gap-2 rounded-xl border border-linen bg-porcelain p-3 text-left transition-[border-color,background-color] duration-300 hover:border-forest/40 hover:bg-white"
               >
                 <span
                   aria-hidden="true"
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-sf-lime-soft text-forest transition-colors duration-300 group-hover:bg-sf-lime"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-sf-lime-soft text-forest transition-colors duration-300 group-hover:bg-sf-lime"
                 >
-                  <Icon strokeWidth={1.75} className="size-3.5" />
+                  <Icon strokeWidth={1.75} className="size-4" />
                 </span>
-                {starter.label}
+                <span className="text-[0.8125rem] leading-snug font-semibold text-ink">
+                  {starter.label}
+                </span>
+                <span className="text-[0.6875rem] leading-snug text-muted">
+                  {starter.description}
+                </span>
               </button>
             </li>
           ))}
@@ -143,14 +153,14 @@ function SignInPrompt() {
         <Link
           to="/login"
           state={from}
-          className="inline-flex min-h-10 items-center rounded-md bg-forest px-4 text-[0.8125rem] font-semibold text-ivory transition-colors hover:bg-pine"
+          className="inline-flex min-h-10 items-center rounded-full bg-forest px-4 text-[0.8125rem] font-semibold text-ivory transition-colors hover:bg-pine"
         >
           Sign in
         </Link>
         <Link
           to="/register"
           state={from}
-          className="inline-flex min-h-10 items-center rounded-md border border-forest/35 px-4 text-[0.8125rem] font-semibold text-forest transition-colors hover:border-forest"
+          className="inline-flex min-h-10 items-center rounded-full border border-forest/35 px-4 text-[0.8125rem] font-semibold text-forest transition-colors hover:border-forest"
         >
           Create account
         </Link>
@@ -292,7 +302,6 @@ export default function AssistantChat() {
   const enabled = status.data?.enabled;
   const ready = chat.signedIn && status.state === 'ready' && enabled;
   const maxChars = status.data?.maxMessageChars ?? 2000;
-  const firstName = chat.user?.fullName?.trim().split(/\s+/)[0];
   const showWelcome = chat.messages.length === 0 && !chat.pending && !chat.conversationId;
   const fullView = {
     to: '/assistant',
@@ -365,7 +374,7 @@ export default function AssistantChat() {
             Test mode: answers come from a deterministic mock assistant, not a real AI model.
           </p>
         )}
-        {showWelcome && <Welcome name={firstName} onPick={pick} />}
+        {showWelcome && <Welcome onPick={pick} />}
         {chat.history.state === 'loading' && chat.messages.length === 0 && (
           <p role="status" className="text-[0.8125rem] text-muted">
             Loading your conversation…
@@ -472,7 +481,7 @@ export default function AssistantChat() {
                 size="md"
                 tone="inverse"
                 state={chat.pending ? 'thinking' : 'idle'}
-                className="size-9!"
+                className="size-9! rounded-full! border-2 border-ivory/25"
               />
               {ready && (
                 <span
@@ -482,12 +491,12 @@ export default function AssistantChat() {
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[0.625rem] leading-none font-bold tracking-[0.2em] text-sf-sage-on-dark uppercase">
-                RentFlow AI
-              </p>
-              <h2 id={titleId} className="mt-1 text-[0.9375rem] leading-tight font-semibold">
-                Ask RentFlow
+              <h2 id={titleId} className="font-manrope text-base leading-tight font-bold">
+                Flo
               </h2>
+              <p className="mt-0.5 text-[0.75rem] leading-none text-sf-sage-on-dark">
+                Your RentFlow Assistant
+              </p>
             </div>
             {ready && (
               <button
@@ -562,9 +571,15 @@ export default function AssistantChat() {
                 Message the assistant
               </label>
               <div
-                className="flex items-end gap-2 rounded-lg border border-linen bg-white p-1.5 pl-3 transition-[border-color,box-shadow] duration-300 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-forest"
+                className="flex items-end gap-2 rounded-full border border-linen bg-white p-1.5 pl-2 transition-[border-color,box-shadow] duration-300 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-forest"
                 data-focus-ring
               >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex size-7 shrink-0 items-center justify-center self-center rounded-full border border-linen text-muted"
+                >
+                  <Plus aria-hidden="true" strokeWidth={2} className="size-3.5" />
+                </span>
                 <textarea
                   id={`${panelId}-input`}
                   ref={composer}
@@ -583,14 +598,14 @@ export default function AssistantChat() {
                       chat.send();
                     }
                   }}
-                  placeholder="Ask about gear or your rental…"
+                  placeholder={showWelcome ? 'Ask me anything…' : 'Type a message…'}
                   className="block max-h-34 min-h-9 w-full resize-none bg-transparent py-2 text-[0.875rem] leading-5 text-ink outline-none placeholder:truncate placeholder:text-muted/80"
                 />
                 <button
                   type="submit"
                   aria-label="Send"
                   disabled={!draft.trim() || Boolean(chat.pending)}
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-forest text-ivory transition-[background-color,opacity,transform] duration-200 hover:bg-pine active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-forest text-ivory transition-[background-color,opacity,transform] duration-200 hover:bg-pine active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   <ArrowUp aria-hidden="true" strokeWidth={2} className="size-4" />
                 </button>
@@ -615,24 +630,23 @@ export default function AssistantChat() {
         type="button"
         aria-expanded={open}
         aria-controls={chat.everOpened ? panelId : undefined}
-        aria-label={open ? 'Minimize RentFlow AI chat' : 'Ask RentFlow AI chat'}
+        aria-label={open ? 'Minimize Flo chat' : 'Ask Flo'}
         onClick={() => (open ? close() : chat.openChat())}
         data-open={open}
-        className="rf-chat-launcher group fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 inline-flex h-14 items-center gap-2.5 rounded-lg bg-forest pr-5 pl-4 font-manrope text-sm font-semibold text-ivory shadow-[0_18px_36px_-16px_rgb(16_39_31/0.55),0_0_0_1px_rgb(16_39_31/0.08)] transition-[background-color,transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:bg-pine data-[open=true]:pr-4 max-sm:right-[max(1rem,env(safe-area-inset-right))] max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))] max-sm:size-13 max-sm:justify-center max-sm:px-0 max-sm:data-[open=true]:hidden"
+        className="rf-chat-launcher rf-chat-launcher-glow group fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-50 inline-flex size-16 items-center justify-center rounded-full bg-forest text-ivory shadow-[0_18px_36px_-16px_rgb(16_39_31/0.55),0_0_0_1px_rgb(16_39_31/0.08)] transition-[background-color,transform,box-shadow] duration-300 hover:-translate-y-0.5 hover:bg-pine max-sm:right-[max(1rem,env(safe-area-inset-right))] max-sm:bottom-[max(1rem,env(safe-area-inset-bottom))] max-sm:size-14 data-[open=true]:max-sm:hidden"
       >
-        <span className="relative inline-flex size-6 items-center justify-center">
+        <span className="relative inline-flex size-11 items-center justify-center">
           <AssistantAvatar
-            size="xs"
+            size="lg"
             tone="plain"
-            className="rf-chat-launcher-icon absolute [&_svg]:size-5!"
+            className="rf-chat-launcher-icon absolute size-11! rounded-full! [&_svg]:size-7!"
           />
           <ChevronDown
             aria-hidden="true"
             strokeWidth={1.9}
-            className="rf-chat-launcher-close absolute size-5"
+            className="rf-chat-launcher-close absolute size-6"
           />
         </span>
-        <span className="rf-chat-launcher-label max-sm:hidden">Ask RentFlow</span>
       </button>
     </>
   );

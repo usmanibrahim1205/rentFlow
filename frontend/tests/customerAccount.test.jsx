@@ -492,7 +492,7 @@ describe('AI assistant workspace', () => {
     });
     renderApp('/assistant');
     expect(
-      await screen.findByRole('heading', { name: 'Find the right gear for your next project.' }),
+      await screen.findByRole('heading', { name: 'Hey! I’m Flo.' }),
     ).toBeTruthy();
     const starters = screen.getByRole('list', { name: 'Starting points' });
     // Six starting points plus Batch D's “Plan an event”.

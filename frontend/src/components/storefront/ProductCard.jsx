@@ -49,7 +49,7 @@ export default function ProductCard({
   return (
     <li
       style={style}
-      className={`sf-press group relative flex flex-col overflow-hidden rounded-lg border border-linen bg-porcelain transition-[box-shadow,border-color] duration-500 sf-ease hover:border-sf-line-hover hover:shadow-card-hover ${className}`}
+      className={`sf-press group relative flex flex-col overflow-hidden rounded-2xl border border-linen bg-porcelain transition-[box-shadow,border-color] duration-500 sf-ease hover:border-sf-line-hover hover:shadow-card-hover ${className}`}
     >
       <ProductPhoto image={item.primaryImage} alt={item.name} priority={priority} sizes={sizes} />
       <div className="flex flex-1 flex-col px-3 pt-3 pb-3.5 min-[400px]:px-4 sm:px-5 sm:pt-4 sm:pb-4">
@@ -61,7 +61,7 @@ export default function ProductCard({
         <Heading className="mt-1 text-sm leading-snug font-bold text-ink sm:text-[0.9375rem]">
           <Link
             to={`/equipment/${item.slug}`}
-            className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
+            className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
           >
             {item.name}
           </Link>

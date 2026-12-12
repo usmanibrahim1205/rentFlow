@@ -5,7 +5,7 @@
 export const CONTAINER = 'mx-auto w-full max-w-storefront sf-gutter';
 
 const base =
-  'group inline-flex items-center justify-center gap-2.5 rounded-md font-semibold whitespace-nowrap select-none ' +
+  'group inline-flex items-center justify-center gap-2.5 rounded-full font-semibold whitespace-nowrap select-none ' +
   'transition-[background-color,color,border-color,box-shadow] duration-300 sf-ease ' +
   '[&_svg]:size-4 [&_svg]:shrink-0';
 

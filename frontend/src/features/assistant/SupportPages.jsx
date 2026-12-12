@@ -63,7 +63,7 @@ function NewIssueForm({ onCreated }) {
   return (
     <form
       onSubmit={submit}
-      className="space-y-4 border border-line bg-surface p-5 lg:sticky lg:top-24"
+      className="space-y-4 rounded-2xl border border-line bg-surface p-5 lg:sticky lg:top-24"
       aria-label="New support request"
     >
       <div>
@@ -288,7 +288,7 @@ export function CustomerSupportDetailPage() {
         ) : (
           <ol className="mt-4 space-y-4">
             {i.responses.map((r) => (
-              <li key={r.at} className="bg-surface px-4 py-3 text-sm">
+              <li key={r.at} className="rounded-lg bg-surface px-4 py-3 text-sm">
                 <p className="text-xs font-medium text-ink-soft">
                   {r.by} · <span className="tabular-nums">{formatDateTime(r.at)}</span>
                 </p>

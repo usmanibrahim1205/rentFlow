@@ -1,3 +1,4 @@
+import { CheckCheck } from 'lucide-react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import AssistantAvatar from './AssistantAvatar.jsx';
 import { SOURCE_LABELS } from './assistant.api.js';
@@ -49,7 +50,12 @@ export function UserBubble({ text, time, pending = false, density = 'full' }) {
       {pending ? (
         <span className="text-[0.6875rem] text-muted">Sending…</span>
       ) : (
-        <MessageTime value={time} />
+        <span className="flex items-center gap-1">
+          <MessageTime value={time} />
+          {compact && time && (
+            <CheckCheck aria-hidden="true" strokeWidth={2} className="size-3.5 text-forest" />
+          )}
+        </span>
       )}
     </li>
   );
@@ -73,8 +79,10 @@ export function AssistantMessage({ message, onFollowUp, density = 'full' }) {
       <div className="min-w-0 flex-1">
         <p className="sr-only">RentFlow assistant:</p>
         <div
-          className={`rounded-2xl rounded-tl-md border border-linen bg-porcelain ${
-            compact ? 'px-3.5 py-2.5' : 'px-4 py-3 shadow-card sm:px-5 sm:py-3.5'
+          className={`rounded-2xl rounded-tl-md ${
+            compact
+              ? 'border border-transparent bg-sunken px-3.5 py-2.5'
+              : 'border border-linen bg-porcelain px-4 py-3 shadow-card sm:px-5 sm:py-3.5'
           }`}
         >
           {!compact && (

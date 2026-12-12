@@ -117,19 +117,30 @@ const CAPABILITIES = [
   'Your rentals, charges and deposits',
 ];
 
-/** Intro panel: what Ask RentFlow is and what it can do. */
+/** Intro panel: what Flo is and what it can do. */
 function Intro({ compact = false }) {
   return (
     <div className="rounded-xl border border-sf-lime-soft bg-sf-lime-wash p-5">
-      <AssistantAvatar size="lg" state="welcome" />
+      <span className="relative inline-flex size-16 items-center justify-center">
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime)_0%,transparent_72%)] opacity-60"
+        />
+        <AssistantAvatar
+          size="lg"
+          state="welcome"
+          className="relative z-10 size-16! rounded-full! bg-transparent! [&_svg]:size-7!"
+        />
+      </span>
       {/* The page's h1 lives in the conversation column (screen-reader only on desktop). */}
       <p
         aria-hidden="true"
         className="mt-4 font-manrope text-[1.375rem] leading-tight font-bold tracking-[-0.01em] text-ink"
       >
-        Ask RentFlow
+        Flo
       </p>
-      <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">
+      <p className="mt-0.5 text-xs font-semibold text-muted">Your RentFlow Assistant</p>
+      <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
         Quick answers about equipment, packages, pricing and availability — grounded in the real
         catalogue and your own records.
       </p>
@@ -155,7 +166,7 @@ function Intro({ compact = false }) {
 function ConversationList({ conversations, activeId, onOpen, onDelete, onNew }) {
   return (
     <div className="space-y-3">
-      <Button icon={Plus} className="w-full rounded-lg" onClick={onNew}>
+      <Button icon={Plus} className="w-full rounded-full" onClick={onNew}>
         New conversation
       </Button>
       <h2 className="px-1 pt-1 text-[0.6875rem] font-bold tracking-[0.14em] text-muted uppercase">
@@ -427,11 +438,13 @@ export default function AssistantPage() {
     >
       <aside
         aria-label="About Ask RentFlow"
-        className="rf-scrollbar-hidden hidden space-y-5 lg:sticky lg:top-[calc(var(--sf-header-h)+1.5rem)] lg:block lg:max-h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+        className="rf-scrollbar-hidden hidden lg:sticky lg:top-[calc(var(--sf-header-h)+1.5rem)] lg:block lg:max-h-[calc(100dvh-var(--sf-header-h)-3rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
       >
-        <Intro />
-        {/* With the provider unavailable, no conversation controls are offered. */}
-        {enabled && <nav aria-label="Conversation history">{list}</nav>}
+        <div className="space-y-5 rounded-2xl border border-line bg-surface p-4 shadow-card">
+          <Intro />
+          {/* With the provider unavailable, no conversation controls are offered. */}
+          {enabled && <nav aria-label="Conversation history">{list}</nav>}
+        </div>
       </aside>
 
       <section
@@ -444,18 +457,20 @@ export default function AssistantPage() {
         {/* Phones and tablets: a compact header instead of the intro panel. */}
         <div className="flex items-center justify-between gap-3 border-b border-linen pb-3 lg:hidden">
           <div className="flex min-w-0 items-center gap-3">
-            <AssistantAvatar />
+            <AssistantAvatar className="rounded-full! border-2 border-sf-lime-soft" />
             <div className="min-w-0">
               <p
                 aria-hidden="true"
                 className="font-manrope text-lg leading-tight font-bold text-ink"
               >
-                Ask RentFlow
+                Flo
               </p>
-              {activeTitle && (
+              {activeTitle ? (
                 <p className="truncate text-xs text-ink-soft" title={activeTitle}>
                   {activeTitle}
                 </p>
+              ) : (
+                <p className="text-xs text-muted">Your RentFlow Assistant</p>
               )}
             </div>
           </div>
@@ -536,10 +551,23 @@ export default function AssistantPage() {
               )}
               {!shownId && messages.length === 0 && !pending && (
                 <li className="rf-chat-msg">
-                  <h2 className="max-w-lg font-manrope text-[1.5rem] leading-tight font-bold tracking-[-0.015em] text-ink sm:text-[1.75rem]">
-                    Find the right gear for your next project.
-                  </h2>
-                  <p className="mt-1.5 max-w-reading text-sm text-ink-soft">
+                  <div className="flex items-center gap-3">
+                    <span className="relative inline-flex size-14 shrink-0 items-center justify-center">
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-[radial-gradient(circle,var(--color-sf-lime-wash)_0%,transparent_72%)]"
+                      />
+                      <AssistantAvatar
+                        size="lg"
+                        state="welcome"
+                        className="relative z-10 size-14! rounded-full! bg-transparent! [&_svg]:size-6!"
+                      />
+                    </span>
+                    <h2 className="font-manrope text-[1.5rem] leading-tight font-bold tracking-[-0.015em] text-ink sm:text-[1.75rem]">
+                      Hey! I’m Flo.
+                    </h2>
+                  </div>
+                  <p className="mt-3 max-w-reading text-sm text-ink-soft">
                     Describe your shoot, dates and budget, or pick a starting point — it fills in a
                     message you can edit before sending. English, Roman Urdu and اردو all work.
                   </p>

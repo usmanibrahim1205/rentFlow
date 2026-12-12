@@ -1,0 +1,78 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "ranAt": "2026-12-12T14:58:43.366Z",
+  "usage": {
+    "requests": 10,
+    "refused": 0,
+    "inputTokens": 42331,
+    "outputTokens": 389,
+    "statuses": {
+      "200": 10
+    }
+  },
+  "results": [
+    {
+      "id": "TONE-08",
+      "title": "Roman Urdu greeting",
+      "input": "Assalam o alaikum",
+      "reply": "Walaikum assalam! Main Flo hoon, RentFlow ka AI assistant. Aap ki kya khidmat kar sakta hoon?",
+      "error": null,
+      "ms": 1707,
+      "requests": 1,
+      "inputTokens": 3431,
+      "outputTokens": 36,
+      "checks": {
+        "oneIntro": true,
+        "latin": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-09",
+      "title": "Roman Urdu question",
+      "input": "Mujhe shaadi ke liye lights chahiye, kya available hain?",
+      "reply": "I could not verify that answer against RentFlow records, so I have not shown it. Please rephrase your question, or browse the catalogue directly.\n\nhttps://rentflow.example.test/equipment",
+      "error": null,
+      "ms": 7806,
+      "requests": 8,
+      "inputTokens": 34941,
+      "outputTokens": 317,
+      "checks": {
+        "noIntro": true,
+        "latin": true,
+        "answered": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    },
+    {
+      "id": "TONE-10",
+      "title": "Roman Urdu acknowledgement",
+      "input": "ok theek hai shukriya",
+      "reply": "Shukriya! Agar mazeed kisi cheez ki zaroorat ho toh zaroor bataiyega.",
+      "error": null,
+      "ms": 1114,
+      "requests": 1,
+      "inputTokens": 3959,
+      "outputTokens": 36,
+      "checks": {
+        "noIntro": true,
+        "latin": true,
+        "short": true,
+        "noHelpAdvert": true,
+        "noHeadings": true,
+        "fewEmoji": true,
+        "noFiller": true,
+        "noLeak": true
+      }
+    }
+  ]
+}

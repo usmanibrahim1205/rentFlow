@@ -20,9 +20,9 @@ export default function CategoryCover({ category, photo, as: Heading = 'h3', sty
     <li style={style} className="sf-reveal-item">
       <Link
         {...linkTo(`/equipment?category=${category.slug}`)}
-        className="sf-press group block rounded-lg outline-offset-4"
+        className="sf-press group block rounded-2xl outline-offset-4"
       >
-        <div className="sf-zoom relative aspect-[4/3] overflow-hidden rounded-lg bg-sf-sand">
+        <div className="sf-zoom relative aspect-[4/3] overflow-hidden rounded-2xl bg-sf-sand">
           {cover ? (
             <EditorialImage
               image={cover}
@@ -45,7 +45,7 @@ export default function CategoryCover({ category, photo, as: Heading = 'h3', sty
           )}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-pine/[0.06] ring-inset"
+            className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-pine/[0.06] ring-inset"
           />
         </div>
         <div className="mt-2.5 flex items-center gap-2 sm:mt-3">
