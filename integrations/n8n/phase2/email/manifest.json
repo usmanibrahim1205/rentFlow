@@ -1,0 +1,618 @@
+[
+  {
+    "key": "reservation_received",
+    "eventTypes": [
+      "reservation.created"
+    ],
+    "templateName": "RentFlow | Rental Requests | Request Received | V1",
+    "subject": "We've received your rental request",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "reservation_received.html",
+    "textFile": "reservation_received.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e7.png",
+      "alt": "Rental request clipboard"
+    },
+    "brevoTemplateId": 1
+  },
+  {
+    "key": "reservation_confirmed",
+    "eventTypes": [
+      "reservation.confirmed"
+    ],
+    "templateName": "RentFlow | Rental Requests | Rental Approved | V1",
+    "subject": "Your RentFlow rental is confirmed!",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "reservation_confirmed.html",
+    "textFile": "reservation_confirmed.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b3.png",
+      "alt": "Rental approved"
+    },
+    "brevoTemplateId": 2
+  },
+  {
+    "key": "reservation_rejected",
+    "eventTypes": [
+      "reservation.rejected"
+    ],
+    "templateName": "RentFlow | Rental Requests | Request Rejected | V1",
+    "subject": "Update on your RentFlow rental request",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "reservation_rejected.html",
+    "textFile": "reservation_rejected.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbd.png",
+      "alt": "Rental request declined"
+    },
+    "brevoTemplateId": 3
+  },
+  {
+    "key": "reservation_cancelled",
+    "eventTypes": [
+      "reservation.cancelled"
+    ],
+    "templateName": "RentFlow | Rental Requests | Rental Cancelled | V1",
+    "subject": "Your RentFlow rental has been cancelled",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "reservation_cancelled.html",
+    "textFile": "reservation_cancelled.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e3.png",
+      "alt": "Rental cancelled"
+    },
+    "brevoTemplateId": 4
+  },
+  {
+    "key": "hold_expired",
+    "eventTypes": [
+      "reservation.expired"
+    ],
+    "templateName": "RentFlow | Rental Requests | Request Expired | V1",
+    "subject": "Your RentFlow rental request has expired",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "hold_expired.html",
+    "textFile": "hold_expired.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdf.png",
+      "alt": "Rental hold expired"
+    },
+    "brevoTemplateId": 5
+  },
+  {
+    "key": "ready_for_pickup",
+    "eventTypes": [
+      "rental.ready"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Ready for Pickup | V1",
+    "subject": "Your RentFlow equipment is ready for pickup",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "ready_for_pickup.html",
+    "textFile": "ready_for_pickup.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e8.png",
+      "alt": "Equipment ready for pickup"
+    },
+    "brevoTemplateId": 6
+  },
+  {
+    "key": "pickup_reminder",
+    "eventTypes": [
+      "reminder.pickup"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Pickup Reminder | V1",
+    "subject": "Your equipment pickup is coming up",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "pickup_reminder.html",
+    "textFile": "pickup_reminder.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144d4.png",
+      "alt": "Pickup reminder calendar"
+    },
+    "brevoTemplateId": 7
+  },
+  {
+    "key": "checkout_confirmation",
+    "eventTypes": [
+      "rental.checked_out"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Equipment Collected | V1",
+    "subject": "Your RentFlow rental has started",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "checkout_confirmation.html",
+    "textFile": "checkout_confirmation.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144cf.png",
+      "alt": "Equipment collected"
+    },
+    "brevoTemplateId": 8
+  },
+  {
+    "key": "return_reminder",
+    "eventTypes": [
+      "reminder.return"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Return Reminder | V1",
+    "subject": "A reminder about your equipment return",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "return_reminder.html",
+    "textFile": "return_reminder.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e5.png",
+      "alt": "Return reminder calendar"
+    },
+    "brevoTemplateId": 9
+  },
+  {
+    "key": "overdue_reminder",
+    "eventTypes": [
+      "rental.overdue",
+      "reminder.overdue"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Overdue Return | V1",
+    "subject": "Your RentFlow equipment return is overdue",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "overdue_reminder.html",
+    "textFile": "overdue_reminder.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdc.png",
+      "alt": "Overdue return clock"
+    },
+    "brevoTemplateId": 10
+  },
+  {
+    "key": "return_acknowledgement",
+    "eventTypes": [
+      "rental.unit_returned",
+      "rental.returned"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Equipment Return Recorded | V1",
+    "subject": "RentFlow equipment return update",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "return_acknowledgement.html",
+    "textFile": "return_acknowledgement.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbf.png",
+      "alt": "Equipment return recorded"
+    },
+    "brevoTemplateId": 11
+  },
+  {
+    "key": "rental_completed",
+    "eventTypes": [
+      "rental.completed"
+    ],
+    "templateName": "RentFlow | Rental Lifecycle | Rental Completed | V1",
+    "subject": "Thank you for renting with RentFlow",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "rental_completed.html",
+    "textFile": "rental_completed.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b5.png",
+      "alt": "Rental completed celebration"
+    },
+    "brevoTemplateId": 12
+  },
+  {
+    "key": "extension_confirmation",
+    "eventTypes": [
+      "rental.extended"
+    ],
+    "templateName": "RentFlow | Rental Extensions | Extension Approved | V1",
+    "subject": "Your rental extension has been approved",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "extension_confirmation.html",
+    "textFile": "extension_confirmation.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144d1.png",
+      "alt": "Rental extension approved"
+    },
+    "brevoTemplateId": 13
+  },
+  {
+    "key": "extension_revised",
+    "eventTypes": [
+      "extension.revised"
+    ],
+    "templateName": "RentFlow | Rental Extensions | Revised Extension Quotation | V1",
+    "subject": "Review your updated rental extension quotation",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "extension_revised.html",
+    "textFile": "extension_revised.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fda.png",
+      "alt": "Revised extension dates"
+    },
+    "brevoTemplateId": 14
+  },
+  {
+    "key": "extension_rejected",
+    "eventTypes": [
+      "extension.rejected"
+    ],
+    "templateName": "RentFlow | Rental Extensions | Extension Rejected | V1",
+    "subject": "Update on your rental extension request",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "extension_rejected.html",
+    "textFile": "extension_rejected.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b2.png",
+      "alt": "Rental extension declined"
+    },
+    "brevoTemplateId": 15
+  },
+  {
+    "key": "payment_received",
+    "eventTypes": [
+      "payment.recorded"
+    ],
+    "templateName": "RentFlow | Payments | Payment Received | V1",
+    "subject": "RentFlow payment confirmation",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_received.html",
+    "textFile": "payment_received.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
+      "alt": "Payment received"
+    },
+    "brevoTemplateId": 16
+  },
+  {
+    "key": "payment_reminder",
+    "eventTypes": [
+      "reminder.settlement"
+    ],
+    "templateName": "RentFlow | Payments | Outstanding Payment Reminder | V1",
+    "subject": "A reminder about your outstanding RentFlow balance",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_reminder.html",
+    "textFile": "payment_reminder.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+      "alt": "Outstanding payment warning"
+    },
+    "brevoTemplateId": 17
+  },
+  {
+    "key": "charges_approved",
+    "eventTypes": [
+      "charges.approved"
+    ],
+    "templateName": "RentFlow | Payments | Additional Charges Recorded | V1",
+    "subject": "Additional charges recorded for your RentFlow rental",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "charges_approved.html",
+    "textFile": "charges_approved.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144d2.png",
+      "alt": "Additional charges recorded"
+    },
+    "brevoTemplateId": 18
+  },
+  {
+    "key": "deposit_settled",
+    "eventTypes": [
+      "deposit.settled"
+    ],
+    "templateName": "RentFlow | Payments | Deposit Settled | V1",
+    "subject": "Your RentFlow security deposit settlement",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "deposit_settled.html",
+    "textFile": "deposit_settled.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b0.png",
+      "alt": "Security deposit settlement"
+    },
+    "brevoTemplateId": 19
+  },
+  {
+    "key": "document_issued",
+    "eventTypes": [
+      "document.issued"
+    ],
+    "templateName": "RentFlow | Financial Documents | Document Available | V1",
+    "subject": "Your RentFlow document is ready",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "document_issued.html",
+    "textFile": "document_issued.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b1.png",
+      "alt": "Rental document available"
+    },
+    "brevoTemplateId": 20
+  },
+  {
+    "key": "document_issued.invoice",
+    "eventTypes": [
+      "document.issued"
+    ],
+    "documentType": "invoice",
+    "templateName": "RentFlow | Financial Documents | Invoice Available | V1",
+    "subject": "Your RentFlow invoice is ready",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "document_issued.invoice.html",
+    "textFile": "document_issued.invoice.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbe.png",
+      "alt": "Rental invoice"
+    },
+    "brevoTemplateId": 21
+  },
+  {
+    "key": "document_issued.extension_invoice",
+    "eventTypes": [
+      "document.issued"
+    ],
+    "documentType": "extension_invoice",
+    "templateName": "RentFlow | Financial Documents | Supplementary Invoice Available | V1",
+    "subject": "Your RentFlow supplementary invoice is ready",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "document_issued.extension_invoice.html",
+    "textFile": "document_issued.extension_invoice.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144d0.png",
+      "alt": "Supplementary rental invoice"
+    },
+    "brevoTemplateId": 22
+  },
+  {
+    "key": "document_issued.billing_adjustment",
+    "eventTypes": [
+      "document.issued"
+    ],
+    "documentType": "billing_adjustment",
+    "templateName": "RentFlow | Financial Documents | Billing Adjustment Available | V1",
+    "subject": "Your RentFlow billing adjustment is ready",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "document_issued.billing_adjustment.html",
+    "textFile": "document_issued.billing_adjustment.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7117276a8493e5144d3.png",
+      "alt": "Billing adjustment"
+    },
+    "brevoTemplateId": 23
+  },
+  {
+    "key": "document_issued.deposit_refund_receipt",
+    "eventTypes": [
+      "document.issued"
+    ],
+    "documentType": "deposit_refund_receipt",
+    "templateName": "RentFlow | Financial Documents | Deposit Refund Receipt Available | V1",
+    "subject": "Your RentFlow deposit refund receipt is ready",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "document_issued.deposit_refund_receipt.html",
+    "textFile": "document_issued.deposit_refund_receipt.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdb.png",
+      "alt": "Deposit refund receipt"
+    },
+    "brevoTemplateId": 24
+  },
+  {
+    "key": "waitlist_available",
+    "eventTypes": [
+      "waitlist.available"
+    ],
+    "templateName": "RentFlow | Availability | Equipment Available | V1",
+    "subject": "Good news! Your requested equipment is available",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "waitlist_available.html",
+    "textFile": "waitlist_available.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e4.png",
+      "alt": "Equipment availability alert"
+    },
+    "brevoTemplateId": 25
+  },
+  {
+    "key": "waitlist_available.package",
+    "eventTypes": [
+      "waitlist.available"
+    ],
+    "selection": "includes packages",
+    "templateName": "RentFlow | Availability | Package Available | V1",
+    "subject": "Your requested RentFlow package is available",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "waitlist_available.package.html",
+    "textFile": "waitlist_available.package.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b4.png",
+      "alt": "Package availability alert"
+    },
+    "brevoTemplateId": 26
+  },
+  {
+    "key": "message_unread",
+    "eventTypes": [
+      "message.unread"
+    ],
+    "templateName": "RentFlow | Communication | Unread Message | V1",
+    "subject": "You have a new message on RentFlow",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "message_unread.html",
+    "textFile": "message_unread.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fde.png",
+      "alt": "Unread message bubble"
+    },
+    "brevoTemplateId": 27
+  },
+  {
+    "key": "account_email_verification",
+    "eventTypes": [
+      "email_verification (signup, resend, change email)"
+    ],
+    "templateName": "RentFlow | Account and Security | Email Verification | V1",
+    "subject": "Verify your RentFlow email address",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": true,
+    "htmlFile": "account_email_verification.html",
+    "textFile": "account_email_verification.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e6.png",
+      "alt": "Email verification envelope"
+    },
+    "brevoTemplateId": 28
+  },
+  {
+    "key": "account_password_reset",
+    "eventTypes": [
+      "password_reset"
+    ],
+    "templateName": "RentFlow | Account and Security | Password Reset | V1",
+    "subject": "Reset your RentFlow password",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": true,
+    "htmlFile": "account_password_reset.html",
+    "textFile": "account_password_reset.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e2.png",
+      "alt": "Password reset lock"
+    },
+    "brevoTemplateId": 29
+  }
+]

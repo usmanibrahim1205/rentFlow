@@ -133,6 +133,12 @@ export async function variablesFor(event) {
         startAt: entry.startAt,
         endAt: entry.endAt,
         equipment: entry.demand.map((d) => `${d.quantity} × ${d.name}`).join(', '),
+        ...(entry.packages?.length && {
+          packages: entry.packages
+            .map(({ name }) => name)
+            .filter(Boolean)
+            .join(', '),
+        }),
       });
       return { vars, customerId: entry.customer };
     }

@@ -1,0 +1,304 @@
+{
+  "reservation_received": {
+    "category": "Rental Requests",
+    "event": "Request Received",
+    "subject": "We've received your rental request",
+    "heading": "Request received",
+    "status": "Pending approval",
+    "tone": "warning",
+    "action": "View rental request",
+    "details": {
+      "reference": "Rental reference",
+      "equipment": "Equipment",
+      "when:startAt": "Pickup",
+      "when:endAt": "Return"
+    }
+  },
+  "reservation_confirmed": {
+    "category": "Rental Requests",
+    "event": "Rental Approved",
+    "subject": "Your RentFlow rental is confirmed!",
+    "heading": "Rental confirmed!",
+    "status": "Confirmed",
+    "tone": "success",
+    "action": "View reservation",
+    "details": {
+      "reference": "Rental reference",
+      "equipment": "Equipment",
+      "when:startAt": "Pickup",
+      "when:endAt": "Return"
+    }
+  },
+  "reservation_rejected": {
+    "category": "Rental Requests",
+    "event": "Request Rejected",
+    "subject": "Update on your RentFlow rental request",
+    "heading": "Rental request update",
+    "status": "Not approved",
+    "tone": "error",
+    "action": "View request details",
+    "details": { "reference": "Rental reference", "reason": "Reason" }
+  },
+  "reservation_cancelled": {
+    "category": "Rental Requests",
+    "event": "Rental Cancelled",
+    "subject": "Your RentFlow rental has been cancelled",
+    "heading": "Rental cancelled",
+    "status": "Cancelled",
+    "tone": "error",
+    "action": "View rental details",
+    "details": { "reference": "Rental reference", "reason": "Reason" }
+  },
+  "hold_expired": {
+    "category": "Rental Requests",
+    "event": "Request Expired",
+    "subject": "Your RentFlow rental request has expired",
+    "heading": "Request expired",
+    "status": "Expired",
+    "tone": "warning",
+    "action": "View rental request",
+    "details": { "reference": "Rental reference" }
+  },
+  "ready_for_pickup": {
+    "category": "Rental Lifecycle",
+    "event": "Ready for Pickup",
+    "subject": "Your RentFlow equipment is ready for pickup",
+    "heading": "Equipment ready for pickup",
+    "status": "Ready",
+    "tone": "success",
+    "action": "View pickup details",
+    "details": {
+      "reference": "Rental reference",
+      "equipment": "Equipment",
+      "when:startAt": "Pickup"
+    }
+  },
+  "pickup_reminder": {
+    "category": "Rental Lifecycle",
+    "event": "Pickup Reminder",
+    "subject": "Your equipment pickup is coming up",
+    "heading": "Ready for your event?",
+    "status": "Upcoming pickup",
+    "tone": "warning",
+    "action": "View pickup details",
+    "details": {
+      "reference": "Rental reference",
+      "equipment": "Equipment",
+      "when:startAt": "Pickup"
+    }
+  },
+  "checkout_confirmation": {
+    "category": "Rental Lifecycle",
+    "event": "Equipment Collected",
+    "subject": "Your RentFlow rental has started",
+    "heading": "Equipment collected",
+    "status": "Active rental",
+    "tone": "success",
+    "action": "View active rental",
+    "details": { "reference": "Rental reference", "equipment": "Equipment", "when:endAt": "Return" }
+  },
+  "return_reminder": {
+    "category": "Rental Lifecycle",
+    "event": "Return Reminder",
+    "subject": "A reminder about your equipment return",
+    "heading": "Your return is coming up",
+    "status": "Upcoming return",
+    "tone": "warning",
+    "action": "View return details",
+    "details": { "reference": "Rental reference", "when:endAt": "Return" }
+  },
+  "overdue_reminder": {
+    "category": "Rental Lifecycle",
+    "event": "Overdue Return",
+    "subject": "Your RentFlow equipment return is overdue",
+    "heading": "Equipment return overdue",
+    "status": "Overdue",
+    "tone": "error",
+    "action": "View rental",
+    "details": { "reference": "Rental reference", "when:endAt": "Scheduled return" }
+  },
+  "return_acknowledgement": {
+    "category": "Rental Lifecycle",
+    "event": "Equipment Return Recorded",
+    "subject": "RentFlow equipment return update",
+    "action": "View rental",
+    "details": {
+      "reference": "Rental reference",
+      "unitsReturned": "Items returned",
+      "unitsOut": "Items still out"
+    }
+  },
+  "rental_completed": {
+    "category": "Rental Lifecycle",
+    "event": "Rental Completed",
+    "subject": "Thank you for renting with RentFlow",
+    "heading": "Rental completed",
+    "status": "Completed",
+    "tone": "success",
+    "action": "View completed rental",
+    "details": { "reference": "Rental reference" }
+  },
+  "extension_confirmation": {
+    "category": "Rental Extensions",
+    "event": "Extension Approved",
+    "subject": "Your rental extension has been approved",
+    "heading": "Extension approved",
+    "status": "Approved",
+    "tone": "success",
+    "action": "View updated rental",
+    "details": { "reference": "Rental reference", "when:endAt": "Updated return" }
+  },
+  "extension_revised": {
+    "category": "Rental Extensions",
+    "event": "Revised Extension Quotation",
+    "subject": "Review your updated rental extension quotation",
+    "heading": "Your updated extension quotation",
+    "status": "Action required",
+    "tone": "warning",
+    "action": "Review quotation",
+    "details": {
+      "when:endAt": "Current return",
+      "when:requestedEndAt": "Requested return",
+      "rs:charge": "Updated charges"
+    }
+  },
+  "extension_rejected": {
+    "category": "Rental Extensions",
+    "event": "Extension Rejected",
+    "subject": "Update on your rental extension request",
+    "heading": "Extension request update",
+    "status": "Not approved",
+    "tone": "error",
+    "action": "View rental details",
+    "details": { "when:endAt": "Existing return", "reason": "Reason" }
+  },
+  "payment_received": {
+    "category": "Payments",
+    "event": "Payment Received",
+    "subject": "RentFlow payment confirmation",
+    "heading": "Payment received",
+    "action": "View payment details",
+    "details": { "reference": "Rental reference" },
+    "highlight": { "rs:amount": "Amount received" }
+  },
+  "payment_reminder": {
+    "category": "Payments",
+    "event": "Outstanding Payment Reminder",
+    "subject": "A reminder about your outstanding RentFlow balance",
+    "heading": "Outstanding payment",
+    "status": "Balance due",
+    "tone": "warning",
+    "action": "View payment details",
+    "details": { "reference": "Rental reference" },
+    "highlight": { "rs:balance": "Outstanding balance" }
+  },
+  "charges_approved": {
+    "category": "Payments",
+    "event": "Additional Charges Recorded",
+    "subject": "Additional charges recorded for your RentFlow rental",
+    "heading": "Additional charges recorded",
+    "action": "View rental charges",
+    "details": { "reference": "Rental reference", "reason": "Reason" },
+    "highlight": { "rs:amount": "Additional charges" }
+  },
+  "deposit_settled": {
+    "category": "Payments",
+    "event": "Deposit Settled",
+    "subject": "Your RentFlow security deposit settlement",
+    "heading": "Deposit settlement recorded",
+    "action": "View settlement details",
+    "details": {
+      "reference": "Rental reference",
+      "rs:refunded": "Returned to you",
+      "rs:deducted": "Applied to charges"
+    }
+  },
+  "document_issued": {
+    "category": "Financial Documents",
+    "event": "Document Available",
+    "subject": "Your RentFlow document is ready",
+    "action": "View document",
+    "details": {
+      "reference": "Rental reference",
+      "number": "Document number",
+      "documentLabel": "Document type"
+    },
+    "highlight": { "rs:amount": "Document amount" }
+  },
+  "document_issued.invoice": {
+    "event": "Invoice Available",
+    "subject": "Your RentFlow invoice is ready",
+    "heading": "Your invoice is ready",
+    "action": "View invoice",
+    "highlight": { "rs:amount": "Invoice total" }
+  },
+  "document_issued.extension_invoice": {
+    "event": "Supplementary Invoice Available",
+    "subject": "Your RentFlow supplementary invoice is ready",
+    "heading": "Your supplementary invoice is ready",
+    "action": "View invoice",
+    "highlight": { "rs:amount": "Supplementary invoice total" }
+  },
+  "document_issued.billing_adjustment": {
+    "event": "Billing Adjustment Available",
+    "subject": "Your RentFlow billing adjustment is ready",
+    "heading": "Your billing adjustment is ready",
+    "action": "View billing adjustment",
+    "highlight": { "rs:amount": "Adjustment amount" }
+  },
+  "document_issued.deposit_refund_receipt": {
+    "event": "Deposit Refund Receipt Available",
+    "subject": "Your RentFlow deposit refund receipt is ready",
+    "heading": "Your deposit refund receipt is ready",
+    "action": "View refund receipt",
+    "highlight": { "rs:amount": "Recorded refund amount" }
+  },
+  "waitlist_available": {
+    "category": "Availability",
+    "event": "Equipment Available",
+    "subject": "Good news! Your requested equipment is available",
+    "heading": "Equipment available",
+    "status": "Available",
+    "tone": "success",
+    "action": "View waitlist",
+    "details": {
+      "equipment": "Equipment",
+      "when:startAt": "Requested pickup",
+      "when:endAt": "Requested return"
+    }
+  },
+  "waitlist_available.package": {
+    "event": "Package Available",
+    "subject": "Your requested RentFlow package is available",
+    "heading": "Your package is available",
+    "details": {
+      "packages": "Packages",
+      "equipment": "Equipment",
+      "when:startAt": "Requested pickup",
+      "when:endAt": "Requested return"
+    }
+  },
+  "message_unread": {
+    "category": "Communication",
+    "event": "Unread Message",
+    "subject": "You have a new message on RentFlow",
+    "heading": "A new message is waiting",
+    "action": "View messages"
+  },
+  "account_email_verification": {
+    "category": "Account and Security",
+    "event": "Email Verification",
+    "subject": "Verify your RentFlow email address",
+    "heading": "Verify your email",
+    "action": "Verify my email",
+    "security": true
+  },
+  "account_password_reset": {
+    "category": "Account and Security",
+    "event": "Password Reset",
+    "subject": "Reset your RentFlow password",
+    "heading": "Reset your password",
+    "action": "Reset password",
+    "security": true
+  }
+}

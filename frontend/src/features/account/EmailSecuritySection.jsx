@@ -20,21 +20,10 @@ function messageFrom(error) {
   return formErrorsFrom(error).message;
 }
 
-/**
- * Email ownership and password recovery for the signed-in account (Milestone A):
- * verification status, a new confirmation link, an email change that only takes effect
- * once the new address is confirmed, and a reset link for the password.
- */
-export default function EmailSecuritySection() {
-  const { user, refresh } = useAuth();
+/** One action at a time, with its outcome as a notice. */
+function useActionNotice() {
   const [notice, setNotice] = useState({ tone: 'success', text: '' });
   const [busy, setBusy] = useState('');
-  const [changing, setChanging] = useState(false);
-  const [values, setValues] = useState({ email: '', currentPassword: '' });
-  const [fieldErrors, setFieldErrors] = useState({});
-
-  const verified = Boolean(user.emailVerifiedAt);
-  const pending = user.pendingEmail;
 
   async function run(kind, action, success) {
     setBusy(kind);
@@ -50,6 +39,37 @@ export default function EmailSecuritySection() {
       setBusy('');
     }
   }
+  return { notice, setNotice, busy, setBusy, run };
+}
+
+/** Whether the account's email address is confirmed, and a change waiting for confirmation. */
+const emailStatus = (user) => ({
+  verified: Boolean(user.emailVerifiedAt),
+  pending: user.pendingEmail ?? null,
+});
+
+/** Confirmed / Not confirmed status for the account's email address. */
+export function EmailStatusBadge() {
+  const { user } = useAuth();
+  return emailStatus(user).verified ? (
+    <StatusBadge tone="positive">Confirmed</StatusBadge>
+  ) : (
+    <StatusBadge tone="warning">Not confirmed</StatusBadge>
+  );
+}
+
+/**
+ * Email ownership (Milestone A): a new confirmation link, and an email change that
+ * only takes effect once the new address is confirmed. `showStatus` adds the inline
+ * status row (the vendor profile); the customer profile shows it in its card header.
+ */
+export function EmailVerificationPanel({ showStatus = false }) {
+  const { user, refresh } = useAuth();
+  const { notice, setNotice, busy, setBusy, run } = useActionNotice();
+  const [changing, setChanging] = useState(false);
+  const [values, setValues] = useState({ email: '', currentPassword: '' });
+  const [fieldErrors, setFieldErrors] = useState({});
+  const { verified, pending } = emailStatus(user);
 
   const resend = () =>
     run(
@@ -66,13 +86,6 @@ export default function EmailSecuritySection() {
         await refresh();
       },
       'The email change was cancelled.',
-    );
-
-  const sendReset = () =>
-    run(
-      'reset',
-      () => authApi.forgotPassword(user.email),
-      `We sent a password reset link to ${user.email}. It expires soon and works once.`,
     );
 
   async function submitChange(event) {
@@ -109,20 +122,18 @@ export default function EmailSecuritySection() {
   return (
     <div className="space-y-4">
       <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted">Email address</span>
-        {verified ? (
-          <StatusBadge tone="positive">Confirmed</StatusBadge>
-        ) : (
-          <StatusBadge tone="warning">Not confirmed</StatusBadge>
-        )}
-      </div>
+      {showStatus && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">Email address</span>
+          <EmailStatusBadge />
+        </div>
+      )}
 
       {pending ? (
         <Notice tone="info" title={`Waiting for you to confirm ${pending}`}>
           Your account keeps using {user.email} until you open the link we sent to the new address.
           <span className="mt-2 flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" loading={busy === 'resend'} onClick={resend}>
+            <Button size="sm" variant="primary" loading={busy === 'resend'} onClick={resend}>
               Send the link again
             </Button>
             <Button size="sm" variant="ghost" loading={busy === 'cancel'} onClick={cancelChange}>
@@ -135,7 +146,7 @@ export default function EmailSecuritySection() {
           We sent a link to {user.email} when you created your account. Confirming it proves the
           address is yours, so account and rental emails reach you.
           <span className="mt-2 flex">
-            <Button size="sm" variant="secondary" loading={busy === 'resend'} onClick={resend}>
+            <Button size="sm" variant="primary" loading={busy === 'resend'} onClick={resend}>
               Send a new link
             </Button>
           </span>
@@ -147,7 +158,7 @@ export default function EmailSecuritySection() {
           noValidate
           onSubmit={submitChange}
           aria-label="Change email address"
-          className="max-w-sm space-y-4"
+          className="rf-reveal max-w-sm space-y-4"
         >
           <TextField
             label="New email address"
@@ -182,11 +193,43 @@ export default function EmailSecuritySection() {
           <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
             Change email address
           </Button>
-          <Button size="sm" variant="secondary" loading={busy === 'reset'} onClick={sendReset}>
-            Email me a password reset link
-          </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Password recovery: a reset link to the account's (confirmed) address. */
+export function PasswordResetPanel() {
+  const { user } = useAuth();
+  const { notice, busy, run } = useActionNotice();
+  const sendReset = () =>
+    run(
+      'reset',
+      () => authApi.forgotPassword(user.email),
+      `We sent a password reset link to ${user.email}. It expires soon and works once.`,
+    );
+  return (
+    <div className="space-y-3">
+      <FormMessage tone={notice.tone}>{notice.text}</FormMessage>
+      <span className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" loading={busy === 'reset'} onClick={sendReset}>
+          Email me a password reset link
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Email ownership and password recovery for the signed-in account (Milestone A), as one
+ * block (the vendor profile). The customer profile shows the two parts in their own cards.
+ */
+export default function EmailSecuritySection() {
+  return (
+    <div className="space-y-4">
+      <EmailVerificationPanel showStatus />
+      <PasswordResetPanel />
     </div>
   );
 }

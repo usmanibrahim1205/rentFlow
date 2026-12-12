@@ -261,15 +261,18 @@ describe('notification preferences', () => {
     });
     renderApp('/account');
     const form = await screen.findByRole('form', { name: 'Notification preferences' });
-    expect(within(form).getByText('Not confirmed')).toBeTruthy();
-    fireEvent.click(within(form).getByRole('button', { name: 'Send code on WhatsApp' }));
-    const field = await within(form).findByLabelText('6-digit code');
+    // Phone verification is its own section, next to the preferences it unlocks.
+    const phone = screen.getByRole('region', { name: 'Phone verification' });
+    expect(within(phone).getByText('Not confirmed')).toBeTruthy();
+    expect(within(phone).getByText('+923001234567')).toBeTruthy();
+    fireEvent.click(within(phone).getByRole('button', { name: 'Send code on WhatsApp' }));
+    const field = await within(phone).findByLabelText('6-digit code');
     fireEvent.change(field, { target: { value: '12a3456' } });
     expect(field.value).toBe('123456');
-    fireEvent.click(within(form).getByRole('button', { name: 'Confirm number' }));
-    expect(await within(form).findByText('That code is not correct. 4 tries left.')).toBeTruthy();
-    fireEvent.click(within(form).getByRole('button', { name: 'Confirm number' }));
-    expect(await within(form).findByText('Confirmed')).toBeTruthy();
+    fireEvent.click(within(phone).getByRole('button', { name: 'Confirm number' }));
+    expect(await within(phone).findByText('That code is not correct. 4 tries left.')).toBeTruthy();
+    fireEvent.click(within(phone).getByRole('button', { name: 'Confirm number' }));
+    expect(await within(phone).findByText('Confirmed')).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'POST /users/me/phone/verify')[1])).toEqual({
       code: '123456',
     });

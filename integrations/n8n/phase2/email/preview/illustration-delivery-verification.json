@@ -1,0 +1,30 @@
+{
+  "tests": [
+    {
+      "templateId": 1,
+      "messageRef": "dd29662229d2",
+      "delivered": true,
+      "personalizedHeading": true,
+      "exactLogoAndIllustration": true
+    },
+    {
+      "templateId": 2,
+      "messageRef": "077bab3da9e8",
+      "delivered": true,
+      "personalizedHeading": true,
+      "exactLogoAndIllustration": true
+    },
+    {
+      "templateId": 29,
+      "messageRef": "b24dddf85fd0",
+      "delivered": true,
+      "personalizedHeading": true,
+      "exactLogoAndIllustration": true
+    }
+  ],
+  "restoredInactive": [
+    1,
+    2,
+    29
+  ]
+}
