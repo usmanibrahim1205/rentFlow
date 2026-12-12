@@ -50,9 +50,10 @@ const CHANNELS = [
   {
     icon: MessageCircle,
     label: 'WhatsApp',
-    value: 'Chat with us on WhatsApp',
+    badge: 'Flo Powered',
+    value: 'Chat with Flo/Us on WhatsApp',
     href: `https://wa.me/${CONTACT.phone.replace(/\D/g, '')}`,
-    action: `Chat with RentFlow on WhatsApp (${CONTACT.phoneDisplay}), opens in a new tab`,
+    action: `WhatsApp, Flo powered: chat with Flo or the RentFlow team (${CONTACT.phoneDisplay}), opens in a new tab`,
     external: true,
   },
 ];
@@ -271,7 +272,7 @@ export default function ContactPage() {
               Other ways to reach us
             </h2>
             <ul className="mt-4 space-y-1">
-              {CHANNELS.map(({ icon: Icon, label, value, href, action, external }) => (
+              {CHANNELS.map(({ icon: Icon, label, badge, value, href, action, external }) => (
                 <li key={label}>
                   <a
                     href={href}
@@ -286,7 +287,15 @@ export default function ContactPage() {
                       <Icon strokeWidth={1.75} className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-ink">{label}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
+                        {label}
+                        {badge && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sf-lime-soft px-2 py-0.5 text-[0.6875rem] font-semibold text-forest">
+                            <Sparkles aria-hidden="true" strokeWidth={2} className="size-3" />
+                            {badge}
+                          </span>
+                        )}
+                      </span>
                       <span className="block truncate text-sm text-ink-soft">{value}</span>
                     </span>
                     <ExternalLink
