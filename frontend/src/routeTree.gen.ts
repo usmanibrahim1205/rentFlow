@@ -14,6 +14,7 @@ import { Route as VendorRouteRouteImport } from './routes/vendor/route';
 import { Route as CustomerIndexRouteImport } from './routes/_customer/index';
 import { Route as CustomerSplatRouteImport } from './routes/_customer/$';
 import { Route as CustomerSignedInRouteImport } from './routes/_customer/_signedIn';
+import { Route as CustomerContactRouteImport } from './routes/_customer/contact';
 import { Route as CustomerForgotPasswordRouteImport } from './routes/_customer/forgot-password';
 import { Route as CustomerLoginRouteImport } from './routes/_customer/login';
 import { Route as CustomerPrivacyRouteImport } from './routes/_customer/privacy';
@@ -93,6 +94,11 @@ const CustomerSplatRoute = CustomerSplatRouteImport.update({
 } as any);
 const CustomerSignedInRoute = CustomerSignedInRouteImport.update({
   id: '/_signedIn',
+  getParentRoute: () => CustomerRouteRoute,
+} as any);
+const CustomerContactRoute = CustomerContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
   getParentRoute: () => CustomerRouteRoute,
 } as any);
 const CustomerForgotPasswordRoute = CustomerForgotPasswordRouteImport.update({
@@ -409,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/': typeof CustomerIndexRoute;
   '/vendor': typeof VendorRouteRouteWithChildren;
   '/$': typeof CustomerSplatRoute;
+  '/contact': typeof CustomerContactRoute;
   '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
   '/privacy': typeof CustomerPrivacyRoute;
@@ -470,6 +477,7 @@ export interface FileRoutesByTo {
   '/vendor': typeof VendorStaffIndexRoute;
   '/$': typeof CustomerSplatRoute;
   '/': typeof CustomerIndexRoute;
+  '/contact': typeof CustomerContactRoute;
   '/forgot-password': typeof CustomerForgotPasswordRoute;
   '/login': typeof CustomerLoginRoute;
   '/privacy': typeof CustomerPrivacyRoute;
@@ -531,6 +539,7 @@ export interface FileRoutesById {
   '/vendor': typeof VendorRouteRouteWithChildren;
   '/_customer/$': typeof CustomerSplatRoute;
   '/_customer/_signedIn': typeof CustomerSignedInRouteWithChildren;
+  '/_customer/contact': typeof CustomerContactRoute;
   '/_customer/forgot-password': typeof CustomerForgotPasswordRoute;
   '/_customer/login': typeof CustomerLoginRoute;
   '/_customer/privacy': typeof CustomerPrivacyRoute;
@@ -596,6 +605,7 @@ export interface FileRouteTypes {
     | '/'
     | '/vendor'
     | '/$'
+    | '/contact'
     | '/forgot-password'
     | '/login'
     | '/privacy'
@@ -657,6 +667,7 @@ export interface FileRouteTypes {
     | '/vendor'
     | '/$'
     | '/'
+    | '/contact'
     | '/forgot-password'
     | '/login'
     | '/privacy'
@@ -717,6 +728,7 @@ export interface FileRouteTypes {
     | '/vendor'
     | '/_customer/$'
     | '/_customer/_signedIn'
+    | '/_customer/contact'
     | '/_customer/forgot-password'
     | '/_customer/login'
     | '/_customer/privacy'
@@ -818,6 +830,13 @@ declare module '@tanstack/react-router' {
       path: '';
       fullPath: '/';
       preLoaderRoute: typeof CustomerSignedInRouteImport;
+      parentRoute: typeof CustomerRouteRoute;
+    };
+    '/_customer/contact': {
+      id: '/_customer/contact';
+      path: '/contact';
+      fullPath: '/contact';
+      preLoaderRoute: typeof CustomerContactRouteImport;
       parentRoute: typeof CustomerRouteRoute;
     };
     '/_customer/forgot-password': {
@@ -1282,6 +1301,7 @@ const CustomerSignedInRouteWithChildren =
 interface CustomerRouteRouteChildren {
   CustomerSplatRoute: typeof CustomerSplatRoute;
   CustomerSignedInRoute: typeof CustomerSignedInRouteWithChildren;
+  CustomerContactRoute: typeof CustomerContactRoute;
   CustomerForgotPasswordRoute: typeof CustomerForgotPasswordRoute;
   CustomerLoginRoute: typeof CustomerLoginRoute;
   CustomerPrivacyRoute: typeof CustomerPrivacyRoute;
@@ -1301,6 +1321,7 @@ interface CustomerRouteRouteChildren {
 const CustomerRouteRouteChildren: CustomerRouteRouteChildren = {
   CustomerSplatRoute: CustomerSplatRoute,
   CustomerSignedInRoute: CustomerSignedInRouteWithChildren,
+  CustomerContactRoute: CustomerContactRoute,
   CustomerForgotPasswordRoute: CustomerForgotPasswordRoute,
   CustomerLoginRoute: CustomerLoginRoute,
   CustomerPrivacyRoute: CustomerPrivacyRoute,

@@ -22,6 +22,7 @@ const TITLES = [
   [/^\/verify-email$/, 'Verify your email'],
   [/^\/privacy$/, 'Privacy Policy'],
   [/^\/terms$/, 'Terms of Service'],
+  [/^\/contact$/, 'Contact us'],
   [/^\/assistant/, 'Ask RentFlow'],
   [/^\/account\/reservations\/[^/]+$/, 'Rental details'],
   [/^\/account\/reservations$/, 'My rentals'],
