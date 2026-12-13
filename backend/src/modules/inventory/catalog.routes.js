@@ -12,7 +12,7 @@ export function createCatalogRoutes({ imageStorage }) {
     const rows = await catalogService.listCategories();
     res.json({
       items: rows.map(({ category, equipmentCount }) =>
-        publicCategory(category, { equipmentCount }),
+        publicCategory(category, { equipmentCount }, imageStorage),
       ),
     });
   });
@@ -22,7 +22,7 @@ export function createCatalogRoutes({ imageStorage }) {
     res.json({
       items: items.map((doc) => publicEquipmentSummary(doc, imageStorage)),
       pagination,
-      category: category ? publicCategory(category) : null,
+      category: category ? publicCategory(category, {}, imageStorage) : null,
     });
   });
 

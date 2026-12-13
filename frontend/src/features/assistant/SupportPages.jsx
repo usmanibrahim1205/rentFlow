@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, CircleCheck } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CircleCheck, LifeBuoy } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -163,7 +163,7 @@ export function CustomerSupportListPage() {
               <Skeleton className="h-14 w-full" />
             </div>
           ) : issues.data.items.length === 0 ? (
-            <EmptyState title="No support requests">
+            <EmptyState icon={LifeBuoy} title="No support requests">
               Anything you send to the shop appears here.
             </EmptyState>
           ) : (

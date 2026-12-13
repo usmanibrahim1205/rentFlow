@@ -71,7 +71,7 @@ export default function HandoverPass({ reservation }) {
   }
 
   return (
-    <section id="handover" aria-labelledby="handover-heading" className="scroll-mt-24">
+    <section id="handover" aria-labelledby="handover-heading" className="rf-panel scroll-mt-24">
       <h2 id="handover-heading" className="type-section">
         {label}
       </h2>

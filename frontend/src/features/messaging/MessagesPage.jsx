@@ -560,7 +560,10 @@ function Thread({ portal, conversationId, liveTick, onChanged }) {
           This conversation was closed by a moderator. New messages cannot be sent.
         </p>
       ) : (
-        <form onSubmit={submit} className="flex items-end gap-2 border-t border-line p-3">
+        <form
+          onSubmit={submit}
+          className="flex items-end gap-2 border-t border-line p-3 [[data-workspace=customer]_&]:bg-canvas/40"
+        >
           <label className="min-w-0 flex-1">
             <span className="sr-only">Message</span>
             <textarea
@@ -575,7 +578,7 @@ function Thread({ portal, conversationId, liveTick, onChanged }) {
                   submit();
                 }
               }}
-              className="block max-h-40 min-h-11 w-full resize-y rounded-md border border-line bg-surface px-3 py-2 text-[0.9375rem] focus:outline-2 focus:outline-focus"
+              className="block max-h-40 min-h-11 w-full resize-y rounded-md border border-line bg-surface px-3 py-2 text-[0.9375rem] focus:outline-2 focus:outline-focus [[data-workspace=customer]_&]:rounded-2xl [[data-workspace=customer]_&]:px-4 [[data-workspace=customer]_&]:py-2.5"
             />
           </label>
           <Button
@@ -670,9 +673,10 @@ export default function MessagesPage({ portal }) {
         />
       )}
       <div className="mt-5" />
-      <div className="grid h-[min(72vh,44rem)] min-h-[26rem] overflow-hidden rounded-lg border border-line bg-canvas md:grid-cols-[18rem_minmax(0,1fr)]">
+      {/* Customer workspace: the conversation workspace is one defined surface (list | thread). */}
+      <div className="grid h-[min(72vh,44rem)] min-h-[26rem] overflow-hidden rounded-lg border border-line bg-canvas md:grid-cols-[18rem_minmax(0,1fr)] [[data-workspace=customer]_&]:rounded-2xl [[data-workspace=customer]_&]:bg-surface [[data-workspace=customer]_&]:shadow-card">
         <div
-          className={`min-h-0 border-line md:flex md:flex-col md:border-r ${selectedId ? 'max-md:hidden' : 'flex flex-col'}`}
+          className={`min-h-0 border-line md:flex md:flex-col md:border-r [[data-workspace=customer]_&]:bg-canvas/50 ${selectedId ? 'max-md:hidden' : 'flex flex-col'}`}
         >
           <ConversationList
             portal={portal}
@@ -692,8 +696,17 @@ export default function MessagesPage({ portal }) {
               onChanged={refreshList}
             />
           ) : (
-            <div className="m-auto max-w-xs p-6 text-center text-sm text-muted">
-              Choose a conversation to read it.
+            <div className="m-auto max-w-xs p-6 text-center">
+              <span
+                aria-hidden="true"
+                className="mx-auto mb-3 flex size-12 items-center justify-center rounded-full bg-sf-tint text-forest"
+              >
+                <MessageCircle strokeWidth={1.5} className="size-6" />
+              </span>
+              <p className="font-display text-base font-semibold text-ink">Select a conversation</p>
+              <p className="mt-1 text-sm text-muted">
+                Choose a conversation on the left to read it and reply to the rental team.
+              </p>
             </div>
           )}
         </div>

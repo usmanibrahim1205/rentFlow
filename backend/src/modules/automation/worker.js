@@ -367,6 +367,18 @@ export async function suppressionReason(job, now = new Date()) {
   if (!doc) return 'Reservation no longer exists';
   const status = effectiveStatus(doc, now);
   switch (job.template) {
+    // A WhatsApp lifecycle update can be held for hours (quiet hours, pacing, channel
+    // budget). Once the rental has moved on, the held message only repeats news the
+    // customer already has (a later update follows on its own), so it is not sent.
+    // E-mail is sent at once and keeps its existing behaviour.
+    case 'reservation_received':
+      if (job.channel === 'whatsapp' && status !== 'pending_confirmation')
+        return `Superseded: reservation is ${status}`;
+      return null;
+    case 'reservation_confirmed':
+      if (job.channel === 'whatsapp' && !['confirmed', 'preparing'].includes(status))
+        return `Superseded: reservation is ${status}`;
+      return null;
     case 'pickup_reminder':
     case 'ready_for_pickup':
       if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(status))

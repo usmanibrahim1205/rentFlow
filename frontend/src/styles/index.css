@@ -78,6 +78,7 @@
      Storefront components only; contrast in DESIGN-SYSTEM §20. */
   --color-sf-hero: #0e2a1f; /* hero backdrop, matched to the photograph's shadows */
   --color-sf-well: #ece9df; /* photo wells and image fallbacks */
+  --color-sf-canvas: #f6f5ef; /* Ivory canvas of the catalogue photographs */
   --color-sf-sand: #ebddd0; /* category cover well (matches the cover backdrops) */
   --color-sf-hover: #ece9df; /* quiet hover on ivory (header controls) */
   --color-sf-skeleton: #e9e6db;
@@ -245,6 +246,12 @@
   letter-spacing: var(--text-title--letter-spacing);
   font-weight: 600;
 }
+/* Customer workspace surface: one independent section (white, hairline border, quiet
+   shadow, generous padding). Used once per meaningful section, never nested. */
+@utility rf-panel {
+  @apply rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-6;
+}
+
 @utility type-section {
   font-size: var(--text-section);
   line-height: var(--text-section--line-height);
@@ -726,6 +733,11 @@
   }
   :root:has([data-portal='customer']) body {
     font-feature-settings: normal;
+  }
+  /* Customer workspace (account pages): Warm Ivory page so the white sections read as
+     defined surfaces instead of being engraved into a near-white background. */
+  :root:has([data-workspace='customer']) body {
+    background-color: #f6f5ef;
   }
   :root:has([data-portal='customer']) dialog::backdrop {
     background: rgb(16 39 31 / 0.5);
