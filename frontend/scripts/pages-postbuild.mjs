@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(process.argv[2] ?? path.join(HERE, '..', 'dist'));
 const API_ORIGIN = 'https://api.rentflow.software';
+const ADMIN_ORIGIN = 'https://admin.rentflow.software';
 
 const fail = (message) => {
   console.error(`pages-postbuild: ${message}`);
@@ -43,6 +44,9 @@ walk(dist);
 const bundle = files.map((f) => readFileSync(f, 'utf8')).join('\n');
 if (!bundle.includes(`${API_ORIGIN}/api/v1`)) {
   fail(`the bundle does not use ${API_ORIGIN}/api/v1 (build with --mode pages)`);
+}
+if (!bundle.includes(ADMIN_ORIGIN)) {
+  fail(`the bundle does not know the vendor portal's host ${ADMIN_ORIGIN} (VITE_ADMIN_ORIGIN)`);
 }
 const SECRET_PATTERNS = [
   /AIza[0-9A-Za-z_-]{35}/, // Google API key (Gemini)
@@ -90,6 +94,17 @@ const headers = `/*
 
 /index.html
   Cache-Control: no-cache
+
+${ADMIN_ORIGIN}/*
+  X-Robots-Tag: noindex, nofollow
 `;
 writeFileSync(path.join(dist, '_headers'), headers);
+
+// Split hosting: the vendor portal is served at the root of the admin host
+// (src/lib/portalHosts.js). Old /vendor links on either host go there. Pages applies
+// _redirects before the SPA fallback; the admin host's own addresses never start with /vendor.
+const redirects = `/vendor ${ADMIN_ORIGIN}/ 302
+/vendor/* ${ADMIN_ORIGIN}/:splat 302
+`;
+writeFileSync(path.join(dist, '_redirects'), redirects);
 console.log(`pages-postbuild: ${dist} ready for Cloudflare Pages (API ${API_ORIGIN})`);
