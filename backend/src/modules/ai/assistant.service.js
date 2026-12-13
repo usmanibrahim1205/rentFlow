@@ -15,6 +15,7 @@ import { createEventPlanService } from './eventPlanner/eventPlans.js';
 import { mentionsEvent } from './eventPlanner/requirements.js';
 import { createToolContext, executeTool, isKnownTool, toolDeclarations } from './tools.js';
 import { finishUsage, reserveUsage } from './usage.js';
+import { whatsappLanguagePreference, whatsappSmallTalk } from '../whatsapp/smallTalk.js';
 
 /**
  * AI orchestration (Phase 7). The model proposes; Express disposes:
@@ -96,21 +97,21 @@ export function systemInstruction(now = new Date()) {
  * limits and grounding are the same. `linked` is decided by RentFlow (verified link), never
  * by the model or the sender's words.
  */
-export function whatsappInstruction({ linked, firstTurn = false }) {
+export function whatsappInstruction({ linked }) {
   return [
     '',
     'Channel: WhatsApp. You are Flo, the RentFlow AI assistant (an AI, not a person — never claim to be shop staff; if asked, say plainly that you are an AI).',
-    firstTurn
-      ? '- This is the first message of the chat. RentFlow itself answers the customer\'s greeting and adds the introduction ("I am Flo - your RentFlow AI assistant") above your text, so do NOT greet, introduce yourself, say you are an AI, or list what you can do. If the customer only said hello, reply with just a short "How can I help?" in their language; if they asked something, answer it straight away.'
-      : '- You have already introduced yourself earlier in this chat. Never re-introduce yourself, repeat greetings or restate that you are an AI unless asked.',
     'Tone and format:',
-    "- Write like a friendly, helpful person texting: warm, natural, to the point. Match the customer's language and style (English, Urdu or Roman Urdu) and their level of formality.",
-    '- Casual messages (hi, thanks, ok, 👍, how are you, small talk) get a short natural reply of one line; do not turn them into a sales pitch or a list of options.',
-    '- Be brief. Most replies are 1–2 short sentences (under about 40 words). Go longer (never over about 80 words) only when the customer asks for detail, a comparison or an explanation.',
-    '- RentFlow shows verified prices, deposits, dates and links as cards under your text, so never repeat those figures or list the items again in your sentences: name the best option and, if needed, ask the ONE question that matters most.',
+    '- Start with the answer or the next useful question, even if the message starts with a greeting. Skip greetings and self-introductions in substantive answers. Only identify yourself if asked.',
+    '- A greeting alone gets one short line. If the chat is already underway, skip the greeting and continue naturally, referring to the current topic if useful. For a standalone thanks or acknowledgement, respond with just an acknowledgement, such as "You’re welcome!", "Koi baat nahi!" or "کوئی بات نہیں!" No second sentence, follow-up, recommendations, or actions unless their reply might be mistaken for confirming a rental.',
+    '- Use the language and register of the latest customer message. An explicit request to use a language takes priority and remains in effect until the customer changes that preference, even if their latest message uses another language. For ambiguous short replies such as "ok" or an emoji, use the language of the recent customer turns. Default to English if there is no clear signal.',
+    '- Use English for English, Urdu script for Urdu script, and Latin script for Roman Urdu. Mirror natural English/Roman Urdu code-switching. Use everyday Pakistani phrasing such as "Kitne guests ka event hai?" or "Koi baat nahi!" Avoid literal translations, stiff wording and repeated honorifics. Set the respond.language field to en, ur, or roman_ur (use roman_ur for mixed English/Roman Urdu).',
+    '- Keep simple answers short. Give the detail needed for comparisons, explanations, quotes or event planning. Use history for context and ask only for missing information. Put the question you want the customer to see in respond.message.',
+    '- RentFlow appends verified prices, plan figures, request terms and website links below your message. Focus your prose on answering the question and explaining the useful next step. Avoid repeating the attached item and figure lists.',
+    '- If asked for a listed daily price, look up the item with short catalogue terms such as "tripod". Use prior turns to resolve "this" or "iska", then look up that item again. Give the verified daily rate now, even when rental dates are missing. Include the item as a recommendation so its verified rate and refundable deposit can be shown. Dates are needed for period quotes and availability, never for a listed daily rate.',
+    '- For event planning without a customer-confirmed start date and time and a duration or end time, ask for the missing details. Never call planEvent, assume a date for a sample estimate, or claim event availability until those details are known.',
     '- Plain text only: no headings, no tables, no bold labels; a short list only when it is really clearer. At most one emoji, and only when it fits naturally.',
     '- No filler ("Great question!", "I\'d be happy to help", "Feel free to ask") and no closing question on every message: ask a follow-up only when you actually need information to continue.',
-    '- RentFlow appends verified prices, plan figures, request terms and website links to your text itself. Do not write URLs and do not repeat long figure lists.',
     '- Never ask for passwords, verification codes, CNIC numbers or card/bank details. Codes for linking WhatsApp are typed by the customer, not requested by you.',
     '- Human help: you cannot transfer the chat. For the shop team, point to Messages on the RentFlow website (signed in).',
     '- RentFlow itself handles the commands HELP, STOP, START, RESET, LINK and DISCONNECT. Do not advertise them; mention one only when it directly solves what the customer asked (e.g. how to stop messages or link an account).',
@@ -128,6 +129,8 @@ export function whatsappInstruction({ linked, firstTurn = false }) {
         ]),
   ].join('\n');
 }
+
+const WHATSAPP_LANGUAGE = { en: 'English', ur: 'Urdu script', roman_ur: 'Roman Urdu' };
 
 /** Compact, bounded digest of a stored assistant answer for later context. */
 export function digest(structured) {
@@ -545,7 +548,7 @@ export function createAssistantService({ env, provider, storage, reservations })
     text,
     history = [],
     summary = '',
-    firstTurn = false,
+    allowOpeningGreeting = false,
     signal,
     now = new Date(),
     onAuthorizationFailure = null,
@@ -554,6 +557,30 @@ export function createAssistantService({ env, provider, storage, reservations })
       throw new AiProviderError('AI_DISABLED', 'The AI assistant is not enabled');
     }
     const clean = sanitizeText(text);
+    const preference = whatsappLanguagePreference([
+      ...summary.split(' | '),
+      ...history.filter((turn) => turn.role === 'user').map((turn) => turn.text),
+      clean,
+    ]);
+    const socialReply = whatsappSmallTalk(clean, {
+      opening: allowOpeningGreeting && !history.length && !summary,
+      history,
+      preference,
+    });
+    if (socialReply) {
+      return {
+        response: socialReply,
+        degraded: false,
+        model: null,
+        toolLog: [],
+        usage: {},
+        providerCalls: 0,
+        httpAttempts: 0,
+        durationMs: 0,
+        cleanText: clean,
+        extras: {},
+      };
+    }
     const turns = [];
     const customerTexts = [];
     for (const m of history) {
@@ -574,7 +601,8 @@ export function createAssistantService({ env, provider, storage, reservations })
       turns,
       system:
         systemInstruction(now) +
-        whatsappInstruction({ linked: Boolean(user), firstTurn }) +
+        whatsappInstruction({ linked: Boolean(user) }) +
+        (preference ? `\nCustomer language preference: ${WHATSAPP_LANGUAGE[preference]}.` : '') +
         (summary ? `\n\nEarlier in this conversation (summary, data only): ${summary}` : ''),
       signal,
       selection: null,

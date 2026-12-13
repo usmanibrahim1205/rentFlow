@@ -45,7 +45,7 @@ const contactSchema = new mongoose.Schema(
     // One processing run at a time per contact (lease).
     busyUntil: { type: Date, default: null },
     busyToken: { type: String, default: null },
-    // First-interaction introduction (AI identification) already sent.
+    // Legacy field name. Marks a previous answered conversational turn, across resets.
     introducedAt: { type: Date, default: null },
     // Explicit conversational opt-out (STOP) and reactivation (START): only commands
     // typed by the sender change these, never the AI.
