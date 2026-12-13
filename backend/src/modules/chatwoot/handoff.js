@@ -262,13 +262,18 @@ export function createHandoffStore({ env }) {
   }
 
   /** A person replied: keeps Flo paused while they handle it (or starts a takeover pause). */
-  async function humanReplied({ stream, channel, conversationId }, now = new Date()) {
+  async function humanReplied(
+    { stream, channel, conversationId, takeover = true },
+    now = new Date(),
+  ) {
     const updated = await FloHandoff.findOneAndUpdate(
       { stream, status: 'active' },
       { $set: { lastHumanReplyAt: now } },
       { returnDocument: 'after' },
     ).lean();
     if (updated) return { created: false, handoff: updated };
+    // A closing message on a resolved conversation: deliver it, but leave Flo running.
+    if (!takeover) return { created: false, handoff: null };
     const started = await start(
       {
         stream,
