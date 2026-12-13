@@ -274,7 +274,7 @@ function recommendationSection(recommendations, base, say) {
  * The whole reply. `linked` gates account sections defensively (they only exist when the
  * tools ran for a linked customer anyway).
  */
-export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked }) {
+export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked, escalationLine }) {
   const base = appBaseUrl;
   const say = translate(response?.language);
   const sections = [];
@@ -296,16 +296,20 @@ export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked 
     const path = ACTION_PATHS[action.type]?.(action.params ?? {});
     if (path) links.push(linkFor(base, path));
   }
-  const escalation = response?.supportEscalation
-    ? `${say(
-        'For the shop team, use Messages on the website:',
-        'Shop se baat karne ke liye website par Messages kholein:',
-        'دکان سے بات کرنے کے لیے ویب سائٹ پر Messages کھولیں۔',
-      )} ${linkFor(base, '/account/messages')}`
-    : null;
+  // With the Chatwoot desk the caller supplies the line (an offer to connect, or nothing).
+  const escalation = !response?.supportEscalation
+    ? null
+    : escalationLine !== undefined
+      ? escalationLine || null
+      : `${say(
+          'For the shop team, use Messages on the website:',
+          'Shop se baat karne ke liye website par Messages kholein:',
+          'دکان سے بات کرنے کے لیے ویب سائٹ پر Messages کھولیں۔',
+        )} ${linkFor(base, '/account/messages')}`;
   const shown = new Set(sections.flat().flatMap((l) => l.match(/https?:\/\/\S+/g) ?? []));
   const extraLinks = shown.size ? [] : links.slice(0, 1);
-  if (escalation && (shown.size || !extraLinks.length)) extraLinks.push(escalation);
+  if (escalation && (escalationLine || shown.size || !extraLinks.length))
+    extraLinks.push(escalation);
   if (extraLinks.length) sections.push(extraLinks);
 
   const parts = sections.filter((s) => s.length).map((s) => s.join('\n'));

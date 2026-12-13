@@ -1,0 +1,21 @@
+# Appended to /srv/rentflow/config/infra/Caddyfile (rentflow-infra Caddy, edge network).
+# DNS: support.rentflow.software A 4.213.227.108, DNS only (Caddy gets the certificate).
+# Chatwoot (RentFlow support desk). Postgres/Redis stay on its internal network.
+support.rentflow.software {
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+	}
+	# First-run setup page: never reachable from outside (the install is already set up).
+	@onboarding path /installation /installation/*
+	respond @onboarding 404
+	encode zstd gzip
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy chatwoot-web:3000 {
+		health_uri /api
+		health_interval 15s
+	}
+}

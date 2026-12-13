@@ -30,7 +30,12 @@ const other = (role) => (role === 'customer' ? 'vendor' : 'customer');
 const preview = (text) => (text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX)}…` : text);
 const isObjectId = (value) => mongoose.isValidObjectId(value);
 
-export function createMessagingService({ hub = null } = {}) {
+export function createMessagingService({ hub = null, hooks = {} } = {}) {
+  // Chatwoot support desk (filled in after creation): mirror sends, reads and moderation.
+  const desk = (name, ...args) =>
+    Promise.resolve(hooks[name]?.(...args)).catch((error) =>
+      console.error(`[messaging] support desk ${name} failed: ${error?.code ?? error?.message}`),
+    );
   // ---- authorization --------------------------------------------------------------------
 
   function scopeFor(user) {
@@ -110,7 +115,7 @@ export function createMessagingService({ hub = null } = {}) {
 
   // ---- send ----------------------------------------------------------------------------------
 
-  async function send(user, conversationId, { body, clientId }) {
+  async function send(user, conversationId, { body, clientId }, options = {}) {
     const role = user.role;
     const text = cleanText(body);
     if (!text) {
@@ -154,6 +159,7 @@ export function createMessagingService({ hub = null } = {}) {
               sender: user._id,
               body: text,
               clientId,
+              ...(options.chatwootMessageId && { chatwootMessageId: options.chatwootMessageId }),
             },
           ],
           { session },
@@ -172,6 +178,7 @@ export function createMessagingService({ hub = null } = {}) {
       return { conversation: await load(user, conversationId), message, replayed: true };
     }
     await afterSend(result.conversation, result.message);
+    await desk('afterSend', result.conversation, result.message, options);
     return result;
   }
 
@@ -277,6 +284,8 @@ export function createMessagingService({ hub = null } = {}) {
       role,
       seq: conversation[`${role}LastReadSeq`],
     });
+    if (role === 'customer')
+      await desk('customerRead', conversation, conversation.customerLastReadSeq);
     return conversation;
   }
 
@@ -453,6 +462,7 @@ export function createMessagingService({ hub = null } = {}) {
       at: now,
     });
     publish(updated, 'conversation', { conversation: String(updated._id), status: updated.status });
+    await desk('moderated', updated, locked);
     return updated;
   }
 

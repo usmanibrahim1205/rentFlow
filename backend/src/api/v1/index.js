@@ -53,6 +53,9 @@ import { createMessagingService } from '../../modules/messaging/messaging.servic
 import { createModerationRoutes } from '../../modules/moderation/moderation.routes.js';
 import { createWhatsappService } from '../../modules/whatsapp/whatsapp.service.js';
 import { createCustomerWhatsappRoutes } from '../../modules/whatsapp/whatsapp.routes.js';
+import { DISABLED_CHATWOOT } from '../../modules/chatwoot/chatwoot.service.js';
+import { createSupportDesk } from '../../modules/chatwoot/supportDesk.js';
+import { createVendorSupportDeskRoutes } from '../../modules/chatwoot/chatwoot.routes.js';
 
 export function createApiV1Router(
   env,
@@ -66,6 +69,7 @@ export function createApiV1Router(
     eventNotifier = null,
     googleProvider = null,
     messagingHub = null,
+    chatwoot = DISABLED_CHATWOOT,
   },
 ) {
   const router = Router();
@@ -75,20 +79,38 @@ export function createApiV1Router(
   // Batch C: verified reviews and customer ↔ shop messaging (one service each, shared by
   // the public, customer, vendor and moderation routers).
   const reviews = createReviewService({ env });
-  const messaging = createMessagingService({ hub: messagingHub });
+  // Chatwoot support desk: customer ↔ shop messages and support requests are answered there.
+  const deskHooks = {};
+  const messaging = createMessagingService({ hub: messagingHub, hooks: deskHooks });
+  const desk = createSupportDesk({ env, chatwoot, messaging });
+  deskHooks.afterSend = (conversation, message, options) =>
+    desk.mirrorMessage(conversation, message, { fromChatwoot: options?.fromChatwoot });
+  deskHooks.customerRead = (conversation, seq) => desk.customerRead(conversation, seq);
+  deskHooks.moderated = (conversation, locked) => desk.moderated(conversation, locked);
+  if (desk.enabled && !env.isTest) {
+    // Existing conversations and support requests, copied once (idempotent; nothing deleted).
+    setTimeout(() => {
+      desk
+        .backfill()
+        .catch((error) => console.error(`[chatwoot] history copy failed: ${error?.message}`));
+    }, 15_000).unref();
+  }
   const assistant = createAssistantService({
     env,
     provider: aiProvider,
     storage: imageStorage,
     reservations,
+    chatwoot,
   });
 
   // Service-to-service integration (n8n). Not a browser endpoint: authenticated
   // with a service token + request signature instead of cookies/CSRF, so it is
   // mounted before the CSRF guard.
   // Batch E: Flo on WhatsApp shares the assistant (one AI engine, two channels).
-  const whatsapp = createWhatsappService({ env, assistant });
+  const whatsapp = createWhatsappService({ env, assistant, chatwoot });
   router.use('/integrations/n8n', createN8nRoutes({ env, notifier: eventNotifier, whatsapp }));
+  // Chatwoot → RentFlow webhooks: HMAC-signed by Chatwoot (per inbox), not a browser endpoint.
+  if (chatwoot.enabled) router.use('/chatwoot', chatwoot.webhookRoutes());
 
   // Every state-changing request (POST/PUT/PATCH/DELETE) must carry a valid CSRF token.
   router.use(csrf.protect);
@@ -125,7 +147,7 @@ export function createApiV1Router(
     aiConfig ? aiConfig.maybeRefresh().then(() => next(), next) : next();
   customer.use('/ai', aiFresh);
   customer.use(createCustomerAiRoutes({ env, assistant }));
-  customer.use(createCustomerSupportRoutes());
+  customer.use(createCustomerSupportRoutes({ desk }));
   customer.use(createCustomerReviewRoutes({ reviews, env }));
   customer.use(createMessagingRoutes({ role: 'customer', messaging, hub: messagingHub, env }));
   router.use('/customer', customer);
@@ -145,7 +167,9 @@ export function createApiV1Router(
   vendor.use(createVendorAiRoutes({ env, assistant }));
   // System Settings → AI configuration (vendor administrators only; masked status).
   if (aiConfig) vendor.use(createVendorAiConfigRoutes({ env, store: aiConfig }));
-  vendor.use(createVendorSupportRoutes());
+  vendor.use(createVendorSupportRoutes({ desk }));
+  // Where the shop answers customers now (Chatwoot), for the portal's Messages entry.
+  vendor.use(createVendorSupportDeskRoutes({ env, chatwoot }));
   vendor.use(createVendorReviewRoutes({ reviews, env }));
   vendor.use(createMessagingRoutes({ role: 'vendor', messaging, hub: messagingHub, env }));
   router.use('/vendor', vendor);

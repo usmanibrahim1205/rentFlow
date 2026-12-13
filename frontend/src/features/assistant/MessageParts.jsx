@@ -1,4 +1,4 @@
-import { CheckCheck, CircleAlert, Clock3, RotateCcw } from 'lucide-react';
+import { CheckCheck, CircleAlert, Clock3, Headset, RotateCcw } from 'lucide-react';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import AssistantAvatar from './AssistantAvatar.jsx';
 import { SOURCE_LABELS } from './assistant.api.js';
@@ -126,10 +126,84 @@ export function UserBubble({
   );
 }
 
+/**
+ * A reply typed by a member of the RentFlow support team (Chatwoot), shown in the same
+ * conversation. Staff are never named to customers: always "RentFlow support team".
+ */
+export function TeamMessage({ message, density = 'full' }) {
+  const compact = density === 'compact';
+  return (
+    <li className={`rf-chat-msg flex max-w-full ${compact ? 'gap-2' : 'gap-3'}`} data-role="team">
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 inline-flex shrink-0 items-center justify-center rounded-full bg-forest text-ivory ${
+          compact ? 'size-7' : 'size-9'
+        }`}
+      >
+        <Headset strokeWidth={1.9} className={compact ? 'size-3.5' : 'size-4'} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className={`mb-1 font-semibold text-forest ${compact ? 'text-[0.6875rem]' : 'text-xs'}`}>
+          RentFlow support team
+        </p>
+        <div
+          className={`rounded-2xl rounded-tl-md border border-sf-lime bg-sf-lime-soft ${
+            compact ? 'px-3.5 py-2.5' : 'px-4 py-3 sm:px-5 sm:py-3.5'
+          }`}
+        >
+          <p
+            dir="auto"
+            className={`max-w-reading break-words whitespace-pre-line text-ink ${
+              compact ? 'text-[0.875rem] leading-relaxed' : 'text-[0.9375rem] leading-relaxed'
+            }`}
+          >
+            {message.text}
+          </p>
+        </div>
+        <MessageTime value={message.createdAt} className="mt-1 block pl-1" />
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The state of live support in this conversation: who is answering, and until when Flo
+ * stays quiet. Nothing is shown unless the team has the conversation.
+ */
+export function HandoffNotice({ handoff, until, density = 'full' }) {
+  if (!handoff?.active) return null;
+  const compact = density === 'compact';
+  return (
+    <div
+      role="status"
+      className={`flex items-start gap-2.5 rounded-xl border border-sf-lime bg-sf-lime-soft text-ink ${
+        compact ? 'px-3 py-2 text-[0.75rem]' : 'px-4 py-2.5 text-[0.8125rem]'
+      }`}
+    >
+      <Headset
+        aria-hidden="true"
+        strokeWidth={1.9}
+        className="mt-0.5 size-4 shrink-0 text-forest"
+      />
+      <p className="leading-snug">
+        <span className="font-semibold">
+          {handoff.humanActive
+            ? 'You’re chatting with the RentFlow support team.'
+            : 'Your request is with the RentFlow support team.'}
+        </span>{' '}
+        {until
+          ? `Flo is paused until ${until}; messages you send here go to the team.`
+          : 'Messages you send here go to the team.'}
+      </p>
+    </div>
+  );
+}
+
 export function AssistantMessage({ message, onFollowUp, density = 'full' }) {
   if (message.role === 'user') {
     return <UserBubble text={message.text} time={message.createdAt} density={density} />;
   }
+  if (message.source === 'human') return <TeamMessage message={message} density={density} />;
   const compact = density === 'compact';
   return (
     <li
@@ -153,7 +227,7 @@ export function AssistantMessage({ message, onFollowUp, density = 'full' }) {
           {!compact && (
             <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
               <span className="font-semibold text-ink">RentFlow assistant</span>
-              {message.source && (
+              {message.source && message.source !== 'system' && (
                 <StatusBadge tone={message.source === 'gemini' ? 'neutral' : 'warning'} wrap>
                   {SOURCE_LABELS[message.source] ?? message.source}
                 </StatusBadge>

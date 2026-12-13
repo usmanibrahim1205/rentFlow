@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext.js';
 import { aiApi } from '../assistant.api.js';
 import { AssistantChatContext } from './AssistantChatContext.js';
 import { useOutgoingMessage } from './useOutgoingMessage.js';
+import { pausedUntil, useLiveSupport } from './useLiveSupport.js';
 import {
   conversationDeleted,
   conversationUpdated,
@@ -60,6 +61,22 @@ export default function AssistantChatProvider({ hidden = false, children }) {
   useLayoutEffect(() => {
     current.current = { conversationId, customerId, messages };
   });
+
+  // Live support (Chatwoot): a team member's replies appear here while the chat is open.
+  const live = useLiveSupport({
+    conversationId,
+    count: messages.length,
+    busy: Boolean(pending),
+    enabled: open && Boolean(customerId),
+    supported: Boolean(aiStatus.data?.liveSupport),
+    onMessages: (id, list) => {
+      if (current.current.conversationId !== id || isConversationDeleted(id)) return;
+      current.current = { ...current.current, messages: list };
+      setMessages(list);
+      conversationUpdated(id, list);
+    },
+  });
+  const noteHandoff = live.note;
 
   // Account changed: reset during render (no stale frame with the old conversation).
   if (authStatus !== 'loading' && owner !== customerId) {
@@ -147,6 +164,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
           if (gen !== generation.current || isConversationDeleted(id)) return;
           setMessages((list) => (list.length > r.messages.length ? list : r.messages));
           setHistory({ for: id, state: 'ready', data: null, error: null });
+          noteHandoff(id, r.handoff);
         })
         .catch((error) => {
           if (gen !== generation.current) return;
@@ -159,7 +177,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
           setHistory({ for: id, state: 'error', data: null, error });
         });
     },
-    [clearActive],
+    [clearActive, noteHandoff],
   );
 
   // The first time the chat opens for this customer: provider state, then the
@@ -245,13 +263,14 @@ export default function AssistantChatProvider({ hidden = false, children }) {
         current.current = { ...current.current, messages: next };
         setMessages(next);
         conversationUpdated(id, next);
+        noteHandoff(id, result.handoff);
         queryClient?.invalidateQueries({ predicate: isAssistantQuery });
       } catch (error) {
         if (current.current.customerId !== startedFor) return; // signed out: not a failure
         throw error;
       }
     },
-    [rememberConversation, clearActive, queryClient],
+    [rememberConversation, clearActive, queryClient, noteHandoff],
   );
 
   useLayoutEffect(() => {
@@ -346,6 +365,8 @@ export default function AssistantChatProvider({ hidden = false, children }) {
       retry,
       newConversation,
       focusToken,
+      handoff: live.handoff,
+      handoffUntil: pausedUntil(live.handoff),
     }),
     [
       vendor,
@@ -372,6 +393,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
       send,
       newConversation,
       focusToken,
+      live.handoff,
     ],
   );
 

@@ -13,6 +13,14 @@ import { audit, createLinkingService, maskedPhone } from './linking.service.js';
 import { correlation, openPhone, phoneHash, sealPhone, verifyWahaHmac } from './secrets.js';
 import { normalizeWahaEvent } from './wahaInbound.js';
 import { WhatsappContact, WhatsappInbound, WhatsappLink, WhatsappTurn } from './whatsapp.models.js';
+import { whatsappLanguagePreference } from './smallTalk.js';
+import { DISABLED_CHATWOOT } from '../chatwoot/chatwoot.service.js';
+import {
+  copy as handoffCopy,
+  detectLanguage,
+  handoffTrigger,
+  isHumanRequest,
+} from '../chatwoot/handoff.js';
 
 /**
  * Batch E — Flo on WhatsApp: the channel service between n8n and the shared AI engine.
@@ -54,11 +62,231 @@ export function parseCommand(text) {
 
 const FINAL = new Set(['answered', 'coalesced', 'ignored', 'rate_limited', 'failed']);
 
-export function createWhatsappService({ env, assistant }) {
+export function createWhatsappService({ env, assistant, chatwoot = DISABLED_CHATWOOT }) {
   const linking = createLinkingService({ env });
   const sessions = floWhatsappSessions(env);
   const base = env.APP_BASE_URL;
   const replyMaxAgeMs = env.FLO_WHATSAPP_REPLY_MAX_AGE_MINUTES * 60_000;
+
+  // ---- Chatwoot (support desk) --------------------------------------------------------------
+
+  const streamOf = (contactId) => `wa:${contactId}`;
+
+  /**
+   * Who this chat is, for Chatwoot. A verified link makes it the RentFlow customer's contact;
+   * otherwise a WhatsApp-only contact. A privacy id (LID) is never turned into a phone number.
+   */
+  async function subjectFor(contactId, now = new Date()) {
+    const full = await WhatsappContact.findById(contactId).select('+phone').lean();
+    if (!full) return null;
+    const address = openPhone(env, full.phone);
+    const phone = full.idKind === 'lid' ? null : address;
+    const linked = await linking.activeLinkFor(full, now).catch(() => null);
+    const user = linked?.user ?? null;
+    const label = phone ?? `WhatsApp private ID …${full.phoneLast4}`;
+    return {
+      localId: contactId,
+      customer: user?._id ?? null,
+      identifier: user ? `rf-user:${user._id}` : `rf-wa:${contactId}`,
+      name:
+        user?.fullName || (phone ? `WhatsApp ${phone}` : `WhatsApp contact …${full.phoneLast4}`),
+      ...(user ? { email: user.email } : phone ? { phone } : {}),
+      attributes: user
+        ? { rentflow_customer_id: String(user._id), rentflow_customer: user.fullName ?? '' }
+        : { whatsapp_id_kind: full.idKind === 'lid' ? 'privacy id (LID)' : 'phone' },
+      conversationAttributes: { whatsapp: label, linked: Boolean(user) },
+      labels: ['flo-ai', 'whatsapp'],
+      contactLine: phone ?? `${label} (WhatsApp hides this number)`,
+    };
+  }
+
+  /** Mirrors one queued WhatsApp message (Flo's or a notice) to Chatwoot as the Flo bot. */
+  async function mirrorOutgoing(contactId, job, text) {
+    if (!job?._id) return;
+    await chatwoot.bridge.enqueue({
+      key: `wa-out:${job._id}`,
+      stream: streamOf(contactId),
+      op: 'message',
+      data: { direction: 'outgoing', as: 'bot', origin: 'flo', jobId: String(job._id) },
+      text,
+      subject: await subjectFor(contactId),
+    });
+  }
+
+  async function recentTurns(contact, limit = 8) {
+    const turns = await WhatsappTurn.find({ contact: contact._id, epoch: contact.contextEpoch })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+    return turns.reverse();
+  }
+
+  async function languageFor(contact, text) {
+    const turns = await recentTurns(contact);
+    const userTexts = turns.filter((t) => t.role === 'user').map((t) => t.text);
+    return (
+      whatsappLanguagePreference([...userTexts, text]) ??
+      detectLanguage(text, detectLanguage(userTexts.at(-1) ?? '', 'en'))
+    );
+  }
+
+  /** Hands the chat to a person. Returns the reply job (confirmation or honest failure). */
+  async function handOver(contact, item, { trigger, reason, text }, now) {
+    const subject = await subjectFor(contact._id, now);
+    const language = await languageFor(contact, text);
+    const outcome = await chatwoot.requestHandoff(
+      {
+        stream: streamOf(contact._id),
+        subject,
+        trigger,
+        reason,
+        alert: {
+          customerName: subject?.customer ? subject.name : null,
+          contact: subject?.contactLine,
+        },
+      },
+      now,
+    );
+    await audit(
+      {
+        action: outcome.ok ? 'handoff_requested' : 'handoff_failed',
+        outcome: outcome.ok ? 'success' : 'failure',
+        reason: outcome.ok
+          ? outcome.already
+            ? 'ALREADY_ACTIVE'
+            : trigger.toUpperCase()
+          : outcome.reason,
+        contact: contact._id,
+        inbound: item._id,
+      },
+      now,
+    );
+    const message = !outcome.ok
+      ? handoffCopy('failed', language)
+      : outcome.already
+        ? handoffCopy('already', language)
+        : handoffCopy('confirmed', language);
+    return enqueueReply(contact._id, item, { text: message, kind: 'handoff' }, now);
+  }
+
+  /** Remembers customer messages (and people's replies) Flo did not answer, as context. */
+  async function rememberTurns(contact, rows, isPrivate) {
+    if (!rows.length) return;
+    await WhatsappTurn.create(
+      rows.map((r) => ({
+        contact: contact._id,
+        epoch: contact.contextEpoch,
+        role: r.role,
+        text: r.text.slice(0, 4000),
+        private: isPrivate,
+        human: Boolean(r.human),
+      })),
+    );
+  }
+
+  /** Chatwoot → WhatsApp: a person's reply, sent by n8n's paced sender like any reply. */
+  async function agentReply({ thread, text, chatwootMessageId, now = new Date() }) {
+    const contactId = thread.localId;
+    const contact = await WhatsappContact.findById(contactId).select('+phone').lean();
+    if (!contact) return { outcome: 'contact_gone' };
+    const to = openPhone(env, contact.phone);
+    if (!to) return { outcome: 'address_unavailable' };
+    const jobKey = `cw:${chatwootMessageId}`;
+    try {
+      await NotificationJob.create({
+        jobKey,
+        template: 'flo_reply',
+        templateVersion: '1',
+        channel: 'whatsapp',
+        recipient: null,
+        owner: 'n8n',
+        origin: 'conversation',
+        status: 'pending',
+        notBefore: now,
+        nextAttemptAt: now,
+        maxAttempts: 3,
+        idempotencyKey: `cw-${chatwootMessageId}`,
+        vars: {},
+        conversation: {
+          contact: contactId,
+          inbound: null,
+          seq: contact.latestSeq ?? 0,
+          kind: 'agent',
+          private: false,
+          expiresAt: new Date(now.getTime() + 24 * 3600_000),
+          chatwootMessageId,
+        },
+        secret: sealPayload(env, { to, text }),
+      });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      return { outcome: 'duplicate' };
+    }
+    const linked = await linking.activeLinkFor(contact, now).catch(() => null);
+    await rememberTurns(
+      contact,
+      [{ role: 'assistant', text: `[Shop team] ${text}`, human: true }],
+      Boolean(linked),
+    );
+    await audit({ action: 'agent_reply_queued', outcome: 'success', contact: contactId }, now);
+    return { outcome: 'queued' };
+  }
+
+  /**
+   * The administrator's handoff alert, through the same conversational sender (n8n → WAHA):
+   * replies are never held by proactive quiet hours, so alerts go out around the clock.
+   */
+  async function sendStaffAlert(text, { key }, now = new Date()) {
+    const to = env.SUPPORT_ALERT_WHATSAPP;
+    if (!to) return null;
+    const hash = phoneHash(env, to);
+    const contact = await WhatsappContact.findOneAndUpdate(
+      { phoneHash: hash },
+      {
+        $setOnInsert: {
+          phoneHash: hash,
+          phone: sealPhone(env, to),
+          phoneLast4: to.slice(-4),
+          idKind: 'phone',
+          firstSeenAt: now,
+        },
+      },
+      { upsert: true, returnDocument: 'after', projection: { phone: 0 } },
+    ).lean();
+    const jobKey = `alert:${key}`;
+    try {
+      return await NotificationJob.create({
+        jobKey,
+        template: 'flo_reply',
+        templateVersion: '1',
+        channel: 'whatsapp',
+        recipient: null,
+        owner: 'n8n',
+        origin: 'conversation',
+        status: 'pending',
+        notBefore: now,
+        nextAttemptAt: now,
+        maxAttempts: 3,
+        idempotencyKey: `alert-${key}`.slice(0, 120),
+        vars: {},
+        conversation: {
+          contact: contact._id,
+          inbound: null,
+          seq: contact.latestSeq ?? 0,
+          kind: 'staff_alert',
+          private: false,
+          expiresAt: new Date(now.getTime() + 6 * 3600_000),
+        },
+        secret: sealPayload(env, { to, text }),
+      });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      return NotificationJob.findOne({ jobKey }, { _id: 1 }).lean();
+    }
+  }
+
+  chatwoot.register('wa', { agentReply });
+  chatwoot.setAlertSender(sendStaffAlert);
 
   // ---- intake ----------------------------------------------------------------------------
 
@@ -202,6 +430,15 @@ export function createWhatsappService({ env, assistant }) {
       };
     }
     await WhatsappContact.updateOne({ _id: contact._id }, { $max: { latestSeq: seq } });
+    // Chatwoot: every stored customer message appears in the agents' inbox (queued; never blocks).
+    await chatwoot.bridge.enqueue({
+      key: `wa-in:${inbound._id}`,
+      stream: streamOf(contact._id),
+      op: 'message',
+      data: { direction: 'incoming', origin: 'customer' },
+      text: m.text,
+      subject: await subjectFor(contact._id, now),
+    });
     await audit(
       {
         action: 'inbound_accepted',
@@ -383,7 +620,7 @@ export function createWhatsappService({ env, assistant }) {
         origin: 'conversation',
         'conversation.contact': contactId,
         'conversation.seq': op({ $lt: inbound.seq }),
-        'conversation.kind': op({ $ne: 'optout_confirmation' }),
+        'conversation.kind': op({ $nin: ['optout_confirmation', 'agent', 'staff_alert'] }),
         status: op({ $in: ['pending', 'retry', 'deferred'] }),
       },
       {
@@ -412,6 +649,7 @@ export function createWhatsappService({ env, assistant }) {
       },
       now,
     );
+    await mirrorOutgoing(contactId, job, text);
     return job;
   }
 
@@ -462,9 +700,18 @@ export function createWhatsappService({ env, assistant }) {
         job = await reply(helpText({ linked: Boolean(linked), appBaseUrl: base }));
         break;
       case 'HUMAN':
-        job = await reply(
-          `I'm Flo, an AI assistant, and I can't transfer this chat. To reach the shop team, sign in on the website and use Messages: ${linkFor(base, '/account/messages')}`,
-        );
+        if (chatwoot.enabled) {
+          job = await handOver(
+            contact,
+            item,
+            { trigger: 'command', reason: 'Customer sent HUMAN', text: textOf(item) },
+            now,
+          );
+        } else {
+          job = await reply(
+            `I'm Flo, an AI assistant, and I can't transfer this chat. To reach the shop team, sign in on the website and use Messages: ${linkFor(base, '/account/messages')}`,
+          );
+        }
         break;
       case 'RESET':
         await WhatsappContact.updateOne(
@@ -638,6 +885,51 @@ export function createWhatsappService({ env, assistant }) {
       await finish(items, { status: 'ignored', reason: 'OPTED_OUT' });
       return;
     }
+    // Chatwoot: a person is handling this chat (Flo stays silent), or the customer needs one.
+    let history = [];
+    if (chatwoot.enabled) {
+      const stream = streamOf(contact._id);
+      history = (await recentTurns(contact)).map((t) => ({
+        role: t.role,
+        text: t.text,
+        escalated: t.escalated,
+      }));
+      const pause = await chatwoot.pauseState(stream, now);
+      if (pause.active) {
+        const linkedNow = await linking.activeLinkFor(contact, now);
+        await rememberTurns(contact, [{ role: 'user', text }], Boolean(linkedNow));
+        let job = null;
+        if (isHumanRequest(text) && (await chatwoot.store.remindOnce(stream, now))) {
+          job = await enqueueReply(
+            contact._id,
+            target,
+            { text: handoffCopy('already', await languageFor(contact, text)), kind: 'handoff' },
+            now,
+          );
+        }
+        await closeEarlier();
+        await finish([target], {
+          status: 'ignored',
+          reason: 'HUMAN_HANDOFF',
+          replyJob: job?._id ?? null,
+        });
+        return;
+      }
+      const trigger = handoffTrigger(text, history);
+      if (trigger) {
+        const linkedNow = await linking.activeLinkFor(contact, now);
+        await rememberTurns(contact, [{ role: 'user', text }], Boolean(linkedNow));
+        const job = await handOver(contact, target, { ...trigger, text }, now);
+        await closeEarlier();
+        await finish([target], {
+          status: 'answered',
+          reason: 'HANDOFF',
+          replyJob: job?._id ?? null,
+          linkedUser: linkedNow?.user?._id ?? null,
+        });
+        return;
+      }
+    }
     const linked = await linking.activeLinkFor(contact, now);
     const allowance = await takeAllowances(contact, linked, now);
     if (!allowance.ok) {
@@ -679,6 +971,7 @@ export function createWhatsappService({ env, assistant }) {
         history: await contextFor(contact, linked),
         summary: contact.summary,
         allowOpeningGreeting: !contact.introducedAt,
+        handoffAvailable: chatwoot.enabled,
         now,
         onAuthorizationFailure: (tool) =>
           audit(
@@ -735,11 +1028,19 @@ export function createWhatsappService({ env, assistant }) {
     }
 
     const isLinked = Boolean(linked);
+    // Flo suggested bringing in the team: offer it here (a yes hands over), and hand over at
+    // once when it is the second answer in a row that could not resolve the problem.
+    const escalated = chatwoot.enabled && Boolean(answer.response?.supportEscalation);
+    const escalateNow =
+      escalated && Boolean(history.findLast((h) => h.role === 'assistant')?.escalated);
     const replyText = formatWhatsappReply({
       response: answer.response,
       extras: answer.extras,
       appBaseUrl: base,
       linked: isLinked,
+      ...(escalated && {
+        escalationLine: escalateNow ? '' : handoffCopy('offer', answer.response?.language ?? 'en'),
+      }),
     });
     await WhatsappTurn.create([
       {
@@ -756,6 +1057,7 @@ export function createWhatsappService({ env, assistant }) {
         text: replyText.slice(0, 4000),
         digest: answerDigest(answer.response).slice(0, 800),
         private: isLinked,
+        escalated,
       },
     ]);
     const summary = await refreshSummary(contact, isLinked);
@@ -816,6 +1118,18 @@ export function createWhatsappService({ env, assistant }) {
       },
       now,
     );
+    if (escalateNow) {
+      await handOver(
+        contact,
+        target,
+        {
+          trigger: 'unresolved',
+          reason: `Flo could not resolve it: ${String(answer.response.supportEscalation.summary ?? '').slice(0, 200)}`,
+          text,
+        },
+        now,
+      );
+    }
     await closeEarlier();
     await finish([target], {
       status: 'answered',
