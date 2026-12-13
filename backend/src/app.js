@@ -18,6 +18,7 @@ import { createAiProvider } from './modules/ai/ai.routes.js';
 import { createAiConfigStore } from './modules/ai/aiConfig/aiConfig.service.js';
 import { createVendorAiProviders } from './modules/vendorAi/vendorAi.routes.js';
 import { createMessagingHub } from './modules/messaging/hub.js';
+import { createChatwootService, DISABLED_CHATWOOT } from './modules/chatwoot/chatwoot.service.js';
 import { ApiError } from './utils/ApiError.js';
 
 // Paths the SPA fallback must never answer: API, uploads (incl. private evidence) and
@@ -103,6 +104,8 @@ export function createApp(
     googleProvider = env.googleAuth?.enabled ? createGoogleProvider(env.googleAuth) : null,
     // Batch C: in-process fan-out for message live-update streams (single instance).
     messagingHub = createMessagingHub({ maxStreams: env.MESSAGING_MAX_STREAMS }),
+    // Chatwoot support desk (docs/CHATWOOT-INTEGRATION.md); a no-op unless CHATWOOT_ENABLED.
+    chatwoot = env.CHATWOOT_ENABLED ? createChatwootService({ env }) : DISABLED_CHATWOOT,
   } = {},
 ) {
   const app = express();
@@ -119,6 +122,7 @@ export function createApp(
   app.locals.vendorAiProviders = vendorAiProviders;
   app.locals.eventNotifier = eventNotifier;
   app.locals.messagingHub = messagingHub;
+  app.locals.chatwoot = chatwoot;
   app.disable('x-powered-by');
 
   app.use(requestId);
@@ -144,7 +148,12 @@ export function createApp(
       limit: '100kb',
       // Integration requests are signed over the exact bytes received.
       verify: (req, res, buf) => {
-        if (req.originalUrl.startsWith('/api/v1/integrations/')) req.rawBody = Buffer.from(buf);
+        if (
+          req.originalUrl.startsWith('/api/v1/integrations/') ||
+          req.originalUrl.startsWith('/api/v1/chatwoot/')
+        ) {
+          req.rawBody = Buffer.from(buf);
+        }
       },
     }),
   );
@@ -159,7 +168,10 @@ export function createApp(
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       // Service integrations have their own per-credential and failed-auth limits.
-      skip: (req) => env.isTest || req.originalUrl.startsWith('/api/v1/integrations/'),
+      skip: (req) =>
+        env.isTest ||
+        req.originalUrl.startsWith('/api/v1/integrations/') ||
+        req.originalUrl.startsWith('/api/v1/chatwoot/webhook/'),
       handler: (req, res, next) =>
         next(new ApiError(429, 'RATE_LIMITED', 'Too many requests, please try again later')),
     }),
@@ -177,6 +189,7 @@ export function createApp(
       eventNotifier,
       googleProvider,
       messagingHub,
+      chatwoot,
     }),
   );
 

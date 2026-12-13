@@ -144,6 +144,8 @@ export function createCustomerAiRoutes({ env, assistant }) {
         isRealAi: s.isRealAi,
         model: s.enabled ? s.model : null,
         maxMessageChars: env.AI_MAX_MESSAGE_CHARS,
+        // Chatwoot: a person can take over this chat ("Talk to a person").
+        liveSupport: Boolean(env.CHATWOOT_ENABLED),
       },
     });
   });
@@ -164,7 +166,11 @@ export function createCustomerAiRoutes({ env, assistant }) {
 
   router.get('/ai/conversations/:id', validate({ params: idParams }), async (req, res) => {
     const { conversation, messages } = await assistant.history(req.user, req.validated.params.id);
-    res.json({ conversation: conversationView(conversation), messages: messages.map(messageView) });
+    res.json({
+      conversation: conversationView(conversation),
+      messages: messages.map(messageView),
+      handoff: handoffView(await assistant.handoffState(conversation)),
+    });
   });
 
   router.delete('/ai/conversations/:id', validate({ params: idParams }), async (req, res) => {
@@ -328,11 +334,54 @@ export function createCustomerAiRoutes({ env, assistant }) {
       res.json({
         conversation: conversationView(conversation),
         messages: messages.map(messageView),
+        handoff: handoffView(await assistant.handoffState(conversation)),
+      });
+    },
+  );
+
+  // Chatwoot: "Talk to a person" — hands this conversation to the support team.
+  const handoffLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `ai-handoff:${req.user?._id ?? 'anonymous'}`,
+    skip: () => env.isTest,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'RATE_LIMITED', 'Too many requests. Wait a moment and try again.')),
+  });
+  router.post(
+    '/ai/conversations/:id/handoff',
+    handoffLimiter,
+    validate({
+      params: idParams,
+      body: z.strictObject({ language: z.enum(['en', 'ur', 'roman_ur']).optional() }),
+    }),
+    async (req, res) => {
+      const { conversation, messages } = await assistant.requestHuman(
+        req.user,
+        req.validated.params.id,
+        req.body,
+      );
+      res.json({
+        conversation: conversationView(conversation),
+        messages: messages.map(messageView),
+        handoff: handoffView(await assistant.handoffState(conversation)),
       });
     },
   );
 
   return router;
+}
+
+/** What the customer may know about a handoff (no staff identity, no internal reason). */
+export function handoffView(state) {
+  return {
+    available: Boolean(state?.available),
+    active: Boolean(state?.active),
+    until: state?.active ? state.until : null,
+    humanActive: Boolean(state?.humanActive),
+  };
 }
 
 // ---- vendor (configuration + aggregates only; never conversation content) ----------------------

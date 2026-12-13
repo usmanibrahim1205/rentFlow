@@ -401,6 +401,53 @@ const envSchema = z
     FLO_WHATSAPP_QUEUE_LIMIT: z.coerce.number().int().min(10).max(10_000).default(500),
     FLO_WHATSAPP_LINK_DAYS: z.coerce.number().int().min(1).max(365).default(180),
     FLO_WHATSAPP_PROPOSAL_TTL_MINUTES: z.coerce.number().int().min(15).max(240).default(60),
+
+    // Chatwoot support desk (docs/CHATWOOT-INTEGRATION.md). Off by default: nothing is
+    // mirrored, no webhook is accepted and Flo never hands over. A Chatwoot outage never
+    // blocks RentFlow: mirroring is queued (outbox) and retried.
+    CHATWOOT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    // The REST API, reached from the API container (internal, e.g. http://chatwoot-web:3000).
+    CHATWOOT_API_URL: optional(z.url()),
+    // The dashboard address agents open (links in alerts and the vendor portal).
+    CHATWOOT_PUBLIC_URL: optional(z.url()),
+    CHATWOOT_ACCOUNT_ID: z.coerce.number().int().min(1).default(1),
+    // Access token of the integration user (creates contacts, conversations, notes, labels).
+    CHATWOOT_API_TOKEN: optional(z.string().trim().min(16)),
+    // Access token of the "Flo" agent bot: Flo's messages are posted as the bot.
+    CHATWOOT_BOT_TOKEN: optional(z.string().trim().min(16)),
+    CHATWOOT_BRIDGE_USER_ID: z.coerce.number().int().min(1).optional(),
+    // Who a handoff is assigned to (a Chatwoot user id; empty = unassigned).
+    CHATWOOT_HANDOFF_ASSIGNEE_ID: z.coerce.number().int().min(1).optional(),
+    CHATWOOT_INBOX_WHATSAPP: z.coerce.number().int().min(1).optional(),
+    CHATWOOT_INBOX_WEB: z.coerce.number().int().min(1).optional(),
+    CHATWOOT_INBOX_SUPPORT: z.coerce.number().int().min(1).optional(),
+    // Per-inbox webhook secrets (Chatwoot signs every webhook with HMAC-SHA256).
+    CHATWOOT_WEBHOOK_SECRET_WHATSAPP: optional(z.string().trim().min(16)),
+    CHATWOOT_WEBHOOK_SECRET_WEB: optional(z.string().trim().min(16)),
+    CHATWOOT_WEBHOOK_SECRET_SUPPORT: optional(z.string().trim().min(16)),
+    CHATWOOT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(8000),
+    // Customer ↔ shop messages are answered in Chatwoot (the vendor portal links there
+    // instead of its own inbox). Off until the Chatwoot path is verified end to end; the
+    // messages are mirrored to Chatwoot either way.
+    CHATWOOT_VENDOR_MESSAGES: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    // Human handoff: Flo stays silent for this long after a handoff, and — once a person has
+    // replied — until this long after their latest reply (or until the conversation is
+    // resolved or handed back in Chatwoot).
+    FLO_HANDOFF_PAUSE_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
+    FLO_HANDOFF_HUMAN_WINDOW_MINUTES: z.coerce.number().int().min(5).max(10_080).default(720),
+    // The administrator's personal WhatsApp number for handoff alerts (E.164, server-side only).
+    SUPPORT_ALERT_WHATSAPP: optional(
+      z
+        .string()
+        .trim()
+        .regex(/^\+[1-9]\d{7,14}$/, 'Use E.164, e.g. +923001234567'),
+    ),
   })
   .superRefine((env, ctx) => {
     if (env.JWT_SECRET === env.CSRF_SECRET) {

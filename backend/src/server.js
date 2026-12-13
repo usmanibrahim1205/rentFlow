@@ -6,6 +6,7 @@ import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { assertProductionDependencySafety } from './config/dependencySafety.js';
 import { supportsTransactions } from './config/transactions.js';
 import { startAutomationWorker } from './modules/automation/runner.js';
+import { startChatwootWorker } from './modules/chatwoot/worker.js';
 import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
 
@@ -32,6 +33,7 @@ let app;
 let stopExpirySweeper = () => {};
 let stopOperationsSweeper = () => {};
 let stopAutomationWorker = () => {};
+let stopChatwootWorker = () => {};
 let shuttingDown = false;
 
 async function shutdown(reason, exitCode = 0) {
@@ -51,6 +53,7 @@ async function shutdown(reason, exitCode = 0) {
     stopExpirySweeper();
     stopOperationsSweeper();
     stopAutomationWorker();
+    stopChatwootWorker();
     if (server?.listening) {
       // Stop accepting new connections and let in-flight requests finish.
       await new Promise((resolve, reject) => {
@@ -139,6 +142,8 @@ async function start() {
     providers: app.locals.providers,
     notifier: app.locals.eventNotifier,
   });
+  // Chatwoot support desk: outbox delivery, Flo's automatic return, delivery states.
+  stopChatwootWorker = startChatwootWorker({ chatwoot: app.locals.chatwoot });
   stopOperationsSweeper = startOperationsSweeper({
     intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
   });

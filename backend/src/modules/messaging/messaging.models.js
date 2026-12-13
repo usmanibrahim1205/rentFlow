@@ -79,6 +79,10 @@ const messageSchema = new mongoose.Schema(
     body: { type: String, required: true, maxlength: MESSAGE_BODY_MAX },
     // Client-generated idempotency id: a retried send returns the stored message.
     clientId: { type: String, required: true, maxlength: 64 },
+    // Chatwoot: the desk message this is (a shop reply written there), and whether the
+    // customer's read receipt has been passed on.
+    chatwootMessageId: { type: Number, default: undefined },
+    chatwootRead: { type: Boolean, default: undefined },
     hidden: {
       at: { type: Date, default: null },
       by: { type: ObjectId, ref: 'User', default: null },

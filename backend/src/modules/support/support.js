@@ -330,10 +330,11 @@ function statusFilter(status) {
 
 // ---- routes -----------------------------------------------------------------------------------
 
-export function createCustomerSupportRoutes() {
+export function createCustomerSupportRoutes({ desk = null } = {}) {
   const router = Router();
   router.post('/support/issues', validate({ body: createSchema }), async (req, res) => {
     const doc = await supportService.create(req.user, req.body);
+    await desk?.mirrorIssue(doc, 'created').catch(() => null);
     res.status(201).json({ issue: customerIssueView(doc) });
   });
   router.get('/support/issues', validate({ query: listQuery }), async (req, res) => {
@@ -354,7 +355,7 @@ export function createCustomerSupportRoutes() {
   return router;
 }
 
-export function createVendorSupportRoutes() {
+export function createVendorSupportRoutes({ desk = null } = {}) {
   const router = Router();
   router.get('/support/issues', validate({ query: listQuery }), async (req, res) => {
     const { items, pagination } = await supportService.listForVendor(req.validated.query);
@@ -374,6 +375,7 @@ export function createVendorSupportRoutes() {
     validate({ params: referenceParam, body: respondSchema }),
     async (req, res) => {
       const doc = await supportService.respond(req.user, req.validated.params.reference, req.body);
+      await desk?.mirrorIssue(doc, 'responded').catch(() => null);
       res.json({ issue: vendorIssueView(doc) });
     },
   );
@@ -386,6 +388,7 @@ export function createVendorSupportRoutes() {
         req.validated.params.reference,
         req.body,
       );
+      await desk?.mirrorIssue(doc, 'status').catch(() => null);
       res.json({ issue: vendorIssueView(doc) });
     },
   );

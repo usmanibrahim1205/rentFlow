@@ -16,7 +16,7 @@ import { useLocation, useRouterState } from '@tanstack/react-router';
 import Link from '../../../components/ui/Link.jsx';
 import { returnLocation } from '../../../lib/routing.js';
 import AssistantAvatar from '../AssistantAvatar.jsx';
-import { AssistantMessage, ThinkingRow, UserBubble } from '../MessageParts.jsx';
+import { AssistantMessage, HandoffNotice, ThinkingRow, UserBubble } from '../MessageParts.jsx';
 import { useAssistantChat } from './AssistantChatContext.js';
 import { canRetry, friendlyError } from './useOutgoingMessage.js';
 
@@ -95,7 +95,10 @@ function Welcome({ onPick, disabled }) {
         I can help you find equipment, plan events and get rental guidance.
       </p>
       {!disabled && (
-        <ul className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left" aria-label="Conversation starters">
+        <ul
+          className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left"
+          aria-label="Conversation starters"
+        >
           {STARTERS.map(({ icon: Icon, ...starter }) => (
             <li key={starter.label}>
               <button
@@ -410,10 +413,16 @@ export default function AssistantChat() {
               }}
             />
           ))}
+          {chat.handoff?.active && (
+            <li>
+              <HandoffNotice handoff={chat.handoff} until={chat.handoffUntil} density="compact" />
+            </li>
+          )}
           {chat.pending && (
             <>
               <UserBubble text={chat.pending.text} status="sending" density="compact" />
-              <ThinkingRow density="compact" label="Flo is thinking…" />
+              {/* Flo is paused while the support team has the conversation. */}
+              {!chat.handoff?.active && <ThinkingRow density="compact" label="Flo is thinking…" />}
             </>
           )}
           {chat.failure && (

@@ -137,6 +137,10 @@ const turnSchema = new mongoose.Schema(
     digest: { type: String, maxlength: 800, default: '' },
     // Whether the turn contains account data (never used as context for another identity).
     private: { type: Boolean, default: false },
+    // Chatwoot handoff: Flo suggested bringing in the team in this answer.
+    escalated: { type: Boolean, default: false },
+    // Written by a person in Chatwoot (kept as context for Flo when it takes over again).
+    human: { type: Boolean, default: false },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
