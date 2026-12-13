@@ -271,7 +271,7 @@ function lastIndexOfPattern(text, pattern) {
  */
 export function bindingProblems(
   message,
-  { citedViews, quotes, rentals, extensionQuote, policy, budget, budgetCheck },
+  { citedViews, packages = [], quotes, rentals, extensionQuote, policy, budget, budgetCheck },
 ) {
   const problems = [];
   const kinds = { daily: new Set(), hourly: new Set(), deposit: new Set(), rent: new Set() };
@@ -302,6 +302,11 @@ export function bindingProblems(
         own(p.securityDeposit * q, view);
       }
     }
+  }
+  for (const p of packages) {
+    kinds.daily.add(p.indicativeDailyRateTotal);
+    kinds.rent.add(p.indicativeDailyRateTotal);
+    kinds.deposit.add(p.securityDepositTotal);
   }
   const quoteValues = new Set();
   for (const q of quotes) {
@@ -615,8 +620,19 @@ export async function groundResponse(
 
   const message = sanitizeText(a.message);
 
+  // Live finding (catalogue launch): a package returned by searchPackages is as verified as
+  // equipment. Models put its slug in `recommendations`; it becomes a view_package action
+  // and its totals may be quoted, instead of the whole answer being withheld.
+  const knownPackage = (slug) => verified.packages.get(String(slug).toLowerCase());
+  const recommendedPackages = new Set();
+
   const recommendations = a.recommendations
     .map((r) => {
+      const pkg = !known(r.equipment) && knownPackage(r.equipment);
+      if (pkg) {
+        recommendedPackages.add(pkg.package);
+        return null;
+      }
       const view = requireKnown(r.equipment, 'recommendations');
       return (
         view && {
@@ -795,7 +811,11 @@ export async function groundResponse(
   };
 
   const actions = [];
-  for (const action of a.actions) {
+  const requestedActions = [
+    ...a.actions,
+    ...[...recommendedPackages].map((slug) => ({ type: 'view_package', package: slug })),
+  ];
+  for (const action of requestedActions) {
     const out = { type: action.type, label: ACTION_LABELS[action.type], params: {} };
     if (['view_equipment', 'join_waitlist'].includes(action.type)) {
       const view = action.equipment ? known(action.equipment) : null;
@@ -924,12 +944,30 @@ export async function groundResponse(
     }
   }
   const citedSlugs = new Set(citedViews.map((c) => c.view.equipment));
+  // Packages this answer cites: recommended, linked, or named in the message. Their
+  // sums (as returned by searchPackages) are verified figures of the answer.
+  const lowerMessage = message.toLowerCase();
+  const citedPackages = [...verified.packages.values()].filter(
+    (p) =>
+      recommendedPackages.has(p.package) ||
+      actions.some((x) => x.params.package === p.package) ||
+      (p.name.length >= 4 && lowerMessage.includes(p.name.toLowerCase())),
+  );
+  const citedPackageSlugs = new Set(citedPackages.map((p) => p.package));
   const citedQuotes = [
     ...(bundle?.quote ? [bundle.quote] : []),
     ...verified.quotes.filter(
-      (q) => q.lines.length > 0 && q.lines.every((l) => citedSlugs.has(l.equipment)),
+      (q) =>
+        q.lines.length > 0 &&
+        q.lines.every(
+          (l) => citedSlugs.has(l.equipment) || (l.package && citedPackageSlugs.has(l.package)),
+        ),
     ),
   ];
+  for (const p of citedPackages) {
+    allowed.add(p.indicativeDailyRateTotal);
+    allowed.add(p.securityDepositTotal);
+  }
   for (const q of citedQuotes) collectNumbers({ totals: q.totals, lines: q.lines }, allowed);
   for (const ref of citedRefs) {
     const rental = verified.rentals.get(ref);
@@ -952,6 +990,7 @@ export async function groundResponse(
   problems.push(
     ...bindingProblems(message, {
       citedViews,
+      packages: citedPackages,
       quotes: [...citedQuotes, ...planQuotes],
       rentals: [...citedRefs].map((ref) => verified.rentals.get(ref)?.data).filter(Boolean),
       extensionQuote,
