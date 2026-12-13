@@ -37,6 +37,7 @@ import {
 import { getAutomationSettings, updateAutomationSettings } from './settings.js';
 import {
   activeDeliveryOwner,
+  CONTROL_ID,
   controlView,
   getDeliveryControl,
   HEALTH_STALE_MS,
@@ -118,8 +119,22 @@ export function createPreferenceRoutes({ authenticate, env }) {
       next(new ApiError(429, 'RATE_LIMITED', 'Too many requests. Please try again later.')),
   });
 
-  router.get('/me/preferences', (req, res) => {
-    res.json({ preferences: preferencesView(req.user) });
+  // WhatsApp delivery window shown with the preferences, so a customer knows that an
+  // update raised during quiet hours waits until they end (read from delivery control).
+  const whatsappSchedule = async () => {
+    const control = await AutomationControl.findById(CONTROL_ID, { quietHours: 1 }).lean();
+    const quiet = control?.quietHours;
+    return {
+      quietHours: quiet?.enabled
+        ? { start: quiet.start, end: quiet.end, timezone: quiet.timezone ?? 'Asia/Karachi' }
+        : null,
+    };
+  };
+
+  router.get('/me/preferences', async (req, res) => {
+    res.json({
+      preferences: { ...preferencesView(req.user), whatsappSchedule: await whatsappSchedule() },
+    });
   });
 
   router.put('/me/preferences', validate({ body: preferencesSchema }), async (req, res) => {
@@ -127,7 +142,9 @@ export function createPreferenceRoutes({ authenticate, env }) {
     // change is recorded (accountSecurity/phone.service.js).
     const { phone, notificationPreferences: prefs } = req.body;
     const user = await applyPreferences({ user: req.user, phone, prefs, ip: req.ip });
-    res.json({ preferences: preferencesView(user) });
+    res.json({
+      preferences: { ...preferencesView(user), whatsappSchedule: await whatsappSchedule() },
+    });
   });
 
   router.get('/me/consents', async (req, res) => {

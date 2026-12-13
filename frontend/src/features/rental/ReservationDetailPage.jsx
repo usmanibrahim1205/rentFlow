@@ -70,14 +70,14 @@ function Deadlines({ r }) {
 /** Equipment out with the customer vs returned, per line (no unit ids or asset codes). */
 function EquipmentStatus({ r }) {
   return (
-    <section aria-labelledby="your-rental-heading">
+    <section aria-labelledby="your-rental-heading" className="rf-panel">
       <h2 id="your-rental-heading" className="type-section">
         Your rental
       </h2>
       <p className="mt-1 text-sm text-ink-soft">
         Picked up {formatDateTime(r.lifecycle.checkedOutAt)}.
       </p>
-      <ul className="mt-3 divide-y divide-line border-y border-line text-sm">
+      <ul className="mt-3 divide-y divide-line border-t border-line text-sm">
         {r.lifecycle.lines.map((line, index) => (
           <li
             key={index}
@@ -197,7 +197,7 @@ export default function ReservationDetailPage() {
       )}
 
       {/* 1–3: status, next action, deadlines */}
-      <div className="mt-4 border-b border-line pb-6">
+      <div className="rf-panel mt-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="font-mono text-sm font-medium tracking-wide text-ink-soft break-all">
             {r.reference}
@@ -216,11 +216,11 @@ export default function ReservationDetailPage() {
         >
           {meta?.detail(r)}
         </p>
-        <div className="mt-6">
+        <div className="mt-5 rounded-xl bg-canvas px-4 py-3.5">
           <Deadlines r={r} />
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-5">
           {r.canExtend && (
             <a href="#extend" className={buttonClass('primary')}>
               <TimerReset aria-hidden="true" />
@@ -286,12 +286,12 @@ export default function ReservationDetailPage() {
         submit a new request.
       </ConfirmDialog>
 
-      <div className="grid gap-12 pt-8 lg:grid-cols-[minmax(0,1fr)_17rem] xl:gap-16">
-        <div className="min-w-0 space-y-12">
+      <div className="grid gap-5 pt-5 lg:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6">
+        <div className="min-w-0 space-y-5">
           {r.status === 'overdue' && (
             <p
               role="alert"
-              className="flex gap-2 border-l-2 border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+              className="flex gap-2 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
             >
               <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               This rental is overdue. Please return the equipment or contact the shop — overdue
@@ -306,7 +306,7 @@ export default function ReservationDetailPage() {
 
           {started && <CustomerExtension reservation={r} onDone={resource.setData} />}
 
-          <section aria-labelledby="price-heading">
+          <section aria-labelledby="price-heading" className="rf-panel">
             <h2 id="price-heading" className="type-section">
               Equipment and agreed price
             </h2>
@@ -320,7 +320,11 @@ export default function ReservationDetailPage() {
 
           {/* 6: money */}
           {hasMoney && (
-            <section id="charges" aria-labelledby="charges-heading" className="scroll-mt-24">
+            <section
+              id="charges"
+              aria-labelledby="charges-heading"
+              className="rf-panel scroll-mt-24"
+            >
               <h2 id="charges-heading" className="type-section">
                 Charges and deposit
               </h2>
@@ -331,7 +335,11 @@ export default function ReservationDetailPage() {
           )}
 
           {hasMoney && (
-            <section id="documents" aria-labelledby="documents-heading" className="scroll-mt-24">
+            <section
+              id="documents"
+              aria-labelledby="documents-heading"
+              className="rf-panel scroll-mt-24"
+            >
               <h2 id="documents-heading" className="type-section">
                 Invoices and receipts
               </h2>
@@ -348,7 +356,7 @@ export default function ReservationDetailPage() {
             </section>
           )}
 
-          <section aria-labelledby="activity-heading">
+          <section aria-labelledby="activity-heading" className="rf-panel">
             <h2 id="activity-heading" className="type-section">
               Rental activity
             </h2>
@@ -361,7 +369,7 @@ export default function ReservationDetailPage() {
           </section>
 
           {r.customerNotes && (
-            <section aria-labelledby="notes-heading">
+            <section aria-labelledby="notes-heading" className="rf-panel">
               <h2 id="notes-heading" className="type-section">
                 Your notes
               </h2>
@@ -373,7 +381,7 @@ export default function ReservationDetailPage() {
         {/* 5: progress (and the raw history) */}
         <aside
           aria-label="Progress"
-          className="rf-scrollbar-hidden min-w-0 space-y-10 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+          className="rf-scrollbar-hidden rf-panel min-w-0 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
         >
           <section aria-labelledby="progress-heading">
             <h2 id="progress-heading" className="type-overline text-muted">

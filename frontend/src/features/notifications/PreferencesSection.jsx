@@ -1,6 +1,7 @@
 import {
   Bell,
   CheckCircle2,
+  Clock,
   Mail,
   MessageCircle,
   Plus,
@@ -161,6 +162,31 @@ function PhoneVerification({ saved, onVerified }) {
         {busy === 'send' ? 'Sending…' : sent ? 'Send a new code' : 'Send code on WhatsApp'}
       </button>
     </div>
+  );
+}
+
+/** "21:00" → "9:00 pm" (the delivery window is shown in the customer's words). */
+function clockTime(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** Quiet hours hold WhatsApp rental updates; say so where consent is given. */
+function QuietHoursNote({ quietHours }) {
+  const zone = quietHours.timezone === 'Asia/Karachi' ? 'Pakistan time' : quietHours.timezone;
+  return (
+    <p className="mt-2 mb-1 flex gap-2 rounded-xl bg-sf-tint px-3 py-2.5 text-xs leading-5 text-ink-soft">
+      <Clock
+        aria-hidden="true"
+        strokeWidth={1.75}
+        className="mt-0.5 size-3.5 shrink-0 text-forest"
+      />
+      <span>
+        WhatsApp rental updates are not sent between {clockTime(quietHours.start)} and{' '}
+        {clockTime(quietHours.end)} ({zone}). An update raised during those hours arrives on
+        WhatsApp when they end; e-mail and in-app notifications are not delayed.
+      </span>
+    </p>
   );
 }
 
@@ -332,6 +358,9 @@ function PreferencesForm({ saved, version, onSaved }) {
             onChange={set('whatsappMarketing')}
           />
         </div>
+        {saved.whatsappSchedule?.quietHours && (
+          <QuietHoursNote quietHours={saved.whatsappSchedule.quietHours} />
+        )}
         <ConsentHistory version={version} />
       </fieldset>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">

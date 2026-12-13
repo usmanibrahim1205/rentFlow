@@ -43,6 +43,38 @@ afterAll(async () => {
   await ctx.cleanup();
 });
 
+describe('WhatsApp delivery window on the preferences', () => {
+  it('tells the customer when quiet hours hold WhatsApp updates', async () => {
+    const api = client(ctx.app);
+    await expectStatus(
+      api.post('/auth/register', {
+        fullName: 'Pat Window',
+        email: `window.${Date.now()}@example.test`,
+        password: PASSWORD,
+      }),
+      201,
+    );
+    const off = await expectStatus(api.get('/users/me/preferences'), 200);
+    expect(off.body.preferences.whatsappSchedule).toEqual({ quietHours: null });
+
+    await updateDeliveryControl(
+      { quietHours: { enabled: true, start: '21:00', end: '09:00' } },
+      { env: ctx.env },
+    );
+    const on = await expectStatus(api.get('/users/me/preferences'), 200);
+    expect(on.body.preferences.whatsappSchedule.quietHours).toEqual({
+      start: '21:00',
+      end: '09:00',
+      timezone: 'Asia/Karachi',
+    });
+    const saved = await expectStatus(
+      api.put('/users/me/preferences', { notificationPreferences: { emailUpdates: true } }),
+      200,
+    );
+    expect(saved.body.preferences.whatsappSchedule.quietHours.start).toBe('21:00');
+  });
+});
+
 const phoneFor = () => `+92300${String(1000000 + (++n % 8999999)).padStart(7, '0')}`;
 
 async function customer({ phone = phoneFor(), optIn = false } = {}) {

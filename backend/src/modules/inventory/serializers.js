@@ -99,11 +99,25 @@ export function vendorUnit(doc) {
 
 // ---- public catalogue ------------------------------------------------------
 
-export function publicCategory(doc, { equipmentCount } = {}) {
+/** Public cover image of a category ({ url, width, height, thumbUrl, thumbWidth }) or null. */
+function categoryCoverImage(doc, storage) {
+  const cover = doc.coverImage;
+  if (!storage || !cover?.key) return null;
+  return {
+    url: storage.urlFor(cover.key),
+    width: cover.width,
+    height: cover.height,
+    thumbUrl: cover.thumbKey ? storage.urlFor(cover.thumbKey) : null,
+    thumbWidth: cover.thumbKey ? cover.thumbWidth : null,
+  };
+}
+
+export function publicCategory(doc, { equipmentCount } = {}, storage = null) {
   return {
     name: doc.name,
     slug: doc.slug,
     description: doc.description,
+    coverImage: categoryCoverImage(doc, storage),
     ...(equipmentCount !== undefined && { equipmentCount }),
   };
 }
