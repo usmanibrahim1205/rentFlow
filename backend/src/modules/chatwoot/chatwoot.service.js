@@ -278,7 +278,12 @@ export function createChatwootService({
         const now = new Date();
         const channel = CHANNEL_OF[thread.kind];
         if (channel) {
-          await store.humanReplied({ stream: thread.stream, channel, conversationId }, now);
+          // A reply on a resolved conversation is a sign-off, not a takeover.
+          const takeover = payload.conversation?.status !== 'resolved';
+          await store.humanReplied(
+            { stream: thread.stream, channel, conversationId, takeover },
+            now,
+          );
         }
         const result = await handler.agentReply({
           thread,

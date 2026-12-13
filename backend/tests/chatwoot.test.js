@@ -501,9 +501,41 @@ describe('WhatsApp inbox', () => {
       200,
     );
     expect(res.body.outcome).toBe('flo_resumed');
+
+    // A sign-off sent after resolving is delivered, but does not pause Flo again.
+    const signOff = agentMessage(
+      1,
+      thread.conversationId,
+      'Thank you - Flo will take it from here',
+      {
+        conversation: { id: thread.conversationId, status: 'resolved' },
+      },
+    );
+    expect((await expectStatus(webhook('whatsapp', signOff), 200)).body.outcome).toBe('queued');
+    expect(
+      await NotificationJob.countDocuments({
+        'conversation.contact': contact._id,
+        'conversation.kind': 'agent',
+      }),
+    ).toBe(1);
+    expect(await FloHandoff.countDocuments({ stream: `wa:${contact._id}`, status: 'active' })).toBe(
+      0,
+    );
+
     const after = await whatsapp(phone, 'What is the daily price of a tripod?');
     expect(after.processed.status).toBe('answered');
     expect(after.reply).toBeTruthy();
+
+    // A reply on an open conversation is still a takeover.
+    const takeover = agentMessage(1, thread.conversationId, 'Let me check that for you', {
+      conversation: { id: thread.conversationId, status: 'open' },
+    });
+    await expectStatus(webhook('whatsapp', takeover), 200);
+    const paused = await FloHandoff.findOne({
+      stream: `wa:${contact._id}`,
+      status: 'active',
+    }).lean();
+    expect(paused.trigger).toBe('agent_takeover');
   });
 
   it('returns automatically after the pause, but not while a person is replying', async () => {
