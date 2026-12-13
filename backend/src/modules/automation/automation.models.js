@@ -300,8 +300,12 @@ const jobSchema = new mongoose.Schema(
         inbound: { type: ObjectId, ref: 'WhatsappInbound', default: null },
         // The newest inbound sequence number this reply answers: a newer message supersedes it.
         seq: { type: Number, required: true },
-        // reply | notice | optout_confirmation | link_status
+        // reply | notice | optout_confirmation | link_status | handoff
+        // Chatwoot: agent (a person's reply) | staff_alert (handoff alert to the administrator)
         kind: { type: String, default: 'reply' },
+        // The mirrored Chatwoot message, and the delivery state last reported to it.
+        chatwootMessageId: { type: Number, default: null },
+        chatwootState: { type: String, default: null },
         // Contains account information: sent only while the same link is still active.
         private: { type: Boolean, default: false },
         link: { type: ObjectId, ref: 'WhatsappLink', default: null },
