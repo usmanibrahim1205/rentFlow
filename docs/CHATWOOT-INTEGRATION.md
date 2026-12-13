@@ -149,7 +149,8 @@ Email:
 
 - **Inbound:** a Cloudflare Worker `rentflow-support-mail` (source in `deploy/chatwoot/email-worker/worker.js`).
   - Variables: `FORWARD_TO`, `RELAY_URL`, secret `RELAY_PASSWORD` (the value of `RAILS_INBOUND_EMAIL_PASSWORD` in Chatwoot's `.env`).
-  - The Email Routing rule for support@ uses the action "Send to a Worker".
+  - The Email Routing rules for support@ and reply@ use the action "Send to a Worker".
+  - **Subaddressing** is enabled in Email Routing settings. Chatwoot sends replies with a per-conversation `Reply-To: reply+<uuid>@rentflow.software`, and with subaddressing those reach the reply@ rule. The catch-all stays off.
   - Gmail still receives every message. Only mail addressed to support@ enters Chatwoot.
 - **Outbound:** Brevo SMTP relay (`set-smtp.sh`), with a separate SMTP key. This sets Chatwoot's global SMTP and the Email inbox's own SMTP. rentflow.software is already DKIM-authenticated with Brevo.
 
