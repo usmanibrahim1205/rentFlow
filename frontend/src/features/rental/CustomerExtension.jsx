@@ -65,7 +65,7 @@ function RequestCard({ request, reservation, onChanged }) {
   const open = OPEN_REQUEST.has(request.status);
 
   return (
-    <li className="rounded-2xl border border-line bg-surface p-4 text-sm" data-testid="extension-request">
+    <li className="rounded-xl border border-line bg-canvas p-4 text-sm" data-testid="extension-request">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium tabular-nums">
           Return at {formatDateTime(request.requestedEndAt)} PKT
@@ -247,7 +247,7 @@ export default function CustomerExtension({ reservation, onDone }) {
   }
 
   return (
-    <section id="extend" aria-labelledby="extension-heading" className="scroll-mt-24">
+    <section id="extend" aria-labelledby="extension-heading" className="rf-panel scroll-mt-24">
       <h2 id="extension-heading" className="type-section">
         Need it longer?
       </h2>

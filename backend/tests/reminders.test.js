@@ -104,6 +104,33 @@ describe('pickup reminders', () => {
   });
 });
 
+describe('held WhatsApp lifecycle updates', () => {
+  it('does not send a held "received" or "confirmed" WhatsApp once the rental has moved on', async () => {
+    const { id } = await confirmedRental(vendor, customer);
+    const doc = await Reservation.findById(id).lean();
+    const job = (template, channel) => ({ template, channel, reservation: doc._id, vars: {} });
+    // Confirmed: the request-received update is superseded, the confirmation is still current.
+    expect(await suppressionReason(job('reservation_received', 'whatsapp'))).toMatch(
+      /Superseded: reservation is confirmed/,
+    );
+    expect(await suppressionReason(job('reservation_confirmed', 'whatsapp'))).toBeNull();
+    // E-mail is sent at once and keeps its behaviour.
+    expect(await suppressionReason(job('reservation_received', 'email'))).toBeNull();
+
+    // Ready for pickup: the confirmation is superseded too (the ready update follows).
+    await Reservation.updateOne({ _id: doc._id }, { $set: { status: 'ready_for_pickup' } });
+    expect(await suppressionReason(job('reservation_confirmed', 'whatsapp'))).toMatch(
+      /Superseded: reservation is ready_for_pickup/,
+    );
+    expect(
+      await suppressionReason({
+        ...job('ready_for_pickup', 'whatsapp'),
+        vars: { startAt: doc.startAt },
+      }),
+    ).toBeNull();
+  });
+});
+
 describe('return reminders', () => {
   it('re-plans the return reminder when the rental is extended', async () => {
     const { id, reservation } = await checkedOutRental(vendor, customer, { hoursLeft: 23 });
