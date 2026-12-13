@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { NotificationJob } from '../src/modules/automation/automation.models.js';
 import { transferDeliveryOwner, updateDeliveryControl } from '../src/modules/automation/control.js';
@@ -524,12 +524,84 @@ describe('inbound intake', () => {
     await expectStatus(customer.api.delete('/customer/whatsapp/link'), 200);
   });
 
-  it('answers a public sender with an AI introduction, grounded in the catalogue', async () => {
+  it.each([
+    ['Hi', "Hey! I'm Flo. How can I help?"],
+    ['Hello 👋', 'Hey! How can I help you today?'],
+    ['Assalam o Alaikum', 'Wa Alaikum Assalam! Bataiye, kaise madad karun?'],
+    ['السلام علیکم', 'وعلیکم السلام! بتائیے، کیسے مدد کروں؟'],
+  ])('answers the opening greeting %s with one job and no Gemini call', async (input, expected) => {
+    const generate = vi.fn();
+    ai.use({ kind: 'mock', generate });
+    const { accepted, processed, reply } = await converse(newPhone(), input);
+    expect(reply).toBe(expected);
+    expect(generate).not.toHaveBeenCalled();
+    expect(await processMsg(accepted.inboundId)).toMatchObject({ duplicate: true });
+    expect(
+      await NotificationJob.countDocuments({ 'conversation.inbound': processed.inboundId }),
+    ).toBe(1);
+  });
+
+  it('keeps a detailed answer beyond the old prose limit', () => {
+    const message = 'Start with the sound system and a backup microphone. '.repeat(13).trim();
+    expect(formatWhatsappReply({ response: { message } })).toBe(message);
+  });
+
+  it('keeps verified website confirmation when a long reply reaches the transport limit', () => {
+    const appBaseUrl = 'https://rentflow.example.test';
+    const reply = formatWhatsappReply({
+      appBaseUrl,
+      linked: true,
+      response: { message: 'Aap ki rental request tayyar hai. '.repeat(80), language: 'roman_ur' },
+      extras: { proposal: { confirmable: true, id: 'draft-1' } },
+    });
+    expect(reply.length).toBeLessThanOrEqual(1600);
+    expect(reply).toContain('Abhi bheji nahi gayi');
+    expect(reply).toContain('Website par sign in');
+    expect(reply).toContain(`${appBaseUrl}/account/requests/draft-1`);
+  });
+
+  it('keeps context across language switches and answers standalone greetings and thanks once', async () => {
     const phone = newPhone();
-    const { processed, reply } = await converse(phone, `Do you have a camera for weddings?`);
+    await converse(phone, 'Hi');
+    const repeated = await converse(phone, 'Hi again');
+    expect(repeated.reply).toBe('How can I help?');
+    const exchanges = [
+      ['مجھے ایک کیمرا چاہیے۔', 'آپ کو کیمرا کس تاریخ کے لیے چاہیے؟', 'ur'],
+      [
+        'Wedding shoot ke liye weekend par chahiye.',
+        'Weekend ki kaunsi date ko camera chahiye?',
+        'roman_ur',
+      ],
+      ['اب سے اردو رسم الخط میں جواب دیں۔', 'ضرور، میں اردو میں جواب دوں گا۔', 'ur'],
+    ];
+    const generate = vi.fn();
+    generate.mockImplementation(({ turns, system }) => {
+      expect(system).toContain('An explicit request to use a language takes priority');
+      const index = exchanges.findIndex(([input]) => input === turns.at(-1).text);
+      const previousInput = index === 0 ? 'Hi again' : exchanges[index - 1][0];
+      expect(turns.at(-3)).toEqual({ role: 'user', text: previousInput });
+      if (index === 2) expect(system).toContain('Customer language preference: Urdu script.');
+      const [, message, language] = exchanges[index];
+      return respondWith({ message, language });
+    });
+    ai.use({ kind: 'mock', generate });
+    for (const [input, message] of exchanges) {
+      const { processed, reply } = await converse(phone, input);
+      expect(reply).toBe(message);
+      expect(
+        await NotificationJob.countDocuments({ 'conversation.inbound': processed.inboundId }),
+      ).toBe(1);
+    }
+    expect((await converse(phone, 'Thanks')).reply).toBe('کوئی بات نہیں!');
+    expect(generate).toHaveBeenCalledTimes(exchanges.length);
+  });
+
+  it('answers a first question directly with grounded catalogue information', async () => {
+    const phone = newPhone();
+    const { processed, reply } = await converse(phone, 'Hi, do you have a camera for weddings?');
     expect(processed.status).toBe('answered');
-    expect(reply).toMatch(/I'm Flo, RentFlow's AI assistant/);
-    expect(reply).toMatch(/not a person/);
+    expect(reply).toMatch(/camera/i);
+    expect(reply).not.toMatch(/^(Hi|Hello|Hey)\b|I am Flo|Send HELP/i);
     const job = await NotificationJob.findById(processed.replyJobId).lean();
     expect(job).toMatchObject({
       origin: 'conversation',
@@ -539,7 +611,7 @@ describe('inbound intake', () => {
     });
     // The second answer has no introduction.
     const second = await converse(phone, 'What about a tripod?');
-    expect(second.reply).not.toMatch(/I'm Flo/);
+    expect(second.reply).not.toMatch(/I am Flo/);
     // Inbound text is not kept on the inbound record once processed.
     const stored = await WhatsappInbound.findById(processed.inboundId).select('+body').lean();
     expect(stored.body).toBeUndefined();
@@ -952,8 +1024,7 @@ describe('event planner, rental requests, extensions and documents', () => {
       'Wedding on 28 December 2026 from 10:00 to 22:00 for 120 guests, indoor',
     );
     expect(reply).toMatch(/Event plan — estimate only, not a reservation/);
-    expect(reply).toMatch(/Total upfront: Rs/);
-    expect(reply).toMatch(/Refundable deposits: Rs/);
+    expect(reply).toMatch(/Rental Rs [\d,]+ \+ refundable deposits Rs [\d,]+ = Rs [\d,]+ upfront/);
     const contact = await contactOf(phone);
     const plan = await AiEventPlan.findOne({ waContact: contact._id }).lean();
     expect(plan).toMatchObject({ customer: null, channel: 'whatsapp' });
@@ -1054,7 +1125,6 @@ describe('event planner, rental requests, extensions and documents', () => {
       },
       appBaseUrl: 'https://rentflow.example.test',
       linked: true,
-      intro: false,
     });
     expect(text).toMatch(/not requested yet/);
     expect(text).toMatch(/shop must approve/);
@@ -1551,7 +1621,7 @@ describe('consent and conversational delivery policy', () => {
       createScriptedAiProvider([new AiProviderError('RATE_LIMITED', 'busy', { retryable: true })]),
     );
     const p2 = newPhone();
-    const failed = await converse(p2, 'hello?');
+    const failed = await converse(p2, 'Do you rent tripods?');
     expect(failed.processed.status).toBe('failed');
     expect(failed.reply).toMatch(/couldn't answer just now/);
     expect(

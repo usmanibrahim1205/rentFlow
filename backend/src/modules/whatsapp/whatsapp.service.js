@@ -678,6 +678,7 @@ export function createWhatsappService({ env, assistant }) {
         text,
         history: await contextFor(contact, linked),
         summary: contact.summary,
+        allowOpeningGreeting: !contact.introducedAt,
         now,
         onAuthorizationFailure: (tool) =>
           audit(
@@ -739,7 +740,6 @@ export function createWhatsappService({ env, assistant }) {
       extras: answer.extras,
       appBaseUrl: base,
       linked: isLinked,
-      intro: !contact.introducedAt,
     });
     await WhatsappTurn.create([
       {
