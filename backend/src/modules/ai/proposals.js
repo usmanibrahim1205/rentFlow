@@ -116,8 +116,27 @@ function billingOf(p) {
   return `${p.hours} hour${p.hours === 1 ? '' : 's'} (hourly rate)`;
 }
 
+/**
+ * Batch AI-1: the rental terms shown on the request card. Server-written facts about the
+ * existing lifecycle (never model text): shop approval, hold, deposit, cancellation window.
+ */
+export function rentalTerms({ holdMinutes = null } = {}) {
+  return [
+    'This is a rental REQUEST: the shop reviews and confirms it. It is not a confirmed booking until the shop approves it.',
+    holdMinutes
+      ? `After you submit, the equipment is held for ${holdMinutes} minutes while the shop reviews the request.`
+      : 'After you submit, the equipment is held while the shop reviews the request.',
+    'The security deposit is refundable after the equipment is returned and inspected.',
+    'You can cancel online until the rental starts. Late returns may incur late fees under the shop policy.',
+  ];
+}
+
 /** Customer-facing quotation (allowlisted fields of reservations.quote()). */
-export function quoteSnapshot(quote) {
+export function quoteSnapshot(quote, { storage = null, holdMinutes = null } = {}) {
+  const imageOf = (equipment) => {
+    const key = equipment?.images?.[0]?.key;
+    return key && storage ? storage.urlFor(key) : null;
+  };
   return {
     startAt: quote.startAt.toISOString(),
     endAt: quote.endAt.toISOString(),
@@ -127,6 +146,7 @@ export function quoteSnapshot(quote) {
     lines: quote.lines.map((line) => ({
       equipment: line.equipment.slug,
       name: String(line.equipment.name).slice(0, 120),
+      image: imageOf(line.equipment),
       package: line.package ? { slug: line.package.slug, name: line.package.name } : null,
       quantity: line.quantity,
       billing: billingOf(line.pricing),
@@ -152,6 +172,7 @@ export function quoteSnapshot(quote) {
       additionalCharges: [],
       totalPayable: quote.pricing.totalPayable,
     },
+    terms: rentalTerms({ holdMinutes }),
   };
 }
 
@@ -184,9 +205,84 @@ export function proposalView(doc, now = new Date()) {
 
 const newKey = () => `ai-proposal-${randomBytes(24).toString('hex')}`;
 
+const LIMITS = { equipment: { lines: 8, quantity: 20 }, package: { lines: 4, quantity: 10 } };
+const invalid = (path, message) => ApiError.validation([{ path, message }]);
+
+/**
+ * Applies customer edits to a proposal's selection (pure; throws 422 on misuse):
+ *   items / packages — new quantities for lines already in the proposal;
+ *   remove  — [{ kind, slug }] lines to drop (at least one line must remain);
+ *   add     — [{ kind, slug, quantity }] new lines (an existing line gets the extra quantity);
+ *   replace — { from: { kind: 'equipment', slug }, to, quantity? } swap one equipment line.
+ * Package components cannot be swapped individually (packages are fixed by the shop).
+ */
+export function applySelectionChanges(input, { items, packages, add, remove, replace } = {}) {
+  const lines = {
+    equipment: input.items.map((l) => ({ slug: l.equipment, quantity: l.quantity })),
+    package: input.packages.map((l) => ({ slug: l.package, quantity: l.quantity })),
+  };
+  const setQuantities = (kind, changes) => {
+    if (!changes) return;
+    const key = kind === 'equipment' ? 'equipment' : 'package';
+    for (const change of changes) {
+      const line = lines[kind].find((l) => l.slug === change[key]);
+      if (!line) throw invalid(key, 'Only items in this proposal can be changed');
+      line.quantity = change.quantity;
+    }
+  };
+  setQuantities('equipment', items);
+  setQuantities('package', packages);
+  for (const { kind, slug } of remove ?? []) {
+    const before = lines[kind].length;
+    lines[kind] = lines[kind].filter((l) => l.slug !== slug);
+    if (lines[kind].length === before) throw invalid('remove', 'That item is not in this request');
+  }
+  if (replace) {
+    const { from, to } = replace;
+    if (from.kind !== 'equipment') {
+      throw invalid(
+        'replace',
+        'A package is fixed by the shop: remove it or choose another package',
+      );
+    }
+    const index = lines.equipment.findIndex((l) => l.slug === from.slug);
+    if (index === -1) throw invalid('replace', 'That item is not in this request');
+    if (from.slug === to) throw invalid('replace', 'Choose a different item');
+    const quantity = replace.quantity ?? lines.equipment[index].quantity;
+    lines.equipment.splice(index, 1);
+    const existing = lines.equipment.find((l) => l.slug === to);
+    if (existing) existing.quantity += quantity;
+    else lines.equipment.splice(index, 0, { slug: to, quantity });
+  }
+  for (const { kind, slug, quantity } of add ?? []) {
+    const existing = lines[kind].find((l) => l.slug === slug);
+    if (existing) existing.quantity += quantity;
+    else lines[kind].push({ slug, quantity });
+  }
+  for (const kind of ['equipment', 'package']) {
+    if (lines[kind].length > LIMITS[kind].lines) {
+      throw invalid(kind, `A request can hold at most ${LIMITS[kind].lines} ${kind} lines`);
+    }
+    for (const l of lines[kind]) {
+      if (l.quantity > LIMITS[kind].quantity) {
+        throw invalid(kind, `At most ${LIMITS[kind].quantity} of one ${kind} per request`);
+      }
+    }
+  }
+  if (lines.equipment.length + lines.package.length === 0) {
+    throw invalid('remove', 'A request needs at least one item. Cancel the request instead.');
+  }
+  return {
+    ...input,
+    items: lines.equipment.map((l) => ({ equipment: l.slug, quantity: l.quantity })),
+    packages: lines.package.map((l) => ({ package: l.slug, quantity: l.quantity })),
+  };
+}
+
 // ---- service -------------------------------------------------------------------------------
 
-export function createProposalService({ reservations }) {
+export function createProposalService({ reservations, storage = null, holdMinutes = null }) {
+  const snapshotOf = (quote) => quoteSnapshot(quote, { storage, holdMinutes });
   const owned = async (user, id) => {
     if (!mongoose.isValidObjectId(id)) throw ApiError.notFound('Rental proposal not found');
     // Same 404 whether the proposal does not exist or belongs to someone else.
@@ -212,7 +308,7 @@ export function createProposalService({ reservations }) {
       packages: input.packages,
       customerNotes: input.customerNotes ?? '',
       quoteVersion: quote.quoteVersion,
-      quote: quoteSnapshot(quote),
+      quote: snapshotOf(quote),
       // A WhatsApp reply may wait for pacing or quiet hours, so its link stays valid longer
       // (bounded). Confirmation re-quotes and re-checks availability either way.
       expiresAt: new Date(
@@ -409,8 +505,13 @@ export function createProposalService({ reservations }) {
     return { proposal: updated, reservation, replayed };
   }
 
-  /** Change dates and/or quantities: a NEW proposal (needs its own confirmation). */
-  async function revise(user, id, { startAt, endAt, items, packages }) {
+  /**
+   * Change dates, quantities or the selection itself: a NEW proposal (needs its own
+   * confirmation). Batch AI-1 adds `add`, `remove` and `replace` (equipment substitution
+   * accepted by the customer) — the result is re-quoted in full (availability + price) by
+   * the same reservation service, so a change can never skip validation.
+   */
+  async function revise(user, id, { startAt, endAt, items, packages, add, remove, replace }) {
     const now = new Date();
     const doc = await owned(user, id);
     const status = effectiveStatus(doc, now);
@@ -419,28 +520,9 @@ export function createProposalService({ reservations }) {
         { status },
       ]);
     }
-    const input = inputOf(doc);
-    // Only quantities of the items already in the proposal can change here.
-    const pick = (current, changes, key) => {
-      if (!changes) return current;
-      const allowed = new Set(current.map((l) => l[key]));
-      for (const c of changes) {
-        if (!allowed.has(c[key])) {
-          throw ApiError.validation([
-            { path: key, message: 'Only items in this proposal can be changed' },
-          ]);
-        }
-      }
-      const byKey = new Map(changes.map((c) => [c[key], c.quantity]));
-      return current.map((l) => ({ ...l, quantity: byKey.get(l[key]) ?? l.quantity }));
-    };
-    const next = {
-      ...input,
-      startAt: startAt ?? input.startAt,
-      endAt: endAt ?? input.endAt,
-      items: pick(input.items, items, 'equipment'),
-      packages: pick(input.packages, packages, 'package'),
-    };
+    const next = applySelectionChanges(inputOf(doc), { items, packages, add, remove, replace });
+    next.startAt = startAt ?? next.startAt;
+    next.endAt = endAt ?? next.endAt;
     const quote = await reservations.quote(next, now);
     const created = await store(user, { conversation: doc.conversation, input: next, quote, now });
     // Without a conversation, `store` cannot supersede: do it explicitly.
@@ -453,13 +535,17 @@ export function createProposalService({ reservations }) {
 
   async function cancel(user, id) {
     const doc = await owned(user, id);
+    const now = new Date();
     const updated = await AiRentalProposal.findOneAndUpdate(
-      { _id: doc._id, status: op({ $in: ['proposed', 'unavailable'] }) },
+      {
+        _id: doc._id,
+        $or: [{ status: 'proposed', expiresAt: op({ $gt: now }) }, { status: 'unavailable' }],
+      },
       { $set: { status: 'cancelled' } },
       { returnDocument: 'after' },
     );
     if (!updated) {
-      const status = effectiveStatus(doc, new Date());
+      const status = effectiveStatus(await owned(user, id), now);
       throw new ApiError(409, 'PROPOSAL_NOT_OPEN', NOT_OPEN[status] ?? 'This proposal is closed.', [
         { status },
       ]);
