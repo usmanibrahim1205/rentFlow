@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ApiError } from '../../utils/ApiError.js';
 import { op, paginate } from '../../utils/query.js';
 import { runToolLoop } from '../ai/loop.js';
+import { pageContextInstruction, resolvePageContext } from './pageContext.js';
 import { AiProviderError } from '../ai/providers.js';
 import { collectNumbers, sanitizeText } from '../ai/responses.js';
 import { providerFailure } from '../ai/assistant.service.js';
@@ -495,6 +496,7 @@ export function createBusinessAssistantService({
       enabled: provider.kind !== 'disabled',
       isRealAi: provider.kind === 'gemini',
       maxMessageChars: env.AI_MAX_MESSAGE_CHARS,
+      supportsPageContext: true,
     };
   }
 
@@ -619,9 +621,11 @@ export function createBusinessAssistantService({
     auth = null,
     conversationId = null,
     executedReferences = new Set(),
+    page = null,
   }) {
     const ctx = createRequestContext({ user, env, now });
     ctx.executedReferences = executedReferences;
+    ctx.selectedReviewId = page?.reviewId;
     // What the staff member actually wrote (this message and earlier ones in the conversation):
     // free-text the customer will see, such as a rejection reason, must come from here.
     ctx.staffTexts = [
@@ -664,7 +668,7 @@ export function createBusinessAssistantService({
     };
     const outcome = await runToolLoop({
       provider,
-      system,
+      system: page ? system + pageContextInstruction(page.data) : system,
       turns,
       tools: businessToolDeclarations(),
       finalTool: 'respond',
@@ -680,7 +684,12 @@ export function createBusinessAssistantService({
     return { ...outcome, ctx };
   }
 
-  async function sendMessage(user, id, { text }, { signal, now = new Date(), auth = null } = {}) {
+  async function sendMessage(
+    user,
+    id,
+    { text, pageContext },
+    { signal, now = new Date(), auth = null } = {},
+  ) {
     if (provider.kind === 'disabled') {
       throw new ApiError(
         503,
@@ -689,6 +698,7 @@ export function createBusinessAssistantService({
       );
     }
     await getOwned(user, id);
+    const page = await resolvePageContext(pageContext, user);
     const log = await reserveUsage({
       user,
       feature: 'business_assistant',
@@ -719,6 +729,7 @@ export function createBusinessAssistantService({
         auth,
         conversationId: conversation._id,
         executedReferences,
+        page,
       });
     } catch (error) {
       const code = error instanceof AiProviderError ? error.code : 'INTERNAL_ERROR';

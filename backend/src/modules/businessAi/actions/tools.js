@@ -404,7 +404,7 @@ const TOOLS = [
   {
     name: 'prepareReviewReply',
     description:
-      'Prepare a card to PUBLISH a reply to an existing customer review. Identify the review (customer, equipment, rating, a phrase, or rental reference). Without reply it returns the review text so you can draft a professional reply from it.',
+      'Prepare a card to PUBLISH a reply to an existing customer review. Identify the review (customer, equipment, rating, a phrase, rental reference, or selectedReview for the verified current review). Without reply it returns the review text so you can draft a professional reply from it.',
     parameters: {
       type: 'object',
       properties: {
@@ -413,6 +413,10 @@ const TOOLS = [
         rating: s('integer', 'Star rating 1-5'),
         contains: s('string', 'A phrase from the review'),
         reference: s('string', 'Rental reference of the review'),
+        selectedReview: s(
+          'boolean',
+          'Use the verified current review when there is no other selector',
+        ),
         reply: s('string', 'The reply to publish'),
       },
     },
@@ -422,10 +426,17 @@ const TOOLS = [
       rating: z.number().int().min(1).max(5).optional(),
       contains: TEXT(60).optional(),
       reference: REFERENCE.optional(),
+      selectedReview: z.boolean().optional(),
       reply: TEXT(1500).optional(),
     }),
     kind: () => 'reply_review',
-    args: ({ reply, ...review }) => ({ review, reply }),
+    args: ({ reply, selectedReview, ...review }, ctx) => ({
+      review:
+        selectedReview && Object.keys(review).length === 0 && ctx.selectedReviewId
+          ? { id: ctx.selectedReviewId }
+          : review,
+      reply,
+    }),
   },
 ];
 
@@ -518,7 +529,7 @@ const prepareTools = TOOLS.map((t) => ({
       return toolError('ACTIONS_UNAVAILABLE', 'Actions are not available in this context.');
     const refused = t.guard?.(args, ctx);
     if (refused) return { ok: true, data: modelView(refused) };
-    const outcome = await ctx.actions.prepare(t.kind(args), t.args(args));
+    const outcome = await ctx.actions.prepare(t.kind(args), t.args(args, ctx));
     ctx.remember({ topic: 'action' });
     return { ok: true, data: modelView(outcome) };
   },
@@ -597,6 +608,7 @@ const preparationStatusTool = {
         reference: doc.reference,
         customer: dataText(doc.customerSnapshot?.fullName, 60),
         pickup: pkt(doc.startAt),
+        readyForPickup: doc.status === 'ready_for_pickup',
         preparedUnits: prepared,
         totalUnits: rows.length,
         unprepared: rows
