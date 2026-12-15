@@ -30,6 +30,30 @@ export const BACKUP_FORMAT = 'rentflow-backup/1';
 export const UPLOAD_AREAS = Object.freeze(['equipment', 'evidence']);
 const { EJSON } = mongoose.mongo.BSON;
 const BATCH = 500;
+const RESTORE_CONCURRENCY = 6;
+
+/**
+ * Runs `task` over `items`, at most `limit` at a time. After the first failure no new item is
+ * started; the ones already running are awaited (so nothing keeps writing after the restore
+ * has reported its error) and the first error is thrown.
+ */
+async function eachLimited(items, limit, task) {
+  let next = 0;
+  let failure = null;
+  const worker = async () => {
+    while (!failure && next < items.length) {
+      const item = items[next];
+      next += 1;
+      try {
+        await task(item);
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (failure) throw failure;
+}
 // Outbox states that could still lead to an external message.
 const DELIVERABLE = ['pending', 'retry', 'processing'];
 export const HELD_REASON = 'restored_from_backup: held so a restored copy sends nothing';
@@ -179,8 +203,12 @@ export async function restoreBackup({ db, uploadDir, fromDir, holdDelivery = tru
     }
   }
 
+  // Collections are independent, so they are restored a few at a time: each one's inserts and
+  // index build wait on the server (journal commits, index-build slots), and doing them one
+  // after another made a restore as slow as the SUM of those waits. On a busy server (e.g. a
+  // shared test server) that sum exceeded 20 s; concurrently it is close to the slowest one.
   const restored = {};
-  for (const c of manifest.collections) {
+  await eachLimited(manifest.collections, RESTORE_CONCURRENCY, async (c) => {
     const collection = db.collection(c.name);
     let batch = [];
     let count = 0;
@@ -204,9 +232,11 @@ export async function restoreBackup({ db, uploadDir, fromDir, holdDelivery = tru
       .map(({ v, ns, ...spec }) => spec)
       .filter((spec) => spec.name !== '_id_');
     if (specs.length) await collection.createIndexes(specs);
-    restored[c.name] = count;
     if (count !== c.count) throw new Error(`${c.name}: restored ${count}, expected ${c.count}`);
-  }
+    restored[c.name] = count;
+  });
+  // Same key order as the manifest (callers and tests compare it as a whole).
+  const ordered = Object.fromEntries(manifest.collections.map((c) => [c.name, restored[c.name]]));
 
   for (const area of UPLOAD_AREAS) {
     const target = path.join(uploadDir, area);
@@ -233,5 +263,5 @@ export async function restoreBackup({ db, uploadDir, fromDir, holdDelivery = tru
     heldJobs = result.modifiedCount;
   }
 
-  return { manifest, restored, heldJobs };
+  return { manifest, restored: ordered, heldJobs };
 }
