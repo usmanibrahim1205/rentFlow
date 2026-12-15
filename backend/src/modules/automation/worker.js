@@ -329,6 +329,11 @@ export async function suppressionReason(job, now = new Date()) {
   }
   // Batch E: a Flo WhatsApp reply (stale, superseded, opted out, link revoked…).
   if (job.origin === 'conversation') return conversationBlock(job, now);
+  // Batch AI-4: a held daily briefing is only sent on its own day, to the configured recipient.
+  if (job.template === 'vendor_daily_briefing') {
+    const { briefingSuppression } = await import('../businessAi/intelligence/delivery.js');
+    return briefingSuppression(job, now);
+  }
   if (job.template === 'waitlist_available') {
     const entry = await WaitlistEntry.findById(job.waitlistEntry, {
       status: 1,
@@ -468,6 +473,25 @@ export async function prepareMessage(job, env, { control, now } = {}) {
   if (!user || user.status !== 'active') return { suppress: 'Recipient account is not active' };
   if (control?.channels?.[job.channel]?.enabled === false) {
     return { suppress: `The ${job.channel} channel is switched off` };
+  }
+  // Batch AI-4: the daily briefing goes to the configured STAFF recipient (its own consent rule:
+  // explicitly configured + WhatsApp-verified phone), never to customers.
+  if (job.template === 'vendor_daily_briefing') {
+    if (user.role !== 'vendor' || job.channel !== 'whatsapp')
+      return { suppress: 'Briefings go only to staff over WhatsApp' };
+    if (!user.phone || !user.phoneVerifiedAt)
+      return { suppress: 'The recipient has no verified WhatsApp number' };
+    if (await isSuppressedAddress('whatsapp', user.phone))
+      return { suppress: 'The address is on the suppression list (bounce or complaint)' };
+    const content = render(job.template, job.vars, {
+      recipientName: user.fullName,
+      appBaseUrl: env.APP_BASE_URL,
+    });
+    return {
+      user,
+      addressHash: addressHash('whatsapp', user.phone),
+      message: { to: user.phone, subject: content.subject, text: content.whatsapp },
+    };
   }
   // n8n-dispatched messages: the n8n side's channel availability is governed by
   // the delivery control, not by the Express provider configuration.

@@ -26,6 +26,13 @@ import { createPortalRoutes } from '../../modules/portals/portal.routes.js';
 import { createCustomerAiRoutes, createVendorAiRoutes } from '../../modules/ai/ai.routes.js';
 import { createAssistantService } from '../../modules/ai/assistant.service.js';
 import { createVendorAiConfigRoutes } from '../../modules/ai/aiConfig/aiConfig.routes.js';
+import { createBusinessAiRoutes } from '../../modules/businessAi/businessAi.routes.js';
+import { createBusinessAssistantService } from '../../modules/businessAi/service.js';
+import { createBriefingService } from '../../modules/businessAi/intelligence/briefing.js';
+import { createInventoryInsightService } from '../../modules/businessAi/intelligence/inventory.js';
+import { createBusinessIntelligenceRoutes } from '../../modules/businessAi/intelligence/intelligence.routes.js';
+import { configureBusinessIntelligence } from '../../modules/businessAi/intelligence/runtime.js';
+import { createBusinessMockProvider } from '../../modules/businessAi/businessMock.js';
 import { createVendorAiRoutes as createVendorIntelligenceRoutes } from '../../modules/vendorAi/vendorAi.routes.js';
 import {
   createCustomerSupportRoutes,
@@ -65,6 +72,7 @@ export function createApiV1Router(
     providers,
     aiProvider,
     vendorAiProviders,
+    businessAiProvider,
     aiConfig,
     eventNotifier = null,
     googleProvider = null,
@@ -165,6 +173,32 @@ export function createApiV1Router(
   vendor.use(createVendorAutomationRoutes({ env, providers }));
   vendor.use('/ai', aiFresh);
   vendor.use(createVendorAiRoutes({ env, assistant }));
+  // Batch AI-2: Flo for Business — the same configured provider as the vendor AI features
+  // (System Settings → AI configuration); its own read-only tools, conversations and rules.
+  vendor.use('/business-ai', aiFresh);
+  const businessProvider =
+    businessAiProvider ??
+    (env.AI_PROVIDER === 'mock' && !env.isProduction
+      ? createBusinessMockProvider()
+      : vendorAiProviders.text);
+  // Batch AI-4: cached daily briefing + inventory insights (same provider), also reached by
+  // the scheduled reminder run for the daily WhatsApp briefing.
+  const intelligence = configureBusinessIntelligence({
+    env,
+    briefing: createBriefingService({ env, provider: businessProvider }),
+    inventory: createInventoryInsightService({ env, provider: businessProvider }),
+  });
+  vendor.use(createBusinessIntelligenceRoutes({ env, ...intelligence }));
+  vendor.use(
+    createBusinessAiRoutes({
+      env,
+      service: createBusinessAssistantService({
+        env,
+        provider: businessProvider,
+        imageStorage,
+      }),
+    }),
+  );
   // System Settings → AI configuration (vendor administrators only; masked status).
   if (aiConfig) vendor.use(createVendorAiConfigRoutes({ env, store: aiConfig }));
   vendor.use(createVendorSupportRoutes({ desk }));

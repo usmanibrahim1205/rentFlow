@@ -98,6 +98,8 @@ export function createApp(
     aiProvider = createAiProvider(env, { store: aiConfig }),
     // Vendor AI providers (text + image analysis), following aiConfig.
     vendorAiProviders = createVendorAiProviders(env, { store: aiConfig }),
+    // Batch AI-2: Flo for Business provider override (tests); default follows vendorAiProviders.
+    businessAiProvider,
     // Best-effort {eventId, type} push to n8n's event-intake webhook (null = none).
     eventNotifier = createEventNotifier(env),
     // Google sign-in adapter (Batch A); null while GOOGLE_CLIENT_ID/SECRET are unset.
@@ -185,6 +187,7 @@ export function createApp(
       providers,
       aiProvider,
       vendorAiProviders,
+      businessAiProvider,
       aiConfig,
       eventNotifier,
       googleProvider,
