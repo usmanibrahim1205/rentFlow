@@ -1,5 +1,18 @@
-import { CalendarClock, Check, CircleSlash, Minus, PackageCheck, Plus, X } from 'lucide-react';
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  CircleSlash,
+  Minus,
+  PackageCheck,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  ScrollText,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from '../../components/ui/Link.jsx';
 import Button from '../../components/ui/Button.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
@@ -13,6 +26,7 @@ import {
 import { linkTo } from '../../lib/routing.js';
 import { localInputToIso, toLocalInput } from '../../lib/time.js';
 import QuoteSummary, { AvailabilityLine } from '../rental/QuoteSummary.jsx';
+import ProductImage from '../catalog/ProductImage.jsx';
 import { proposalApi } from './assistant.api.js';
 import { publishProposal, useProposalState } from './chat/conversationLifecycle.js';
 
@@ -51,11 +65,18 @@ function ProposalLines({ proposal }) {
   return (
     <ul className="divide-y divide-linen" aria-label="Selected equipment">
       {proposal.lines.map((line, index) => (
-        <li
-          key={`${line.equipment}-${index}`}
-          className="flex items-start justify-between gap-3 py-2"
-        >
-          <div className="min-w-0">
+        <li key={`${line.equipment}-${index}`} className="flex items-start gap-3 py-2">
+          {/* Batch AI-1: catalogue photo (server-resolved URL; placeholder when none). */}
+          {'image' in line && (
+            <ProductImage
+              image={line.image ? { url: line.image } : null}
+              alt=""
+              ratio="aspect-square"
+              sizes="48px"
+              className="w-12 shrink-0 rounded-lg"
+            />
+          )}
+          <div className="min-w-0 flex-1">
             <Link
               to={`/equipment/${line.equipment}`}
               className="font-semibold break-words text-ink underline-offset-4 hover:underline"
@@ -139,33 +160,57 @@ function ChangeQuantity({ proposal, busy, onSubmit, onCancel }) {
   const max = (row) => (row.kind === 'package' ? 10 : 20);
   const set = (key, quantity) =>
     setRows((list) => list.map((r) => (r.key === key ? { ...r, quantity } : r)));
-  const changed = rows.some((r, i) => r.quantity !== initial[i].quantity);
+  // Batch AI-1: a line can be removed (at least one must stay; the server re-quotes).
+  const live = rows.filter((r) => !r.removed);
+  const toggleRemove = (key) =>
+    setRows((list) => list.map((r) => (r.key === key ? { ...r, removed: !r.removed } : r)));
+  const changed = rows.some((r, i) => r.removed || r.quantity !== initial[i].quantity);
   return (
     <form
       className="mt-3 space-y-2 rounded-lg border border-linen bg-porcelain p-3"
       aria-label="Change quantities"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!changed) return;
+        if (!changed || live.length === 0) return;
         const pick = (kind, field) =>
           rows
-            .filter((r) => r.kind === kind)
+            .filter((r) => r.kind === kind && !r.removed)
             .map((r) => ({ [field]: r.key, quantity: r.quantity }));
+        const removed = rows.filter((r) => r.removed).map((r) => ({ kind: r.kind, slug: r.key }));
+        const items = pick('equipment', 'equipment');
+        const packages = pick('package', 'package');
         onSubmit({
-          ...(proposal.items.length && { items: pick('equipment', 'equipment') }),
-          ...(proposal.packages.length && { packages: pick('package', 'package') }),
+          ...(items.length > 0 && { items }),
+          ...(packages.length > 0 && { packages }),
+          ...(removed.length > 0 && { remove: removed }),
         });
       }}
     >
       {rows.map((row) => (
         <div key={row.key} className="flex items-center justify-between gap-3">
-          <span className="min-w-0 truncate text-sm text-ink">{nameOf(row)}</span>
+          <span
+            className={`min-w-0 truncate text-sm ${row.removed ? 'text-muted line-through' : 'text-ink'}`}
+          >
+            {nameOf(row)}
+          </span>
           <span className="inline-flex items-center gap-1">
+            {rows.length > 1 && (
+              <button
+                type="button"
+                className="mr-1 inline-flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold text-ink-soft hover:bg-sf-hover disabled:opacity-40"
+                aria-pressed={Boolean(row.removed)}
+                aria-label={`${row.removed ? 'Keep' : 'Remove'} ${nameOf(row)}`}
+                disabled={!row.removed && live.length <= 1}
+                onClick={() => toggleRemove(row.key)}
+              >
+                {row.removed ? 'Keep' : 'Remove'}
+              </button>
+            )}
             <button
               type="button"
               className="inline-flex size-9 items-center justify-center rounded-md border border-linen bg-white text-ink disabled:opacity-40"
               aria-label={`Decrease quantity of ${nameOf(row)}`}
-              disabled={row.quantity <= 1}
+              disabled={row.removed || row.quantity <= 1}
               onClick={() => set(row.key, row.quantity - 1)}
             >
               <Minus aria-hidden="true" className="size-3.5" />
@@ -180,7 +225,7 @@ function ChangeQuantity({ proposal, busy, onSubmit, onCancel }) {
               type="button"
               className="inline-flex size-9 items-center justify-center rounded-md border border-linen bg-white text-ink disabled:opacity-40"
               aria-label={`Increase quantity of ${nameOf(row)}`}
-              disabled={row.quantity >= max(row)}
+              disabled={row.removed || row.quantity >= max(row)}
               onClick={() => set(row.key, row.quantity + 1)}
             >
               <Plus aria-hidden="true" className="size-3.5" />
@@ -189,7 +234,7 @@ function ChangeQuantity({ proposal, busy, onSubmit, onCancel }) {
         </div>
       ))}
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button type="submit" size="sm" loading={busy} disabled={!changed}>
+        <Button type="submit" size="sm" loading={busy} disabled={!changed || live.length === 0}>
           Check new quantity
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
@@ -238,13 +283,19 @@ export function RentalSubmitted({ reservation }) {
  */
 export function RentalProposalCard({ proposal: initial, nested = false, onBusyChange }) {
   const live = useProposalState(initial?.id);
-  const proposal = live?.proposal ?? initial;
+  // A substitution accepted on another card supersedes this one (`superseded` flag).
+  const proposal =
+    live?.proposal ??
+    (live?.superseded && initial
+      ? { ...initial, status: 'superseded', confirmable: false }
+      : initial);
+  const queryClient = useQueryClient();
   const submission = live?.submission ?? null;
   // Live changes from this page, else the latest terms the server reported with the history.
   const replacedBy =
     live?.replacedBy ?? (initial?.replacement?.id && !nested ? initial.replacement : null);
   const notice = live?.notice ?? null;
-  const [mode, setMode] = useState('view'); // view | dates | quantity
+  const [mode, setMode] = useState('view'); // view | edit | dates | quantity
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
 
@@ -294,6 +345,11 @@ export function RentalProposalCard({ proposal: initial, nested = false, onBusyCh
     run('confirm', async () => {
       const result = await proposalApi.confirm(proposal.id, proposal.quoteVersion);
       publishProposal(proposal.id, { proposal: result.proposal, submission: result.reservation });
+      // My Rentals (and any open reservation page) shows the new request at once.
+      queryClient?.invalidateQueries({
+        predicate: (q) =>
+          q.queryKey[0] === 'resource' && q.queryKey.some((k) => /reservation/i.test(String(k))),
+      });
     });
   const revise = (body) =>
     run('revise', async () => {
@@ -362,6 +418,23 @@ export function RentalProposalCard({ proposal: initial, nested = false, onBusyCh
             Calculated by RentFlow’s pricing service. No taxes, discounts or booking fees apply; the
             deposit is refundable after return and inspection.
           </p>
+          {Array.isArray(proposal.terms) && proposal.terms.length > 0 && (
+            <details className="group mt-2 rounded-lg border border-linen bg-porcelain px-3 py-2 text-xs">
+              <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1.5 font-semibold text-ink [&::-webkit-details-marker]:hidden">
+                <ScrollText aria-hidden="true" className="size-3.5 text-forest" />
+                Rental terms
+                <ChevronDown
+                  aria-hidden="true"
+                  className="ml-auto size-3.5 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                />
+              </summary>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-ink-soft">
+                {proposal.terms.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
 
         {notice && (
@@ -396,18 +469,11 @@ export function RentalProposalCard({ proposal: initial, nested = false, onBusyCh
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => setMode('dates')}
+                icon={PencilLine}
+                onClick={() => setMode('edit')}
                 disabled={Boolean(busy)}
               >
-                Change dates
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setMode('quantity')}
-                disabled={Boolean(busy)}
-              >
-                Change quantity
+                Edit request
               </Button>
               <Button
                 size="sm"
@@ -421,6 +487,50 @@ export function RentalProposalCard({ proposal: initial, nested = false, onBusyCh
               </Button>
             </div>
           </>
+        )}
+        {proposal.confirmable && mode === 'edit' && (
+          <div
+            className="mt-3 rounded-lg border border-linen bg-porcelain p-3"
+            role="group"
+            aria-label="Edit request"
+          >
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setMode('quantity')}>
+                Change quantity
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setMode('dates')}>
+                Change dates
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setMode('view')}>
+                Back
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-ink-soft">
+              To add, remove or swap equipment, just tell Flo — for example “add a tripod” or “swap
+              the camera for something cheaper”.
+            </p>
+          </div>
+        )}
+        {proposal.status === 'expired' && mode === 'view' && !reservation && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <p className="text-xs text-ink-soft">
+              Prices and availability are only held on this card for a short time.
+            </p>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={RefreshCw}
+              loading={busy === 'revise'}
+              onClick={() =>
+                revise({
+                  startAt: new Date(proposal.startAt).toISOString(),
+                  endAt: new Date(proposal.endAt).toISOString(),
+                })
+              }
+            >
+              Check again
+            </Button>
+          </div>
         )}
         {proposal.status === 'unavailable' && mode === 'view' && (
           <div className="mt-3 flex flex-wrap gap-2">

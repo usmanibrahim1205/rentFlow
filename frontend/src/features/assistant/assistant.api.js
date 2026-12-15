@@ -27,6 +27,17 @@ export const proposalApi = {
 };
 
 /**
+ * Batch AI-1: rental actions Flo prepared (cancel, extension request, revised extension
+ * terms). Executed only by the customer's click: the server checks ownership, expiry, the
+ * echoed `version` and every business rule again, through the normal lifecycle services.
+ */
+export const actionApi = {
+  get: (id, options) => api.get(`/customer/ai/actions/${id}`, options),
+  confirm: (id, version) => api.post(`/customer/ai/actions/${id}/confirm`, { version }),
+  dismiss: (id) => api.post(`/customer/ai/actions/${id}/dismiss`, {}),
+};
+
+/**
  * Event plans (Batch D). A plan is an estimate priced by the server; every change
  * (revise) is re-priced and returns a new plan that supersedes the old one, bound
  * by `planVersion`. Propose turns the current plan into an ordinary rental

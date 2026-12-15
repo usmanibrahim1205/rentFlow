@@ -17,6 +17,11 @@ import { actionHref, SUPPORT_CATEGORY_LABELS, supportApi, toCartPeriod } from '.
 import { AccountSummary, RentalHistory, RentalProposalCard } from './RentalCards.jsx';
 import { normalizeStructured } from './structured.js';
 import EventPlanCard from './eventPlan/EventPlanCard.jsx';
+import {
+  RentalActionCard,
+  RentalManagementCard,
+  SubstitutionCard,
+} from './actions/CustomerActionCards.jsx';
 
 /**
  * Renders a validated assistant answer. Everything here is plain text from
@@ -454,7 +459,9 @@ function Alternatives({ list, compact }) {
       <section aria-label="Alternatives">
         <CardCarousel
           items={list}
-          renderItem={(a) => <EquipmentCard key={a.equipment.slug} equipment={a.equipment} compact />}
+          renderItem={(a) => (
+            <EquipmentCard key={a.equipment.slug} equipment={a.equipment} compact />
+          )}
         />
       </section>
     );
@@ -637,9 +644,12 @@ export default function StructuredAnswer({ answer, onFollowUp, compact = false }
         </p>
       )}
       {s.account && <AccountSummary account={s.account} />}
-      {s.rentals.length > 0 && <RentalHistory rentals={s.rentals} />}
+      {s.rentalCard && <RentalManagementCard card={s.rentalCard} onFollowUp={onFollowUp} />}
+      {s.rentals.length > 0 && !s.rentalCard && <RentalHistory rentals={s.rentals} />}
+      {s.actionProposal && <RentalActionCard action={s.actionProposal} />}
       {s.eventPlan && <EventPlanCard plan={s.eventPlan} compact={compact} />}
       {s.rentalProposal && !s.eventPlan && <RentalProposalCard proposal={s.rentalProposal} />}
+      {s.substitution && <SubstitutionCard substitution={s.substitution} />}
       {s.recommendations?.length > 0 && (
         <Recommendations list={s.recommendations} compact={compact} />
       )}
