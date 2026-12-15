@@ -463,6 +463,7 @@ export default function BusinessAssistantPage() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [composerVersion, setComposerVersion] = useState(0);
   const panel = useRef(null);
   useChatVisualViewport(panel, open && !full);
   const scroller = useRef(null);
@@ -560,6 +561,7 @@ export default function BusinessAssistantPage() {
     if (outgoing.pending) return;
     outgoing.reset();
     setDraft(null);
+    setComposerVersion((version) => version + 1);
     activate(id);
     setHistoryOpen(false);
   };
@@ -627,11 +629,16 @@ export default function BusinessAssistantPage() {
           }}
           className="@container flex min-w-0 flex-1 flex-col bg-ivory font-sans"
         >
-          <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/80 px-4 sm:px-6">
+          <header
+            className={`flex h-14 shrink-0 items-center border-b border-line bg-surface/80 ${
+              full ? 'gap-3 px-4 sm:px-6' : 'gap-2 px-3'
+            }`}
+          >
             <div className={full ? 'lg:hidden' : ''}>
               <IconButton
                 icon={History}
                 label="Conversation history"
+                size={full ? 'md' : 'sm'}
                 onClick={() => setHistoryOpen(true)}
               />
             </div>
@@ -667,17 +674,35 @@ export default function BusinessAssistantPage() {
               </Button>
             )}
             {!full && (
-              <div className="flex items-center">
+              <div className="flex shrink-0 items-center">
+                <IconButton
+                  icon={Plus}
+                  label="New chat"
+                  size="sm"
+                  onClick={() => select(null)}
+                  disabled={busy}
+                />
                 <IconButton
                   icon={Maximize2}
+                  size="sm"
                   label="Expand Flo for Business"
                   onClick={() => {
                     router.navigate({ to: '/vendor/flo', search: activeId ? { c: activeId } : {} });
                     setOpen(false);
                   }}
                 />
-                <IconButton icon={Minus} label="Minimize Flo for Business" onClick={() => hide()} />
-                <IconButton icon={X} label="Close Flo for Business" onClick={() => hide(true)} />
+                <IconButton
+                  icon={Minus}
+                  label="Minimize Flo for Business"
+                  size="sm"
+                  onClick={() => hide()}
+                />
+                <IconButton
+                  icon={X}
+                  label="Close Flo for Business"
+                  size="sm"
+                  onClick={() => hide(true)}
+                />
               </div>
             )}
           </header>
@@ -799,6 +824,7 @@ export default function BusinessAssistantPage() {
                 </div>
               )}
               <Composer
+                key={composerVersion}
                 onSend={submit}
                 disabled={!enabled}
                 busy={busy || Boolean(contextLoading)}

@@ -141,6 +141,28 @@ test('vendor Flo uses the business mascot and retains one mobile conversation ac
   await expect(
     mini.getByRole('list', { name: 'Conversation' }).getByText(question, { exact: true }),
   ).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 844 });
+  const newChat = mini.getByRole('button', { name: 'New chat', exact: true });
+  const closeChat = mini.getByRole('button', { name: 'Close Flo for Business' });
+  await expect(newChat).toBeEnabled();
+  const closeBounds = await closeChat.boundingBox();
+  expect(closeBounds.x + closeBounds.width).toBeLessThanOrEqual(320);
+  const composer = mini.getByLabel('Ask Flo about your business');
+  await composer.fill('Unsent draft');
+  await newChat.click();
+  await expect(mini.getByRole('heading', { name: 'What would you like to know?' })).toBeVisible();
+  await expect(composer).toHaveValue('');
+  await expect(mini.getByRole('list', { name: 'Conversation' }).getByText(question)).toHaveCount(0);
+
+  await mini.getByRole('button', { name: 'Conversation history' }).click();
+  await page
+    .getByRole('navigation', { name: 'Conversation history' })
+    .getByRole('button', { name: question, exact: true })
+    .click();
+  await expect(
+    mini.getByRole('list', { name: 'Conversation' }).getByText(question, { exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Expand Flo for Business' }).click();
   await expect(page.getByRole('heading', { name: 'Flo for Business', level: 1 })).toBeVisible();
   await expect(
