@@ -498,12 +498,13 @@ const TOOLS = [
         startAt: { type: 'string', description: 'ISO 8601 start with offset' },
         endAt: { type: 'string', description: 'ISO 8601 end with offset' },
       },
-      required: ['items', 'startAt', 'endAt'],
+      required: ['startAt', 'endAt'],
     },
     schema: z.strictObject({
       items: z
         .array(z.strictObject({ equipment: slugSchema, quantity: z.number().int().min(1).max(20) }))
-        .max(8),
+        .max(8)
+        .default([]),
       packages: z
         .array(z.strictObject({ package: slugSchema, quantity: z.number().int().min(1).max(10) }))
         .max(4)
