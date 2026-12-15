@@ -494,6 +494,7 @@ describe('rental request cards', () => {
     fireEvent.click(await launcher());
     await sendInMini('Book the Sony A7');
     const card = await screen.findByRole('region', { name: 'Rental request summary' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit request' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Change quantity' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Increase quantity of Sony A7' }));
     fireEvent.click(within(card).getByRole('button', { name: 'Check new quantity' }));

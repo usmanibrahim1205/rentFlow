@@ -34,6 +34,7 @@ import {
   conversationDeleted,
   isConversationDeleted,
   isConversationGone,
+  retireSupersededCards,
 } from './chat/conversationLifecycle.js';
 import { canRetry, friendlyError, useOutgoingMessage } from './chat/useOutgoingMessage.js';
 
@@ -336,6 +337,7 @@ export default function AssistantPage() {
     }
     // A late answer for a conversation deleted while it was on its way is dropped.
     if (isConversationDeleted(id)) return;
+    retireSupersededCards(base, result.messages);
     const next = [...base, ...result.messages];
     setThread({ id, messages: next });
     conversationActivated(id, next);

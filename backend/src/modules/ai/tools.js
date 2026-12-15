@@ -16,6 +16,9 @@ import { getAutomationSettings } from '../automation/settings.js';
 import { escapeRegex } from '../../utils/query.js';
 import { eventToolDefinitions } from './eventPlanner/eventTools.js';
 import { documentSummary } from '../billing/documents.service.js';
+import { AiRentalProposal } from './proposals.js';
+import { actionView } from './rentalActions.js';
+import { compatibility, rankSubstitutes } from './substitutes.js';
 
 /**
  * The ONLY capabilities the AI model has. Every tool:
@@ -839,6 +842,26 @@ const TOOLS = [
           balance: summary.balance,
           paymentStatus: data.paymentStatus,
         });
+        // Batch AI-1 (web chats): the management card — timeline, extension requests,
+        // documents and whether a handover code can be shown. Secrets never travel here:
+        // the card asks the existing customer endpoints for the QR / PDFs itself.
+        if ((ctx.channel ?? 'web') === 'web' && ctx.services.rentalCard) {
+          const card = await ctx.services.rentalCard(ctx.user, r, summary, ctx.now);
+          ctx.verified.rentalCard = card;
+          data.extensionRequests = card.extensionRequests.map((e) => ({
+            status: e.status,
+            newReturnTime: e.newReturnTime,
+            charge: e.charge,
+            revisedCharge: e.revisedCharge,
+          }));
+          data.documentsAvailable = card.documents.map((d) => `${d.type} ${d.number}`);
+          data.handoverCode = card.handover
+            ? `${card.handover} code can be shown on the card (never read out or ask for codes)`
+            : null;
+          data.permittedActions.acceptRevisedExtension = card.extensionRequests.some(
+            (e) => e.status === 'awaiting_customer',
+          );
+        }
         return { ok: true, data };
       } catch (error) {
         return toolError(error);
@@ -1267,6 +1290,311 @@ TOOLS.push({
   },
 });
 
+// ---- Batch AI-1: customer actions in the web chats --------------------------------------
+
+/** The open rental proposal of this conversation (verified this turn, else the latest stored). */
+async function openProposal(ctx) {
+  if (ctx.verified.proposal?.confirmable || ctx.verified.proposal?.status === 'unavailable') {
+    return ctx.verified.proposal;
+  }
+  if (!ctx.conversationId || !ctx.user) return null;
+  const doc = await AiRentalProposal.findOne({
+    customer: ctx.user._id,
+    conversation: ctx.conversationId,
+    status: op({ $in: ['proposed', 'unavailable'] }),
+  }).sort({ createdAt: -1, _id: -1 });
+  return doc ? proposalView(doc, ctx.now) : null;
+}
+
+const ACTION_KIND = {
+  cancel: 'cancel_reservation',
+  request_extension: 'request_extension',
+  accept_revised_extension: 'accept_extension_revision',
+};
+
+TOOLS.push(
+  {
+    name: 'prepareRentalAction',
+    description:
+      "Prepare (NOT perform) a change to one of the signed-in customer's own rentals: cancel, request_extension (needs endAt) or accept_revised_extension. RentFlow checks the rental's rules and shows a confirmation card; nothing changes until the customer presses Confirm on it.",
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: Object.keys(ACTION_KIND) },
+        reference: { type: 'string' },
+        endAt: { type: 'string', description: 'request_extension: new return time, ISO 8601' },
+        reason: { type: 'string', description: "cancel: the customer's reason, if given" },
+      },
+      required: ['action', 'reference'],
+    },
+    schema: z
+      .strictObject({
+        action: z.enum(Object.keys(ACTION_KIND)),
+        reference: referenceSchema,
+        endAt: isoDate.optional(),
+        reason: z.string().trim().max(300).optional(),
+      })
+      .refine((v) => v.action !== 'request_extension' || v.endAt, {
+        message: 'request_extension needs endAt',
+        path: ['endAt'],
+      }),
+    requiresCustomer: true,
+    channels: ['web'],
+    async run({ action, reference, endAt, reason }, ctx) {
+      if (!ctx.services.rentalActions) {
+        return { ok: false, error: { code: 'UNAVAILABLE', message: 'Not available here' } };
+      }
+      try {
+        const doc = await ctx.services.rentalActions.prepare(
+          ctx.user, // the session customer — never a model-supplied identity
+          {
+            conversation: ctx.conversationId ?? null,
+            kind: ACTION_KIND[action],
+            reference,
+            endAt,
+            reason: reason ? text(reason, 300).replace(/[<>]/g, '') : '',
+          },
+          ctx.now,
+        );
+        const view = actionView(doc, ctx.now);
+        ctx.verified.actionProposal = view;
+        ctx.verified.references.add(reference);
+        return {
+          ok: true,
+          data: {
+            action,
+            reference,
+            status: 'awaiting_customer_confirmation',
+            summary: view.summary,
+            note: 'NOT done yet. RentFlow shows a confirmation card; nothing changes until the customer presses Confirm there. Never say it is cancelled, extended or approved.',
+          },
+        };
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  },
+  {
+    name: 'prepareRepeatRental',
+    description:
+      "Prepare (NOT submit) a new rental request with the same equipment and packages as one of the customer's own earlier rentals, for NEW dates. Shows a normal confirmation card.",
+    parameters: {
+      type: 'object',
+      properties: {
+        reference: { type: 'string' },
+        startAt: { type: 'string' },
+        endAt: { type: 'string' },
+      },
+      required: ['reference', 'startAt', 'endAt'],
+    },
+    schema: z.strictObject({ reference: referenceSchema, startAt: isoDate, endAt: isoDate }),
+    requiresCustomer: true,
+    channels: ['web'],
+    async run({ reference, startAt, endAt }, ctx) {
+      try {
+        // Own reservation only (same 404 as a non-existent reference).
+        const old = await ctx.services.reservations.getForCustomer(ctx.user, reference);
+        ctx.verified.references.add(reference);
+        const items = [];
+        for (const line of old.items) {
+          if (line.package) continue; // package lines come back as the package itself
+          const existing = items.find((i) => i.equipment === line.equipmentSlug);
+          if (existing) existing.quantity += line.quantity;
+          else items.push({ equipment: line.equipmentSlug, quantity: line.quantity });
+        }
+        const packages = (old.packages ?? []).map((p) => ({
+          package: p.slug,
+          quantity: p.quantity,
+        }));
+        const prepare = BY_NAME.get('prepareRentalRequest');
+        const result = await prepare.run(
+          { items: items.slice(0, 8), packages: packages.slice(0, 4), startAt, endAt },
+          ctx,
+        );
+        if (result.ok) result.data.repeatOf = reference;
+        return result;
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  },
+  {
+    name: 'findSubstitutes',
+    description:
+      'Find catalogue alternatives that do the same job as one item that is unavailable, short on quantity, over budget or unsuitable. Uses specifications, availability for the dates and prices. Shows a comparison card with a Replace button; never replaces anything itself.',
+    parameters: {
+      type: 'object',
+      properties: {
+        equipment: { type: 'string', description: 'slug of the requested item' },
+        quantity: { type: 'integer' },
+        startAt: { type: 'string' },
+        endAt: { type: 'string' },
+        maxDailyRate: { type: 'integer', description: 'only if the customer gave a budget' },
+        reason: { type: 'string', enum: ['unavailable', 'over_budget', 'unsuitable'] },
+      },
+      required: ['equipment'],
+    },
+    schema: z.strictObject({
+      equipment: slugSchema,
+      quantity: z.number().int().min(1).max(20).default(1),
+      startAt: isoDate.optional(),
+      endAt: isoDate.optional(),
+      maxDailyRate: z.number().int().min(1).max(10_000_000).optional(),
+      reason: z.enum(['unavailable', 'over_budget', 'unsuitable']).optional(),
+    }),
+    channels: ['web'],
+    async run({ equipment, quantity, startAt, endAt, maxDailyRate, reason }, ctx) {
+      const original = await Equipment.findOne({ slug: equipment }).populate(
+        'category',
+        'name slug status',
+      );
+      if (!original) {
+        return { ok: false, error: { code: 'NOT_FOUND', message: 'Unknown equipment' } };
+      }
+      const proposal = await openProposal(ctx);
+      const period =
+        startAt && endAt
+          ? { startAt, endAt }
+          : proposal
+            ? { startAt: new Date(proposal.startAt), endAt: new Date(proposal.endAt) }
+            : null;
+      const inProposal = proposal?.items?.find((i) => i.equipment === equipment) ?? null;
+      const asComponent = proposal?.lines?.find((l) => l.equipment === equipment && l.package);
+      const wanted = inProposal?.quantity ?? quantity;
+
+      // Why the original cannot satisfy the request (authoritative quote when dated).
+      let originalQuote = null;
+      try {
+        if (period) {
+          originalQuote = await quoteFor(ctx, {
+            items: [{ equipment, quantity: wanted }],
+            ...period,
+          });
+        }
+      } catch {
+        originalQuote = null;
+      }
+      const originalFree = originalQuote?.availability?.[0]?.availableQuantity ?? null;
+      const why =
+        original.status !== 'active' || original.category?.status !== 'active'
+          ? 'no_longer_offered'
+          : originalQuote && !originalQuote.available
+            ? originalFree > 0
+              ? 'insufficient_quantity'
+              : 'unavailable'
+            : maxDailyRate && original.pricing.dailyRate > maxDailyRate
+              ? 'over_budget'
+              : (reason ?? 'unsuitable');
+
+      // Other selected equipment (compatibility checks use catalogue facts only).
+      const otherSlugs = (proposal?.lines ?? [])
+        .map((l) => l.equipment)
+        .filter((s) => s !== equipment);
+      const others = otherSlugs.length
+        ? await Equipment.find({ slug: op({ $in: otherSlugs }) }).lean()
+        : [];
+
+      const categories = await activeCategoryIds();
+      const pool = await Equipment.find({
+        status: 'active',
+        category: op({ $in: categories.map((c) => c._id) }),
+        _id: op({ $ne: original._id }),
+        slug: op({ $nin: otherSlugs }),
+      })
+        .populate('category', 'name slug status')
+        .limit(200);
+      const ranked = rankSubstitutes(original, pool, { maxDailyRate }).slice(0, 5);
+
+      const originalView = remember(ctx, equipmentView(original, ctx.storage));
+      const alternatives = [];
+      for (const r of ranked) {
+        const view = equipmentView(r.doc, ctx.storage);
+        remember(ctx, view);
+        let q = null;
+        try {
+          if (period) {
+            q = await quoteFor(ctx, {
+              items: [{ equipment: r.doc.slug, quantity: wanted }],
+              ...period,
+            });
+            rememberAvailability(ctx, availabilityView(q));
+          }
+        } catch {
+          q = null;
+        }
+        const avail = q?.availability?.[0] ?? null;
+        const compat = compatibility(original, r.doc, others);
+        alternatives.push({
+          equipment: view,
+          matchedSpecs: r.matched,
+          sameBrand: r.sameBrand,
+          availableQuantity: avail ? avail.availableQuantity : null,
+          requestedQuantity: wanted,
+          fullyAvailable: avail ? avail.available : null,
+          dailyRateDifference: r.doc.pricing.dailyRate - original.pricing.dailyRate,
+          depositDifference:
+            (r.doc.pricing.securityDeposit - original.pricing.securityDeposit) * wanted,
+          rentalChargeDifference:
+            q && originalQuote
+              ? q.pricing.rentalSubtotal - originalQuote.pricing.rentalSubtotal
+              : null,
+          rentalCharge: q?.pricing.rentalSubtotal ?? null,
+          compatibility: compat,
+        });
+      }
+      // Available alternatives first; incompatible ones last.
+      alternatives.sort(
+        (a, b) =>
+          Number(b.fullyAvailable === true) - Number(a.fullyAvailable === true) ||
+          Number(a.compatibility.status === 'conflict') -
+            Number(b.compatibility.status === 'conflict'),
+      );
+      const shown = alternatives.slice(0, 3);
+      const card = {
+        original: {
+          equipment: originalView.equipment,
+          name: originalView.name,
+          image: ctx.verified.equipment.get(originalView.equipment)?.primaryImage ?? null,
+          dailyRate: original.pricing.dailyRate,
+          securityDeposit: original.pricing.securityDeposit,
+          requestedQuantity: wanted,
+          availableQuantity: originalFree,
+        },
+        reason: why,
+        period: period ? `${pkt(period.startAt)} → ${pkt(period.endAt)}` : null,
+        maxDailyRate: maxDailyRate ?? null,
+        alternatives: shown,
+        // Replace only an equipment line of an open proposal (packages are fixed).
+        proposalId: inProposal && !asComponent ? proposal.id : null,
+        packageDependency: asComponent ? { package: asComponent.package?.name ?? null } : null,
+        noSuitable: shown.filter((a) => a.fullyAvailable !== false).length === 0,
+      };
+      ctx.verified.substitution = card;
+      return {
+        ok: true,
+        data: {
+          original: { equipment: originalView.equipment, name: originalView.name },
+          reason: why,
+          checkedDates: Boolean(period),
+          alternatives: shown.map((a) => ({
+            equipment: a.equipment.equipment,
+            name: a.equipment.name,
+            matchedSpecs: a.matchedSpecs.map((m) => `${m.key}: ${m.value}`),
+            availableQuantity: a.availableQuantity,
+            fullyAvailable: a.fullyAvailable,
+            dailyRateDifference: a.dailyRateDifference,
+            depositDifference: a.depositDifference,
+            compatibility: a.compatibility.status,
+          })),
+          note: shown.length
+            ? 'RentFlow shows these on a card with a Replace button for the customer. Never say you replaced anything. Compatibility is only "confirmed" when the catalogue lists the same mount; otherwise say it is unknown or different.'
+            : 'No catalogue item does the same job (same category alone is not enough). Say so plainly; offer other dates, a smaller quantity or the waitlist.',
+        },
+      };
+    },
+  },
+);
+
 export const AI_TOOLS = Object.freeze(TOOLS);
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
@@ -1293,6 +1621,12 @@ const COMPACT = {
   getMyDocuments: 'Own invoices/receipts (list only; downloads on the website).',
   prepareRentalRequest:
     'Prepare (NOT submit) a request for known items, quantities and dates; the customer confirms on a card.',
+  prepareRentalAction:
+    "Prepare (NOT perform) cancel | request_extension | accept_revised_extension for the customer's own rental; the customer confirms on a card.",
+  prepareRepeatRental:
+    'Prepare (NOT submit) a new request repeating an own earlier rental for new dates.',
+  findSubstitutes:
+    'Alternatives that do the same job as an unavailable / over-budget / unsuitable item (specs, availability, price and deposit differences); card with a Replace button.',
   findEventEquipment:
     'Event planning: ONE bounded search for several needs at once (≤6 needs × ≤4 results) plus matching packages.',
   planEvent:
@@ -1332,6 +1666,8 @@ const CATALOGUE_INTENTS = new Set([
   'event',
 ]);
 const RECORD_TOOLS = new Set([
+  'prepareRentalAction',
+  'prepareRepeatRental',
   'getMyAccount',
   'getMyReservations',
   'getMyRentalDetails',
@@ -1347,15 +1683,43 @@ const RECORD_TOOLS = new Set([
  */
 const EVENT_TOOLS = new Set(['findEventEquipment', 'planEvent']);
 
+/**
+ * Batch AI-1: the action and substitution tools are declared only when the conversation is
+ * about an own rental or a rental request (efficiency only, like the event tools: the tools
+ * stay customer-scoped and change nothing by themselves if called).
+ */
+const ACTION_TOOLS = new Set(['prepareRentalAction', 'prepareRepeatRental']);
+const SUBSTITUTE_TOOLS = new Set(['findSubstitutes']);
+const ACTION_WORDS =
+  /\bRF-[23456789A-Z]{6}\b|\b(?:cancel\w*|extend\w*|extension|repeat|again|revised|dobara|radd|barha\w*)\b|منسوخ|توسیع/i;
+const SUBSTITUTE_WORDS =
+  /\b(?:alternatives?|instead|substitut\w*|replace\w*|swap|similar|unavailable|not available|budget|cheaper|book\w*|reserv\w*|rent|renting|request|add|remove|badal\w*|chahiye)\b|rental request card/i;
+
+/** Which optional tool groups a conversation needs (from the customer's own words). */
+export function optionalToolGroups(texts = []) {
+  const joined = texts.join('\n');
+  return { actionTools: ACTION_WORDS.test(joined), substituteTools: SUBSTITUTE_WORDS.test(joined) };
+}
+
 export function toolDeclarations(
   intent = null,
-  { eventTools = false, channel = 'web', linked = true } = {},
+  {
+    eventTools = false,
+    channel = 'web',
+    linked = true,
+    actionTools = true,
+    substituteTools = true,
+  } = {},
 ) {
   const withEvents = eventTools || intent === 'event';
+  const withSubstitutes =
+    substituteTools || ['alternatives', 'book', 'package', 'event'].includes(intent);
   const tools = TOOLS.filter(
     (t) =>
       !(CATALOGUE_INTENTS.has(intent) && RECORD_TOOLS.has(t.name)) &&
       (withEvents || !EVENT_TOOLS.has(t.name)) &&
+      (actionTools || !ACTION_TOOLS.has(t.name)) &&
+      (withSubstitutes || !SUBSTITUTE_TOOLS.has(t.name)) &&
       // Batch E: channel-specific tools only on their channel; a public WhatsApp sender
       // is not offered account tools at all (they would be refused anyway).
       (!t.channels || t.channels.includes(channel)) &&
@@ -1403,6 +1767,10 @@ export function createToolContext({
       eventPlan: null,
       reservationRows: new Map(),
       proposal: null,
+      // Batch AI-1: server-built cards (action confirmation, rental management, substitution).
+      actionProposal: null,
+      rentalCard: null,
+      substitution: null,
       equipment: new Map(),
       packages: new Map(),
       quotes: [],

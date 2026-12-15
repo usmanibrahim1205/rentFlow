@@ -104,6 +104,7 @@ export function resetConversationLifecycle(nextOwner = null) {
   deleted.clear();
   proposals.clear();
   eventPlans.clear();
+  actions.clear();
   emitProposals();
 }
 
@@ -113,6 +114,7 @@ export function clearConversationLifecycle() {
   deleted.clear();
   proposals.clear();
   eventPlans.clear();
+  actions.clear();
   emitProposals();
 }
 
@@ -177,4 +179,66 @@ export function useEventPlanState(id) {
     () => 0,
   );
   return id ? (eventPlans.get(id) ?? null) : null;
+}
+
+// ---- Batch AI-1: rental action cards (shared live state) ------------------------------------
+
+// A confirmation card (cancel, extension request, revised terms) can also be on screen in both
+// chats. Keyed by the action id first shown: { action, replacedBy, notice }.
+const actions = new Map();
+
+export function publishAction(id, state) {
+  if (!id) return;
+  actions.set(id, { ...(actions.get(id) ?? {}), ...state });
+  emitProposals();
+}
+
+/** Live state of an action card or null. */
+export function useActionState(id) {
+  useSyncExternalStore(
+    subscribeProposals,
+    () => proposalVersion,
+    () => 0,
+  );
+  return id ? (actions.get(id) ?? null) : null;
+}
+
+const OPEN = new Set(['proposed', 'unavailable']);
+
+/**
+ * Batch AI-1: when a reply brings a newer rental request card, the server has already
+ * superseded every older open request in that conversation (and older action cards for the
+ * same action on the same rental). Mirror that at once in both chats, so an outdated card
+ * never offers its Confirm button until the next reload. Cards with live state (submitted,
+ * replaced after a terms change) are left alone.
+ */
+export function retireSupersededCards(previous = [], incoming = []) {
+  const fresh = incoming.map((m) => m?.structured).filter(Boolean);
+  const newProposal = fresh.some((s) => s.rentalProposal?.id);
+  const newActions = fresh
+    .map((s) => s.actionProposal)
+    .filter((a) => a?.id && a.kind && a.reference)
+    .map((a) => `${a.kind}:${a.reference}`);
+  if (!newProposal && !newActions.length) return;
+  let changed = false;
+  for (const m of previous) {
+    const p = m?.structured?.rentalProposal;
+    if (newProposal && p?.id && OPEN.has(p.status) && !proposals.has(p.id)) {
+      proposals.set(p.id, {
+        proposal: { ...p, status: 'superseded', confirmable: false },
+      });
+      changed = true;
+    }
+    const a = m?.structured?.actionProposal;
+    if (
+      a?.id &&
+      a.status === 'proposed' &&
+      !actions.has(a.id) &&
+      newActions.includes(`${a.kind}:${a.reference}`)
+    ) {
+      actions.set(a.id, { action: { ...a, status: 'superseded', confirmable: false } });
+      changed = true;
+    }
+  }
+  if (changed) emitProposals();
 }

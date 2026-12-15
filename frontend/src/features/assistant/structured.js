@@ -47,5 +47,31 @@ export function normalizeStructured(s) {
     eventPlan: normalizeEventPlan(s.eventPlan),
     rentals: arrayOf(s.rentals, (r) => typeof r.reference === 'string'),
     account: isObject(s.account) && typeof s.account.name === 'string' ? s.account : null,
+    // Batch AI-1: server-built action, rental management and substitution cards.
+    actionProposal:
+      isObject(s.actionProposal) &&
+      typeof s.actionProposal.id === 'string' &&
+      typeof s.actionProposal.kind === 'string' &&
+      isObject(s.actionProposal.summary)
+        ? s.actionProposal
+        : null,
+    rentalCard:
+      isObject(s.rentalCard) &&
+      typeof s.rentalCard.reference === 'string' &&
+      Array.isArray(s.rentalCard.items)
+        ? s.rentalCard
+        : null,
+    substitution:
+      isObject(s.substitution) &&
+      isObject(s.substitution.original) &&
+      Array.isArray(s.substitution.alternatives)
+        ? {
+            ...s.substitution,
+            alternatives: s.substitution.alternatives.filter(
+              (a) =>
+                isObject(a) && isObject(a.equipment) && typeof a.equipment.equipment === 'string',
+            ),
+          }
+        : null,
   };
 }
