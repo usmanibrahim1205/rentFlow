@@ -208,6 +208,7 @@ const routes = () => ({
     '/vendor/maintenance',
     '/vendor/maintenance?tab=health',
     '/vendor/analytics',
+    '/vendor/flo',
     '/vendor/analytics?tab=financial',
     '/vendor/analytics?tab=utilization',
     '/vendor/automation',
@@ -426,11 +427,9 @@ test('3a. keyboard: a customer browses, books, opens the rental and asks the ass
   // Wait for the filtered results to finish rendering before moving focus through them.
   await customer.waitForLoadState('networkidle');
   await expect(customer.getByRole('link', { name: LONG_NAME })).toBeVisible();
-  // The tile link contains the item name; the redesign's wishlist button before it is named
-  // "Save <item> to your wishlist", so skip past it.
-  await tabTo(customer, `/^(?!Save ).*${run}/`);
+  await tabTo(customer, LONG_NAME);
   await customer.keyboard.press('Enter');
-  await expect(customer.getByRole('heading', { level: 1 })).toContainText(run);
+  await expect(customer.getByRole('heading', { level: 1 })).toHaveText(LONG_NAME);
   const start = Date.now() + 40 * day;
   await tabTo(customer, 'Pickup');
   await customer.keyboard.type(karachi(start).replace('T', ''));

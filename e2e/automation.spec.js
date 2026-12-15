@@ -213,15 +213,21 @@ test.describe.serial('automation, notifications and waitlist', () => {
   test('11. customer changes notification preferences', async () => {
     await alice.goto('/account');
     const form = alice.getByRole('form', { name: 'Notification preferences' });
-    await expect(form.getByLabel(/Send me WhatsApp messages/)).not.toBeChecked();
+    const whatsapp = form.getByRole('switch', { name: /Send me WhatsApp messages/ });
+    const reminders = form.getByRole('switch', { name: /^Reminders/ });
+    await expect(whatsapp).not.toBeChecked();
     await form.getByLabel('Mobile number', { exact: true }).fill('0300 1234567');
-    await form.getByLabel(/Send me WhatsApp messages/).check();
-    await form.getByLabel(/^Reminders/).uncheck();
+    await whatsapp.press('Space');
+    await expect(whatsapp).toBeChecked();
+    await expect(reminders).toBeChecked();
+    await reminders.press('Space');
+    await expect(reminders).not.toBeChecked();
     await form.getByRole('button', { name: 'Save preferences' }).click();
     await expect(form.getByText('Notification preferences saved.')).toBeVisible();
     await alice.reload();
     await expect(alice.getByLabel('Mobile number', { exact: true })).toHaveValue('+923001234567');
-    await expect(alice.getByLabel(/Send me WhatsApp messages/)).toBeChecked();
+    await expect(whatsapp).toBeChecked();
+    await expect(reminders).not.toBeChecked();
     await expect(alice.getByText(/You agreed on/)).toBeVisible();
   });
 
