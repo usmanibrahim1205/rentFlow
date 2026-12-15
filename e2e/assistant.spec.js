@@ -220,7 +220,7 @@ test.describe('AI assistant (mock provider)', () => {
     await bundle.getByRole('button', { name: /^Add \d+ items? to rental cart$/ }).click();
     await bundle.getByRole('link', { name: 'Review your rental' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Your rental' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your rental', exact: true })).toBeVisible();
     const start = base();
     await page.getByLabel('Pickup').fill(karachi(start));
     await page.getByLabel('Return').fill(karachi(start + 24 * HOUR));
