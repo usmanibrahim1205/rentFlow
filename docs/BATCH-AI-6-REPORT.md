@@ -2,9 +2,13 @@
 
 ## Release checkpoint
 
-Local verification is complete. Deployment remains pending review of the proposed release, reconciliation with upstream and verification of the merged release SHA. The working tree is unstaged and production is untouched. A real WhatsApp check requires an explicitly authorized recipient.
+The owner accepted the original local evidence and authorized release after merged-candidate verification. The original checkout remains intact. The release candidate includes local commit `eccc389` and the six upstream commits through `72edc73`. The customer Flo merge preserves Chatwoot handoff and WhatsApp prompts, and keeps the new rental-action tools on the web. The release candidate also carries the current `main` ancestry and preserves the `batches-a-e` production branch.
 
-## Regression and browser evidence
+The release backup completed in Azure. It includes an Atlas logical snapshot of 60 collections and 2,592 documents, 220 equipment uploads, the n8n PostgreSQL dump and configuration, and W0 revision `cf9d2e21-6138-451a-be5c-7841f566281a`. The PostgreSQL dump passed archive parsing, and the encrypted off-host copy decrypted successfully and matched all 280 Atlas manifest checksums. The release uses a dedicated age identity held on the owner's workstation.
+
+The rollback backend image is `rentflow:covers-wa-6781277a99`. The rollback Pages deployment is `8b219c29-0636-44ba-95e2-09090fd0aa45` on `batches-a-e` at `72edc73`. Production automatic deployment is enabled. The production branch advances only after the merged gates, backend readiness and W0 synchronization. The real WhatsApp briefing test still requires an explicitly authorized recipient.
+
+## Pre-reconciliation regression and browser evidence
 
 | Check | Observed result |
 | --- | --- |
