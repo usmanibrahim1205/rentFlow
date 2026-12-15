@@ -101,7 +101,7 @@ test('8–9. equipment health: deterministic indicators with a mock AI interpret
 
 test('10–16. analytics: period controls, sections, data tables and AI insights', async () => {
   await vendor.goto('/vendor/analytics');
-  await expect(vendor.getByText(/Pakistan business dates \(Asia\/Karachi\)/)).toBeVisible();
+  await expect(vendor.getByText(/business dates \(Asia\/Karachi\)/)).toBeVisible();
   await vendor.getByLabel('Reporting period', { exact: true }).selectOption('custom');
   await vendor.getByLabel('From date').fill('2026-11-20');
   await vendor.getByLabel('To date').fill('2026-11-10');
@@ -146,12 +146,17 @@ test('10–16. analytics: period controls, sections, data tables and AI insights
 test('18–23. automation: honest provider states, captured jobs, reminders, waitlist, missed pickups', async () => {
   // A reservation request plans a customer acknowledgement (captured, never sent).
   const start = Date.now() + 30 * 24 * HOUR;
-  await reserve(customer, slug, { start: karachi(start), end: karachi(start + 24 * HOUR) });
-  const captured = vendor.getByTestId('job').filter({ hasText: 'Recorded — not sent' }).first();
-  await expect(async () => {
-    await vendor.goto('/vendor/automation');
-    await expect(captured).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 30_000 });
+  const reference = await reserve(customer, slug, {
+    start: karachi(start), end: karachi(start + 24 * HOUR),
+  });
+  await expect.poll(async () => {
+    const response = await vendor.request.get(`${E2E_API_URL}/vendor/automation/jobs?limit=100`);
+    const { items } = await ok(response);
+    return items.some((job) => job.reference === reference && job.deliveryLabel === 'captured');
+  }, { timeout: 20_000 }).toBe(true);
+  await vendor.goto('/vendor/automation');
+  const captured = vendor.getByTestId('job').filter({ hasText: reference })
+    .filter({ hasText: 'Captured (not sent)' }).first();
   const status = vendor.getByRole('region', { name: 'Integration status' });
   await expect(status.getByTestId('provider-Email')).toContainText(
     'Capture only — nothing is sent',

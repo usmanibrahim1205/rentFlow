@@ -86,7 +86,7 @@ test('1–6. browse from the homepage, filter, check dates and add to the cart',
   await page.getByRole('link', { name: 'Explore equipment', exact: true }).click();
   await expect(page).toHaveURL(/\/equipment$/);
 
-  await page.getByLabel('Search equipment').fill(run);
+  await page.getByLabel('Filter equipment').fill(run);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page.getByText('2 items matching')).toBeVisible();
   await page
@@ -171,7 +171,7 @@ test('13. the header leads to the existing AI assistant (mock provider)', async 
     .getByRole('navigation', { name: 'Primary' })
     .getByRole('link', { name: 'Ask RentFlow' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Ask RentFlow' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Flo' })).toBeVisible();
 });
 
 test('14. mobile navigation and no page-level overflow from 320 to 1440 px', async ({ page }) => {

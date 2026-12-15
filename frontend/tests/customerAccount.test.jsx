@@ -133,9 +133,9 @@ describe('customer account', () => {
     const links = within(nav).getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['My rentals', '/account/reservations'],
+      ['Wishlist', '/account/wishlist'],
       ['Messages', '/account/messages'],
       ['Reviews', '/account/reviews'],
-      ['Wishlist', '/account/wishlist'],
       ['Notifications', '/account/notifications'],
       ['Availability alerts', '/account/waitlist'],
       ['Support', '/account/support'],
@@ -178,16 +178,21 @@ describe('customer account', () => {
     });
     renderApp('/account/reservations');
     const list = await screen.findByRole('list', { name: 'Reservations' });
-    const [overdue, expired] = within(list).getAllByRole('listitem');
+    // Rows only: each row also holds a step tracker made of list items.
+    const [overdue, expired] = [...list.children];
     expect(within(overdue).getByText('Overdue')).toBeTruthy();
     expect(within(overdue).getByText(/^Return was due/)).toBeTruthy();
+    const progress = within(overdue).getByRole('list', { name: 'Rental progress' });
+    expect([...progress.children].map((step) => step.tagName)).toEqual(['LI', 'LI', 'LI', 'LI']);
+    expect(progress.querySelector('[aria-current="step"]')?.textContent).toContain('Picked up');
     expect(within(expired).getByText('Expired')).toBeTruthy();
     expect(within(expired).getByText('Expired — equipment released')).toBeTruthy();
     expect(within(overdue).getByRole('link', { name: 'RF-AAAAAA' }).getAttribute('href')).toBe(
       '/account/reservations/RF-AAAAAA',
     );
 
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'completed' } });
+    const filters = screen.getByRole('group', { name: 'Filter by status' });
+    fireEvent.click(within(filters).getByRole('button', { name: 'Completed' }));
     await waitFor(() =>
       expect(String(callsTo(fetchMock, 'GET /customer/reservations').at(-1)[0])).toMatch(
         /status=completed/,
@@ -492,9 +497,7 @@ describe('AI assistant workspace', () => {
       'GET /customer/ai/conversations': conversations([]),
     });
     renderApp('/assistant');
-    expect(
-      await screen.findByRole('heading', { name: 'Hey! I’m Flo.' }),
-    ).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Hey! I’m Flo.' })).toBeTruthy();
     const starters = screen.getByRole('list', { name: 'Starting points' });
     // Six starting points plus Batch D's “Plan an event”.
     expect(within(starters).getAllByRole('button')).toHaveLength(7);
