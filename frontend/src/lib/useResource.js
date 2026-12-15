@@ -16,13 +16,14 @@ import { useCallback, useState } from 'react';
  * already in the cache (e.g. when returning to a page) is shown immediately while
  * a fresh copy is fetched in the background.
  */
-export function useResource(load, key) {
+export function useResource(load, key, { enabled = true } = {}) {
   const queryClient = useQueryClient();
   const queryKey = ['resource', ...(Array.isArray(key) ? key : [key])];
   const [reloading, setReloading] = useState(false);
 
   const query = useQuery({
     queryKey,
+    enabled,
     // TanStack Query does not allow `undefined` as data; an empty answer is `null`.
     queryFn: async ({ signal }) => (await load(signal)) ?? null,
     placeholderData: keepPreviousData,

@@ -61,7 +61,7 @@ function useRefreshVendorData() {
       predicate: (q) =>
         q.queryKey[0] === 'resource' &&
         q.queryKey.some((k) =>
-          /reservation|rental|equipment|inventory|unit|package|finance|ledger|review|operations|dashboard|analytics/i.test(
+          /reservation|rental|equipment|inventory|unit|package|finance|ledger|review|operations|dashboard|analytics|briefing|extension|payment/i.test(
             String(k),
           ),
         ),
@@ -390,6 +390,7 @@ export default function VendorActionCard({
   const [pending, setPending] = useState(null);
   const [error, setError] = useState(null); // { kind, message }
   const [replacement, setReplacement] = useState(null);
+  const inFlight = useRef(false);
   const headingId = useId();
   const refresh = useRefreshVendorData();
   const [seen, setSeen] = useState(initial);
@@ -412,12 +413,11 @@ export default function VendorActionCard({
   useEffect(() => {
     onActionStatus?.(action.id, liveStatus);
   }, [action.id, liveStatus, onActionStatus]);
-  useEffect(
-    () => () => onActionStatus?.(action.id, undefined),
-    [action.id, onActionStatus],
-  );
+  useEffect(() => () => onActionStatus?.(action.id, undefined), [action.id, onActionStatus]);
 
   const run = async (kind, fn) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setPending(kind);
     setError(null);
     try {
@@ -433,7 +433,7 @@ export default function VendorActionCard({
           }));
         } else setAction(res.action);
       }
-      if (kind === 'confirm') refresh();
+      if (kind === 'confirm' && res?.action?.status === 'executed') refresh();
     } catch (err) {
       setError({ kind, message: err?.message ?? 'Something went wrong. Nothing was changed.' });
       // Re-read the card so it shows the true state (failed, stale, executed elsewhere…).
@@ -443,6 +443,7 @@ export default function VendorActionCard({
         if (fresh.action.status === 'executed') refresh();
       }
     } finally {
+      inFlight.current = false;
       setPending(null);
     }
   };

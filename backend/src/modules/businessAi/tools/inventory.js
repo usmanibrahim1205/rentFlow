@@ -319,12 +319,13 @@ export const inventoryTools = [
     name: 'equipmentUtilization',
     domain: 'inventory',
     description:
-      'Historical utilization for a period: checked-out hours ÷ in-service hours per equipment/category, most-rented (by checkouts) and underutilized (<10%). Optional category name.',
+      'Historical utilization for a period: checked-out hours ÷ in-service hours per equipment/category, most-rented (by checkouts) and underutilized (<10%). Optional category name or a specific equipment name/slug. Use the equipment selector for questions about one item, including whether it is underutilized.',
     parameters: {
       type: 'object',
       properties: {
         period: PERIOD_PARAM,
         view: { type: 'string', enum: ['top', 'underutilized', 'most_rented'] },
+        equipment: { type: 'string' },
         category: { type: 'string' },
         limit: { type: 'integer' },
       },
@@ -332,6 +333,7 @@ export const inventoryTools = [
     schema: z.strictObject({
       period: periodSchema.optional(),
       view: z.enum(['top', 'underutilized', 'most_rented']).default('top'),
+      equipment: NAME_QUERY.optional(),
       category: NAME_QUERY.optional(),
       limit: LIMIT(15, 8),
     }),
@@ -346,9 +348,21 @@ export const inventoryTools = [
         if (!c.match) return notFound('category', args.category);
         category = c.match;
       }
-      const u = await utilizationAnalytics(p, { category: category?.slug }, ctx.now);
-      const list =
-        args.view === 'underutilized'
+      let equipment;
+      if (args.equipment) {
+        const resolved = await resolveEquipment(args.equipment);
+        if (resolved.matches) return clarification('equipment', resolved.matches);
+        if (!resolved.match) return notFound('equipment', args.equipment);
+        equipment = resolved.match;
+      }
+      const u = await utilizationAnalytics(
+        p,
+        { category: category?.slug, equipmentId: equipment?._id },
+        ctx.now,
+      );
+      const list = equipment
+        ? u.byEquipment
+        : args.view === 'underutilized'
           ? u.underutilized
           : args.view === 'most_rented'
             ? [...u.byEquipment]
@@ -359,16 +373,25 @@ export const inventoryTools = [
       ctx.remember({
         topic: `utilization (${args.view})`,
         period: p,
-        filters: category ? { category: category.name } : {},
+        filters: {
+          ...(category && { category: category.name }),
+          ...(equipment && { equipment: equipment.name }),
+        },
       });
       ctx.blocks.add({
         type: 'metrics',
-        title: 'Equipment utilization',
+        title: equipment ? `Utilization · ${equipment.name}` : 'Equipment utilization',
         period: periodView(p),
         items: [
-          metric('utilization', 'Fleet utilization', u.total.utilizationPercent, 'percent', {
-            hint: 'Out hours ÷ in-service hours',
-          }),
+          metric(
+            'utilization',
+            equipment ? 'Utilization' : 'Fleet utilization',
+            u.total.utilizationPercent,
+            'percent',
+            {
+              hint: 'Out hours ÷ in-service hours',
+            },
+          ),
           metric('checkouts', 'Checkouts', u.total.checkouts, 'count'),
           metric('outHours', 'Hours with customers', u.total.checkedOutHours, 'hours'),
           metric('serviceHours', 'In-service hours', u.total.availableServiceHours, 'hours'),
@@ -376,7 +399,7 @@ export const inventoryTools = [
         note: u.methodology,
         links: [link('Utilization analytics', VENDOR_ROUTES.analytics('utilization'))],
       });
-      if (rows.length) {
+      if (rows.length && !equipment) {
         const key = args.view === 'most_rented' ? 'checkouts' : 'utilizationPercent';
         ctx.blocks.add({
           type: 'chart',
@@ -411,7 +434,12 @@ export const inventoryTools = [
         data: {
           period: periodView(p),
           ...(category && { category: category.name }),
-          fleet: {
+          ...(equipment && {
+            equipment: dataText(equipment.name, 80),
+            underutilized:
+              u.total.utilizationPercent === null ? null : u.total.utilizationPercent < 10,
+          }),
+          [equipment ? 'item' : 'fleet']: {
             utilizationPercent: u.total.utilizationPercent,
             checkouts: u.total.checkouts,
             checkedOutHours: u.total.checkedOutHours,
