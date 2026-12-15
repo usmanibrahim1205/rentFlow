@@ -76,10 +76,10 @@ test.describe('floating RentFlow AI chat', () => {
   test('opens in place, answers, and keeps the conversation across pages', async ({ page }) => {
     await register(page, 'Chat Customer', 'chat');
     await page.goto('/equipment');
-    await page.getByRole('button', { name: 'Ask RentFlow AI chat' }).click();
-    const chat = page.getByRole('dialog', { name: 'Ask RentFlow' });
-    await expect(chat.getByText(/Hi Chat\. What are you creating\?/)).toBeVisible();
-    await chat.getByRole('button', { name: 'Help me choose equipment' }).click();
+    await page.getByRole('button', { name: 'Ask Flo', exact: true }).click();
+    const chat = page.getByRole('dialog', { name: 'Flo' });
+    await expect(chat.getByText('Hey! I’m Flo.')).toBeVisible();
+    await chat.getByRole('button', { name: 'Find Equipment' }).click();
     await chat.getByLabel('Message the assistant').fill('Help me choose a camera for a wedding');
     await chat.getByRole('button', { name: 'Send', exact: true }).click();
     const answers = chat.getByRole('list', { name: 'Messages' }).locator('> li');
@@ -90,7 +90,7 @@ test.describe('floating RentFlow AI chat', () => {
     await expect(chat).toBeHidden();
     await page.getByRole('banner').getByRole('link', { name: 'Packages' }).click();
     await expect(page).toHaveURL(/\/packages$/);
-    await page.getByRole('button', { name: 'Ask RentFlow AI chat' }).click();
+    await page.getByRole('button', { name: 'Ask Flo', exact: true }).click();
     await expect(chat.getByText('Help me choose a camera for a wedding')).toBeVisible();
 
     // "Open full view" continues the same conversation on /assistant.

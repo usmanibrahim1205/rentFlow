@@ -89,7 +89,7 @@ describe('protected routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(screen.getByText('Vendor portal', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'rentflow vendor portal' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'RentFlow vendor portal' })).toBeTruthy();
   });
 
   it('denies customers access to the vendor portal', async () => {
