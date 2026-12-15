@@ -55,6 +55,7 @@ const TITLES = [
   [/^\/vendor\/moderation$/, 'Reviews'],
   [/^\/vendor\/messages\/[^/]+$/, 'Conversation'],
   [/^\/vendor\/messages$/, 'Messages'],
+  [/^\/vendor\/flo$/, 'Flo for Business'],
   [/^\/vendor\/analytics$/, 'Analytics'],
   [/^\/vendor\/automation$/, 'Automation'],
   [/^\/vendor\/support\/[^/]+$/, 'Support request'],

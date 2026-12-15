@@ -246,6 +246,76 @@ function progressLabel(r) {
   return `${total} unit(s)`;
 }
 
+/**
+ * Batch AI-3: "Mark all as prepared" — one atomic request for every eligible assigned unit.
+ * Already prepared units stay unchanged; the rental is never marked ready or handed over.
+ */
+function PrepareAll({ reservation: r, busy, onChange }) {
+  const op = useOperation(onChange);
+  const [outcome, setOutcome] = useState(null);
+  const total = r.allocations.length;
+  const prepared = r.allocations.filter((a) => a.state === 'prepared').length;
+  const eligible = r.allocations.filter((a) => a.state === 'allocated').length;
+  const pct = total ? Math.round((prepared / total) * 100) : 0;
+  const run = async () => {
+    setOutcome(null);
+    const res = await op.run(() => operationsApi.prepareAll(r.id));
+    if (res) setOutcome(res);
+  };
+  return (
+    <div
+      className="mb-3 rounded-2xl border border-line bg-sf-tint/60 p-3"
+      data-testid="prepare-all"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-[12rem] flex-1">
+          <p className="text-sm font-semibold text-ink">
+            {prepared} of {total} unit{total === 1 ? '' : 's'} prepared
+          </p>
+          <div
+            role="progressbar"
+            aria-label="Units prepared"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={prepared}
+            className="mt-1.5 h-2 overflow-hidden rounded-full bg-linen"
+          >
+            <span
+              className="block h-full rounded-full bg-forest transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          className={buttonClass('primary', 'sm')}
+          disabled={busy || op.busy || eligible === 0}
+          aria-busy={op.busy || undefined}
+          onClick={run}
+        >
+          {op.busy
+            ? 'Marking units…'
+            : eligible === 0
+              ? 'All units prepared'
+              : `Mark all as prepared (${eligible})`}
+        </button>
+      </div>
+      <OperationError error={op.error} />
+      {outcome && (
+        <p role="status" className="mt-2 text-xs text-success-ink">
+          {outcome.prepared.length} unit{outcome.prepared.length === 1 ? '' : 's'} marked prepared
+          {outcome.alreadyPrepared.length
+            ? `, ${outcome.alreadyPrepared.length} already prepared`
+            : ''}
+          .
+          {outcome.skipped.length > 0 &&
+            ` Not prepared: ${outcome.skipped.map((x) => `${x.assetCode} (${x.reason})`).join('; ')}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const STAGE_LABELS = { checkout: 'At checkout', return: 'At return', inspection: 'At inspection' };
 
 /** Every allocated unit with its physical state and the actions its state allows. */
@@ -269,6 +339,9 @@ export default function UnitsPanel({ reservation, onChange }) {
         </p>
       }
     >
+      {r.allowedActions.prepare && r.allocations.length > 0 && (
+        <PrepareAll reservation={r} busy={prep.busy} onChange={onChange} />
+      )}
       <OperationError error={prep.error} />
       {notice && (
         <p
