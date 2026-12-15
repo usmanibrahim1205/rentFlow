@@ -67,7 +67,7 @@ function mountFrontend(app, distDir) {
     }
     if (!req.accepts('html')) return next();
     res.set('Cache-Control', 'no-cache');
-    return res.sendFile(indexFile);
+    return res.sendFile('index.html', { root: distDir });
   });
 }
 

@@ -32,8 +32,6 @@ const GROUPS = [
   ],
   [{ to: '/account', label: 'Profile', icon: UserRound, end: true }],
 ];
-const LINKS = GROUPS.flat();
-
 const linkClass = ({ isActive }) =>
   [
     'flex min-h-10 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors lg:w-full',
