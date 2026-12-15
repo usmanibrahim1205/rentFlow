@@ -53,6 +53,9 @@ export const inspectionParams = z.object({
   inspectionId: objectId('inspection'),
 });
 
+/** Batch AI-3: bulk preparation ("Mark all as prepared"). */
+export const prepareAllSchema = z.strictObject({ notes: text('Notes', 1000).default('') });
+
 export const prepareUnitSchema = z.strictObject({
   notes: text('Notes', 1000).default(''),
   accessoriesVerified: accessoryList,

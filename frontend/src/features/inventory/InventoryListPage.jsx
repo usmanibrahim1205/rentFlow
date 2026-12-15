@@ -16,6 +16,7 @@ import { formatPKR, RECORD_STATUS_LABELS } from '../../lib/format.js';
 import { useUrlSearchParams } from '../../lib/routing.js';
 import { useResource } from '../../lib/useResource.js';
 import EquipmentCard from './EquipmentCard.jsx';
+import InventoryInsights from './InventoryInsights.jsx';
 import { inventoryApi } from './inventory.api.js';
 import { primaryImage } from './images.js';
 import { EquipmentImage, ViewToggle, WorkspaceHeader } from './ui.jsx';
@@ -240,6 +241,8 @@ export default function InventoryListPage() {
           </Link>
         }
       />
+
+      <InventoryInsights />
 
       <Card className="p-3 sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
