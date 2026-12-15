@@ -202,13 +202,18 @@ describe('backup and restore', () => {
     expect(await NotificationJob.countDocuments({ status: 'pending' })).toBe(sourcePending);
 
     // The read-only integrity audit agrees on the restored copy.
+    // Always reconnect to the source afterwards, so a failure here cannot leave the next
+    // test running against the restored copy (or no connection at all).
     await disconnectDatabase();
     await connectDatabase(testDatabaseUri(restoredName));
-    const after = await runIntegrityAudit();
-    expect(after.summary.inconsistency).toBe(0);
-    expect(after.scanned).toEqual(before.scanned);
-    await disconnectDatabase();
-    await connectDatabase(sourceUri);
+    try {
+      const after = await runIntegrityAudit();
+      expect(after.summary.inconsistency).toBe(0);
+      expect(after.scanned).toEqual(before.scanned);
+    } finally {
+      await disconnectDatabase();
+      await connectDatabase(sourceUri);
+    }
   });
 
   it('never restores over existing data and rejects a tampered backup', async () => {
