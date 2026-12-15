@@ -714,7 +714,14 @@ export default function BusinessAssistantPage() {
                       : 'flex flex-col items-start'
                   }
                 >
-                  <AssistantAvatar variant="business" size={full ? 'xl' : 'lg'} state="welcome" />
+                  <AssistantAvatar
+                    variant="business"
+                    size="xl"
+                    state="welcome"
+                    className={`rounded-none! bg-transparent! ${
+                      full ? 'size-28! sm:size-32!' : 'size-24! self-center'
+                    }`}
+                  />
                   <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink">
                     What would you like to know?
                   </h2>
