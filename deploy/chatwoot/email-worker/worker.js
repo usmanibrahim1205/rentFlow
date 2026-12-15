@@ -5,7 +5,7 @@
 //    Chatwoot: nothing from the Gmail account is imported.
 // Variables: FORWARD_TO (plain), RELAY_URL (plain), RELAY_PASSWORD (secret).
 export default {
-  async email(message, env, ctx) {
+  async email(message, env) {
     const raw = await new Response(message.raw).arrayBuffer();
     const from = String(message.from || '').toLowerCase();
     // Loop guard: Chatwoot's own replies (sent as support@) never go back into Chatwoot.

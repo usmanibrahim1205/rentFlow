@@ -36,10 +36,17 @@ export default defineConfig([
 
   // Backend (Node.js)
   {
-    files: ['backend/**/*.js'],
+    files: ['backend/**/*.{js,mjs}'],
     languageOptions: { globals: globals.node },
   },
 
+  // Cloudflare Email Worker
+  {
+    files: ['deploy/chatwoot/email-worker/worker.js'],
+    languageOptions: {
+      globals: { Response: 'readonly', fetch: 'readonly', btoa: 'readonly', console: 'readonly' },
+    },
+  },
   // Frontend (browser, React)
   {
     files: ['frontend/**/*.{js,jsx}'],
