@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { E2E_API_URL, E2E_VENDOR } from './support/constants.js';
-import { apiPost, HOUR, karachi, register, vendorLogin } from './support/flows.js';
+import { apiPost, HOUR, karachi, register } from './support/flows.js';
 
 const tag = () => Math.random().toString(36).slice(2, 7);
 const base = () => Math.ceil(Date.now() / HOUR) * HOUR + 5 * 24 * HOUR;
@@ -151,7 +151,9 @@ test.describe('AI assistant (mock provider)', () => {
     expect(after.items[0].status).toBe('pending_confirmation');
     await page.reload();
     await expect(page.getByText(/Rental request RF-\w+ submitted/)).toBeVisible();
-    expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
     await page.goto('/account/reservations');
     await expect(page.getByRole('list', { name: 'Rental progress' })).toBeVisible();
     const audit = await new AxeBuilder({ page })
@@ -383,27 +385,34 @@ test.describe('AI assistant (mock provider)', () => {
     await expect(heading).toBeVisible();
     const reference = (await heading.textContent()).replace('Support request ', '').trim();
 
-    const vendorContext = await browser.newContext();
-    const vendor = await vendorContext.newPage();
-    await vendorLogin(vendor);
-    await vendor.goto('/vendor/support');
-    await vendor.getByText(reference).click();
-    await expect(vendor.getByText(`Please explain my deposit ${t}.`)).toBeVisible();
-    await expect(vendor.getByText(/Assistant-prepared summary/)).toBeVisible();
-    await vendor
-      .getByLabel('Reply to the customer')
-      .fill('Your deposit is refunded after inspection.');
-    await vendor.getByRole('button', { name: 'Send reply' }).click();
-    await expect(vendor.getByText('Your deposit is refunded after inspection.')).toBeVisible();
-    await vendorContext.close();
+    const { page: vendor, close: closeVendor } = await vendorSession(browser);
+    try {
+      await vendor.goto('/vendor/support');
+      await vendor.getByText(reference).click();
+      await expect(vendor.getByText(`Please explain my deposit ${t}.`)).toBeVisible();
+      await expect(vendor.getByText(/Assistant-prepared summary/)).toBeVisible();
+      await vendor
+        .getByLabel('Reply to the customer')
+        .fill('Your deposit is refunded after inspection.');
+      await vendor.getByRole('button', { name: 'Send reply' }).click();
+      await expect(vendor.getByText('Your deposit is refunded after inspection.')).toBeVisible();
+    } finally {
+      await closeVendor();
+    }
 
-    await expect(async () => {
-      await page.goto('/account/notifications');
-      await expect(page.getByText(`Reply to support request ${reference}`)).toBeVisible({
-        timeout: 1500,
-      });
-    }).toPass({ timeout: 20_000 });
-    await page.getByRole('link', { name: `Reply to support request ${reference}` }).click();
+    const title = `Reply to support request ${reference}`;
+    await expect
+      .poll(
+        async () => {
+          const response = await page.request.get(`${E2E_API_URL}/notifications?limit=20`);
+          if (!response.ok()) return false;
+          return (await response.json()).items.some((notification) => notification.title === title);
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    await page.goto('/account/notifications');
+    await page.getByRole('link', { name: title }).click();
     await expect(page.getByText('Your deposit is refunded after inspection.')).toBeVisible();
   });
 
@@ -436,7 +445,6 @@ test.describe('AI assistant (mock provider)', () => {
     await page.getByRole('button', { name: 'Add to rental' }).click();
     await page.getByRole('link', { name: /Review rental/ }).click();
     await expect(page.getByTestId('total-payable')).toBeVisible();
-
   });
 
   test('14: conversation history persists and can be deleted', async ({ page }) => {
