@@ -29,6 +29,8 @@ import {
 } from '../../../../backend/src/modules/automation/n8n.models.js';
 import { Reservation } from '../../../../backend/src/modules/reservations/reservation.model.js';
 import { User } from '../../../../backend/src/modules/users/user.model.js';
+import { BriefingDelivery } from '../../../../backend/src/modules/businessAi/intelligence/models.js';
+import { karachiToday } from '../../../../backend/src/modules/businessAi/periods.js';
 import { endChallenges } from '../../../../backend/src/modules/accountSecurity/challenges.js';
 import { openPayload } from '../../../../backend/src/modules/accountSecurity/secrets.js';
 import { op } from '../../../../backend/src/utils/query.js';
@@ -485,6 +487,71 @@ export const scenarios = [
         control.deliveryOwner === 'n8n' && control.eventRouting === 'n8n',
       );
       return { first: first.body, second: second.body };
+    },
+  },
+  {
+    name: 'daily-briefing',
+    title: 'W3 schedules one Karachi-day briefing; W4 sends through the WhatsApp simulator',
+    verifies: ['W0 template sync', 'Repeat-safe scheduling', 'Provider acceptance history'],
+    async run(ctx) {
+      const { vendor } = ctx.shared.fx;
+      const path = '/vendor/business-ai/briefing/delivery';
+      const { settings, recipients } = (await must(vendor.get(path), 200)).body;
+      const staff = recipients.find((recipient) => recipient.name === 'Shop Staff');
+      const phone = floPhone(901);
+      const today = karachiToday();
+      const query = { template: 'vendor_daily_briefing' };
+      const trigger = () => ctx.trigger('reminder-scheduler');
+      await trigger();
+      ctx.check('disabled briefing creates no job', (await NotificationJob.countDocuments(query)) === 0);
+
+      const settingsBody = {
+        version: settings.version,
+        enabled: true,
+        recipientId: staff.id,
+        time: '00:00',
+      };
+      const unverified = await vendor.put(path, settingsBody);
+      ctx.check('recipient is rejected before WhatsApp verification', unverified.status === 422);
+      await User.updateOne(
+        { _id: staff.id },
+        { $set: { phone, phoneVerifiedAt: new Date(), 'notificationPreferences.whatsappOptIn': true } },
+      );
+      const { channels } = await getDeliveryControl(ctx.env);
+      const allowlist = channels.whatsapp.allowlist.map(String);
+      const setAllowlist = (ids) =>
+        updateDeliveryControl(
+          { channels: { whatsapp: { allowlist: ids } } },
+          { env: ctx.env, by: 'phase2-harness' },
+        );
+      const enabled = (await must(vendor.put(path, settingsBody), 200)).body.settings;
+      try {
+        await setAllowlist([...allowlist, staff.id]);
+        await Promise.all([trigger(), trigger()]);
+        const job = await until(() => NotificationJob.findOne(query).lean(), {
+          label: 'queued daily briefing',
+        });
+        const row = await BriefingDelivery.findOne({ day: today }).lean();
+        ctx.check('one Karachi-day audit row references the n8n job',
+          String(row?.job) === String(job._id) && job.owner === 'n8n' &&
+          job.origin === 'dispatch' && job.vars.day === today);
+        await ctx.trigger('whatsapp-dispatcher');
+        const accepted = await until(async () => {
+          const current = await NotificationJob.findById(job._id).lean();
+          return current?.providerStatus?.state === 'accepted' ? current : null;
+        }, { label: 'simulated WAHA acceptance' });
+        ctx.check('W4 used the checkpoint and the one WhatsApp sender',
+          accepted.provider === 'waha' && jobView(accepted).providerCalls === 1, jobView(accepted));
+        const { history } = (await must(vendor.get(path), 200)).body;
+        ctx.check('history reports acceptance before a delivery receipt',
+          history[0]?.status === 'accepted' && !history[0]?.deliveredAt, history[0]);
+        await trigger();
+        ctx.check('repeat W3 does not enqueue another message',
+          (await NotificationJob.countDocuments(query)) === 1);
+      } finally {
+        await must(vendor.put(path, { version: enabled.version, enabled: false, recipientId: null }), 200);
+        await setAllowlist(allowlist);
+      }
     },
   },
   {
