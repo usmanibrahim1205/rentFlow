@@ -1,3 +1,5 @@
+import { PAGE_CONTEXT_MARKER } from './pageContext.js';
+
 /**
  * DETERMINISTIC MOCK for Flo for Business — development and automated tests only
  * (AI_PROVIDER=mock outside production). Never presented as real AI. It routes the vendor's
@@ -175,11 +177,11 @@ function planPackageBuild(text) {
   return null;
 }
 
-export function planActionCalls(text) {
+export function planActionCalls(text, currentReference) {
   const built = planPackageBuild(text);
   if (built) return built;
   const t = text.toLowerCase();
-  const ref = text.match(/\bRF-[A-Z0-9]{6}\b/i)?.[0]?.toUpperCase();
+  const ref = text.match(/\bRF-[A-Z0-9]{6}\b/i)?.[0]?.toUpperCase() ?? currentReference;
   const reason = text.match(/\b(?:because|reason:?)\s+(.{3,200})$/i)?.[1]?.trim();
   if (/\bunprepared\b|\bstill (?:to|not) (?:be )?prepared\b|\bnot prepared yet\b/.test(t))
     return [call('preparationStatus', ref ? { reference: ref } : { day: 'tomorrow' })];
@@ -280,11 +282,78 @@ export function planActionCalls(text) {
   return null;
 }
 
+const PAGE_PERIODS = {
+  '7d': 'last_7_days',
+  '30d': 'last_30_days',
+  '90d': 'last_90_days',
+  month: 'this_month',
+};
+
+function pagePeriod(text, now, filters = {}) {
+  const explicit = parsePeriod(text, now);
+  if (explicit) return explicit;
+  if (!/\b(this period|this date range)\b/i.test(text)) return undefined;
+  const preset = filters.period ?? filters.preset;
+  if (preset === 'custom' && filters.from && filters.to)
+    return { preset, from: filters.from, to: filters.to };
+  return Object.hasOwn(PAGE_PERIODS, preset) ? { preset: PAGE_PERIODS[preset] } : undefined;
+}
+
+function planContextCalls(text, now, page) {
+  const selectors = page?.selectors ?? {};
+  const t = text.toLowerCase();
+  const explicitRental = /\bRF-[A-Z0-9]{6}\b/i.test(text);
+  const currentRental =
+    !explicitRental &&
+    /\b(this (rental|reservation|customer|booking)|all remaining eligible units)\b/i.test(text);
+  const reference = currentRental ? selectors.reference : undefined;
+  const period = pagePeriod(text, now, page?.filters);
+  if (reference) {
+    if (/\bthis customer\b/i.test(text)) {
+      return selectors.customerRentalReference
+        ? [call('customerLookup', { query: selectors.customerRentalReference })]
+        : [call('respond', { message: 'Which customer do you mean?' })];
+    }
+    const action = planActionCalls(text, reference);
+    if (action) return action;
+    if (/\b(payment|outstanding|balance|deposit)\b/i.test(text))
+      return [call('rentalFinancials', { reference })];
+    if (/\b(prepar\w*|pickup)\b/i.test(text)) return [call('preparationStatus', { reference })];
+    return [call('rentalDetails', { reference })];
+  }
+  if (/\bthis equipment\b/.test(t) && selectors.equipment) {
+    const args = { equipment: selectors.equipment, ...(period && { period }) };
+    return [
+      call(/utili[sz]|idle|used/.test(t) ? 'equipmentUtilization' : 'equipmentDetails', args),
+    ];
+  }
+  if (/\bthis unit\b/.test(t) && selectors.assetCode)
+    return [call('unitDetails', { assetCode: selectors.assetCode })];
+  if (/\bthis package\b/.test(t) && selectors.package)
+    return [call('packageDetails', { package: selectors.package })];
+  if (
+    /\bthis review\b/.test(t) &&
+    selectors.selectedReview &&
+    /\b(reply|respond|response)\b/.test(t)
+  )
+    return [call('prepareReviewReply', { selectedReview: true })];
+  if (currentRental || /\bthis (equipment|unit|package|review)\b/.test(t)) {
+    return [
+      call('respond', {
+        message: 'Which record do you mean? Open the record or give me its name or reference.',
+      }),
+    ];
+  }
+  return null;
+}
+
 /** First round: which read-only tools answer the question. */
-export function planCalls(text, history = [], now = new Date()) {
+export function planCalls(text, history = [], now = new Date(), page = null) {
+  const contextual = planContextCalls(text, now, page);
+  if (contextual) return contextual;
   const t = text.toLowerCase();
   const ref = text.match(/\bRF-[A-Z0-9]{6}\b/i)?.[0]?.toUpperCase();
-  const period = parsePeriod(text, now);
+  const period = pagePeriod(text, now, page?.filters);
   const prev = previousContext(history);
   const withPeriod = (args, p = period) => (p ? { ...args, period: p } : args);
   const actions = planActionCalls(text);
@@ -453,6 +522,12 @@ export function composeAnswer(results, lang) {
     const d = response.data ?? {};
     if (name === 'manualWorkflow') lines.push(s.manual);
     else if (d.prepared) lines.push(s.card(d.card.title, d.button));
+    else if (
+      name === 'prepareReviewReply' &&
+      d.review &&
+      results.some((r) => r.response?.data?.prepared)
+    )
+      continue;
     else if (d.missingInformation)
       lines.push(s.missing([].concat(d.missingInformation).join(', ')));
     else if (d.notPossible) lines.push(d.message);
@@ -472,6 +547,18 @@ export function composeAnswer(results, lang) {
         lines.push(s.previous(d.period.comparedWith.label, d.previous.rentalRevenue));
       lines.push(s.cash(d.current.cashCollected));
       if (d.current.depositsHeldAtEnd) lines.push(s.deposits(d.current.depositsHeldAtEnd));
+    } else if (name === 'preparationStatus' && typeof d.readyForPickup === 'boolean') {
+      lines.push(
+        d.readyForPickup
+          ? 'This rental is ready for pickup.'
+          : 'This rental is still being prepared.',
+      );
+    } else if (name === 'equipmentUtilization' && d.equipment && d.period?.label) {
+      lines.push(
+        d.underutilized === null
+          ? `No in-service hours were recorded for ${d.period.label}.`
+          : `Utilization for ${d.period.label} was ${d.item.utilizationPercent}%. ${d.underutilized ? 'This equipment is underutilized.' : 'This equipment is above the underutilization threshold.'}`,
+      );
     } else if (d.period?.label) lines.push(s.figures(d.period.label));
     else lines.push(s.records);
   }
@@ -499,7 +586,7 @@ export function createBusinessMockProvider({
       detail:
         'Deterministic Flo for Business test assistant (AI_PROVIDER=mock). Not a real AI model.',
     }),
-    async generate({ turns, signal }) {
+    async generate({ system, turns, signal }) {
       if (signal?.aborted)
         throw Object.assign(new Error('cancelled'), { name: 'AiProviderError', code: 'CANCELLED' });
       let lastUser = -1;
@@ -507,6 +594,15 @@ export function createBusinessMockProvider({
         if (turn.role === 'user') lastUser = i;
       });
       const text = turns[lastUser]?.text ?? '';
+      const pageLine = system?.split(PAGE_CONTEXT_MARKER).slice(1).at(-1)?.split('\n')[0];
+      let page;
+      if (pageLine) {
+        try {
+          page = JSON.parse(pageLine);
+        } catch {
+          // An earlier conversation summary can mention the marker as ordinary text.
+        }
+      }
       const lang = detectLanguage(text);
       const results = [];
       let rejected = false;
@@ -520,8 +616,19 @@ export function createBusinessMockProvider({
       let calls;
       if (rejected)
         calls = [call('respond', { message: L[lang]?.failed ?? L.en.failed, language: lang })];
-      else if (results.length) calls = [call('respond', composeAnswer(results, lang))];
-      else calls = planCalls(text, turns.slice(0, lastUser), now());
+      else if (
+        results.length === 1 &&
+        page?.selectors?.selectedReview &&
+        results[0].name === 'prepareReviewReply' &&
+        results[0].response?.data?.review
+      ) {
+        const positive = results[0].response.data.review.rating >= 4;
+        const reply = positive
+          ? 'Thank you for taking the time to share your experience. We appreciate your feedback.'
+          : 'Thank you for letting us know about your experience. We appreciate the feedback and would welcome a chance to discuss it with you.';
+        calls = [call('prepareReviewReply', { selectedReview: true, reply })];
+      } else if (results.length) calls = [call('respond', composeAnswer(results, lang))];
+      else calls = planCalls(text, turns.slice(0, lastUser), now(), page);
       return {
         calls,
         text: '',

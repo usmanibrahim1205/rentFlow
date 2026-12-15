@@ -107,6 +107,8 @@ async function resolveByName(Model, query, { extra = {}, fields, populate } = {}
   const exact = await find({
     $or: [{ slug: lower }, { name: new RegExp(`^${escapeRegex(q)}$`, 'i') }],
   });
+  const exactSlug = exact.find((record) => record.slug === lower);
+  if (exactSlug) return { match: exactSlug };
   if (exact.length === 1) return { match: exact[0] };
   const words = lower
     .split(/[\s-]+/)

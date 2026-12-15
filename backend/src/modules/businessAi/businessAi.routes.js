@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { validate } from '../../middleware/validate.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { vendorActionView } from './actions/service.js';
+import { pageContextSchema } from './pageContext.js';
 
 /**
  * Batch AI-2 — Flo for Business API, mounted inside the vendor router (`/api/v1/vendor`), so
@@ -61,6 +62,7 @@ export function businessMessageView(m) {
 export function createBusinessAiRoutes({ env, service }) {
   const router = Router();
   const messageSchema = z.strictObject({
+    pageContext: pageContextSchema.optional(),
     text: z
       .string()
       .trim()
@@ -117,7 +119,7 @@ export function createBusinessAiRoutes({ env, service }) {
       const { conversation, messages } = await service.sendMessage(
         req.user,
         req.validated.params.id,
-        req.body,
+        req.validated.body,
         {
           signal: controller.signal,
           auth: req.auth,

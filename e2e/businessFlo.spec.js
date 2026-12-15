@@ -10,10 +10,10 @@ import {
   vendorLogin,
 } from './support/flows.js';
 
-test('AI-6: conversational preparation updates Flo immediately and persists', async ({
+test('vendor mini Flo keeps a preparation proposal through navigation and refreshes the rental', async ({
   page,
   browser,
-}, testInfo) => {
+}) => {
   const tag = Date.now().toString(36);
   const customerContext = await browser.newContext();
   try {
@@ -52,29 +52,110 @@ test('AI-6: conversational preparation updates Flo immediately and persists', as
     await page.getByRole('button', { name: 'Start preparation' }).click();
     await page.getByRole('tab', { name: 'Rental operations' }).click();
     await expect(page.getByRole('button', { name: 'Mark all as prepared' })).toBeVisible();
-    await page.goto('/vendor/flo');
+    await page.getByRole('button', { name: 'Open Flo for Business' }).click();
+    await expect(page.getByText('Context · Rental operations')).toBeVisible();
     await page
-      .getByLabel('Ask Flo about your business')
-      .fill(`Mark all units for ${reference} as prepared`);
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+      .getByRole('button', { name: 'Mark all remaining eligible units as prepared.' })
+      .click();
     const card = page.getByRole('region', { name: `Prepare 2 units for ${reference}` });
     await expect(card).toBeVisible();
-    const mascot = card.locator('xpath=ancestor::li[1]').locator('[data-assistant-avatar]');
-    await expect(mascot).toHaveAttribute('data-state', 'explaining');
-    await page.screenshot({ path: testInfo.outputPath('vendor-desktop-prepare.png') });
     const endpoint = `${E2E_API_URL}/vendor/reservations/${rentalId}`;
     const before = (await (await page.request.get(endpoint)).json()).reservation;
     expect(before.allocations.map((unit) => unit.state)).toEqual(['allocated', 'allocated']);
+
+    await page.getByRole('tab', { name: 'Charges & settlement' }).click();
+    await expect(page.getByText('Context · Rental payments')).toBeVisible();
+    await expect(card).toBeVisible();
+    await page.getByRole('tab', { name: 'Rental operations' }).click();
+    await expect(page.getByRole('button', { name: 'Mark all as prepared' })).toBeVisible();
+
+    const confirmPath = /business-ai\/actions\/([^/]+)\/confirm$/;
+    const confirmed = page.waitForResponse((res) => confirmPath.test(res.url()) && res.ok());
     await card.getByRole('button', { name: 'Mark as prepared' }).click();
+    const result = await confirmed;
     await expect(card.getByText('Done', { exact: true })).toBeVisible();
-    await expect(mascot).toHaveAttribute('data-state', 'success');
+    await expect(page.getByRole('button', { name: 'Mark all as prepared' })).toHaveCount(0);
     const after = (await (await page.request.get(endpoint)).json()).reservation;
     expect(after.allocations.map((unit) => unit.state)).toEqual(['prepared', 'prepared']);
     expect(after.status).toBe(before.status);
+
+    const { version } = result.request().postDataJSON();
+    const actionId = result.url().match(confirmPath)[1];
+    const replay = await apiPost(page, `/vendor/business-ai/actions/${actionId}/confirm`, {
+      version,
+    });
+    expect(replay.status()).toBe(200);
+    expect((await replay.json()).replayed).toBe(true);
+    await page.getByRole('button', { name: 'Expand Flo for Business' }).click();
+    await expect(page).toHaveURL(/\/vendor\/flo\?c=/);
+    await expect(page.getByRole('button', { name: 'Open Flo for Business' })).toHaveCount(0);
+    await expect(card.getByText('Done', { exact: true })).toBeVisible();
+    const mascot = card.locator('xpath=ancestor::li[1]').locator('[data-assistant-avatar]');
+    await expect(mascot).toHaveAttribute('data-state', 'success');
     await page.reload();
     await expect(card.getByText('Done', { exact: true })).toBeVisible();
   } finally {
     await customerContext.close();
+  }
+});
+
+test('vendor Flo uses the business mascot and retains one mobile conversation across surfaces', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await vendorLogin(page);
+
+  const launcher = page.getByRole('button', { name: 'Open Flo for Business' });
+  await expect(launcher.locator('img')).toHaveAttribute('src', /flo-business/);
+  await launcher.click();
+  const mini = page.getByRole('region', { name: 'Flo for Business' });
+  await expect(mini.locator('[data-state="welcome"] img')).toHaveAttribute('src', /flo-business/);
+  const bounds = await mini.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844);
+  await expect(page.getByText('Context · Dashboard')).toBeVisible();
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page
+    .getByRole('navigation', { name: 'Vendor navigation' })
+    .getByRole('link', { name: 'Equipment', exact: true })
+    .click();
+  await expect(page.getByText('Context · Equipment')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear context' }).click();
+  await expect(page.getByText('Page context off')).toBeVisible();
+
+  const question = 'Show my outstanding payments.';
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === 'POST' &&
+      /business-ai\/conversations\/[^/]+\/messages$/.test(request.url()),
+  );
+  await page.getByLabel('Ask Flo about your business').fill(question);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  expect((await sent).postDataJSON()).toEqual({ text: question });
+  await page.getByRole('button', { name: 'Minimize Flo for Business' }).click();
+  await expect(launcher).toBeFocused();
+  await launcher.click();
+  await expect(
+    mini.getByRole('list', { name: 'Conversation' }).getByText(question, { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Expand Flo for Business' }).click();
+  await expect(page.getByRole('heading', { name: 'Flo for Business', level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Conversation' }).getByText(question, { exact: true }),
+  ).toBeVisible();
+  await expect(launcher).toHaveCount(0);
+
+  const shopper = await browser.newPage();
+  try {
+    await shopper.goto('/');
+    const customerLauncher = shopper.getByRole('button', { name: 'Ask Flo', exact: true });
+    await expect(customerLauncher.locator('img')).toHaveAttribute('src', /flo-welcome/);
+    await expect(shopper.getByRole('button', { name: 'Open Flo for Business' })).toHaveCount(0);
+  } finally {
+    await shopper.close();
   }
 });
 
@@ -184,7 +265,9 @@ test('AI-6: vendor analytics shows the server periods and history can be searche
   expect(context.period.from).not.toBe(context.comparedWith.from);
   const conversation = page.getByRole('list', { name: 'Conversation', exact: true });
   await expect(conversation.getByText(context.period.label, { exact: true }).first()).toBeVisible();
-  await expect(conversation.getByText(`vs ${context.comparedWith.label}`, { exact: true }).first()).toBeVisible();
+  await expect(
+    conversation.getByText(`vs ${context.comparedWith.label}`, { exact: true }).first(),
+  ).toBeVisible();
   expect(blocks.length).toBeGreaterThan(0);
 
   const search = page.getByRole('searchbox', { name: 'Search conversations' });
@@ -195,7 +278,8 @@ test('AI-6: vendor analytics shows the server periods and history can be searche
   const item = history.getByRole('button', { name: question, exact: true });
   await expect(item).toBeVisible();
   await history.getByRole('button', { name: `Delete conversation “${question}”` }).click();
-  await page.getByRole('dialog', { name: 'Delete this conversation?' })
+  await page
+    .getByRole('dialog', { name: 'Delete this conversation?' })
     .getByRole('button', { name: 'Delete conversation' })
     .click();
   await expect(item).toHaveCount(0);

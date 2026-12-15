@@ -99,12 +99,21 @@ async function newConversation(api = vendor.api) {
 async function propose(
   name,
   args,
-  { api = vendor.api, conversation, message = REVIEW_CARD, text = 'Please do this.' } = {},
+  {
+    api = vendor.api,
+    conversation,
+    message = REVIEW_CARD,
+    text = 'Please do this.',
+    pageContext,
+  } = {},
 ) {
   const provider = switchable.use(scripted([tool(name, args), respond({ message })]));
   const id = conversation ?? (await newConversation(api));
   const res = await expectStatus(
-    api.post(`/vendor/business-ai/conversations/${id}/messages`, { text }),
+    api.post(`/vendor/business-ai/conversations/${id}/messages`, {
+      text,
+      ...(pageContext && { pageContext }),
+    }),
     200,
   );
   const answer = res.body.messages[1];
@@ -1065,15 +1074,39 @@ describe('review responses', () => {
       body: 'Battery died after an hour at the shoot.',
       publishedAt: new Date(),
     });
-    const draft = await propose('prepareReviewReply', { equipment: stock.equipment.name });
+    // Reviews can share the same rental reference. The chosen review is the exact record.
+    const other = await Review.create({
+      targetType: 'shop',
+      customer: customer.user._id,
+      displayName: 'Ayesha K.',
+      reservation: review.reservation,
+      reservationReference: review.reservationReference,
+      rating: 5,
+      body: 'A helpful shop.',
+      publishedAt: new Date(),
+    });
+    const pageContext = {
+      page: 'review',
+      route: '/vendor/reviews',
+      record: { kind: 'review', id: String(review._id) },
+    };
+    const draft = await propose('prepareReviewReply', { selectedReview: true }, { pageContext });
     expect(draft.action).toBeNull();
     expect(JSON.stringify(draft.model.data.review)).toMatch(/Battery died/);
+    const explicit = await propose(
+      'prepareReviewReply',
+      { selectedReview: true, rating: 5, contains: 'A helpful shop' },
+      { pageContext },
+    );
+    expect(explicit.model.data.review.text).toBe(other.body);
 
     const reply = 'Sorry about the battery, Ayesha. We have replaced the batteries on this kit.';
-    const { action } = await propose('prepareReviewReply', {
-      equipment: stock.equipment.name,
-      reply,
-    });
+    const { action } = await propose(
+      'prepareReviewReply',
+      { selectedReview: true, reply },
+      { pageContext },
+    );
+    expect(action.target.id).toBe(String(review._id));
     expect((await Review.findById(review._id).lean()).response).toBeNull();
     await expectStatus(confirm(action), 201);
     const after = await Review.findById(review._id).lean();

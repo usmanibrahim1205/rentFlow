@@ -1040,6 +1040,98 @@ describe('business mock provider', () => {
       compareWith: { preset: 'last_month' },
     });
   });
+  it('uses verified page selectors and honors an explicit reference to another rental', async () => {
+    switchable.use(createBusinessMockProvider({ now: () => NOW }));
+    const id = (await expectStatus(vendor.api.post('/vendor/business-ai/conversations', {}), 201))
+      .body.conversation.id;
+    const endpoint = `/vendor/business-ai/conversations/${id}/messages`;
+    const pageContext = {
+      page: 'preparation',
+      route: `/vendor/reservations/${ids.r5}`,
+      record: { kind: 'rental', id: String(ids.r5) },
+      filters: { tab: 'operations' },
+    };
+    const ask = async (text, context = pageContext) => {
+      const res = await expectStatus(
+        vendor.api.post(endpoint, { text, pageContext: context }),
+        200,
+      );
+      return res.body.messages[1];
+    };
+    const preparation = await ask('Is this rental ready for pickup?');
+    expect(preparation.toolsUsed).toContain('preparationStatus');
+    expect(preparation.structured.blocks[0].title).toContain('RF-BKR226');
+    const other = await ask('What is the outstanding payment for rental RF-BKR223?');
+    expect(other.toolsUsed).toContain('rentalFinancials');
+    expect(other.structured.blocks.some((block) => block.title.includes('RF-BKR223'))).toBe(true);
+    const customer = await ask('How much has this customer spent?');
+    expect(customer.toolsUsed).toContain('customerLookup');
+
+    const equipment = await ask('Is this equipment underutilized?', {
+      page: 'equipment',
+      route: `/vendor/inventory/${ids.e3}`,
+      record: { kind: 'equipment', id: String(ids.e3) },
+    });
+    expect(equipment.toolsUsed).toContain('equipmentUtilization');
+    expect(equipment.structured.blocks[0].title).toContain('BI Idle Light');
+    const general = await expectStatus(
+      vendor.api.post(endpoint, { text: 'Is this rental ready for pickup?' }),
+      200,
+    );
+    expect(general.body.messages[1].text).toMatch(/which record/i);
+  });
+
+  it('rejects malformed, inaccessible and unauthorized page context before sending to the model', async () => {
+    const scriptedProvider = switchable.use(scripted([respond({ message: 'Which record?' })]));
+    const id = (await expectStatus(vendor.api.post('/vendor/business-ai/conversations', {}), 201))
+      .body.conversation.id;
+    const endpoint = `/vendor/business-ai/conversations/${id}/messages`;
+    const body = {
+      text: 'Can this rental be picked up?',
+      pageContext: {
+        page: 'rental',
+        route: `/vendor/reservations/${ids.r5}`,
+        record: { kind: 'rental', id: String(ids.r5) },
+      },
+    };
+    await expectStatus(customer.api.post(endpoint, body), 403);
+    await expectStatus(vendorB.api.post(endpoint, body), 404);
+    await expectStatus(
+      vendor.api.post(endpoint, {
+        ...body,
+        pageContext: { ...body.pageContext, record: { kind: 'equipment', id: String(ids.e1) } },
+      }),
+      422,
+    );
+    await expectStatus(
+      vendor.api.post(endpoint, {
+        ...body,
+        pageContext: { ...body.pageContext, filters: { query: 'raw page contents' } },
+      }),
+      422,
+    );
+    const missing = String(oid());
+    await expectStatus(
+      vendor.api.post(endpoint, {
+        ...body,
+        pageContext: {
+          ...body.pageContext,
+          route: `/vendor/reservations/${missing}`,
+          record: { kind: 'rental', id: missing },
+        },
+      }),
+      404,
+    );
+    await expectStatus(
+      vendor.api.post(endpoint, {
+        ...body,
+        pageContext: { page: 'moderation', route: '/vendor/moderation' },
+      }),
+      403,
+    );
+    expect(scriptedProvider.seen).toHaveLength(0);
+  });
+
   it('answers end to end through the real tools and validation', async () => {
     const env = testEnv({
       AI_PROVIDER: 'mock',

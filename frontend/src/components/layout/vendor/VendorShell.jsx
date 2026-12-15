@@ -25,6 +25,9 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useRouterState } from '@tanstack/react-router';
 import Link from '../../ui/Link.jsx';
+import BusinessAssistantPage from '../../../features/business-assistant/BusinessAssistantPage.jsx';
+import { VendorFloSelectionProvider } from '../../../features/business-assistant/VendorFloSelection.jsx';
+import { isBusinessWorkspace } from '../../../features/business-assistant/vendorPageContext.js';
 import { linkTo } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
@@ -347,6 +350,7 @@ function AccountMenu() {
  * subtree to the vendor tokens (Geist, vendor radii) — see styles/index.css.
  */
 export default function VendorShell() {
+  const { user } = useAuth();
   const { pathname } = useLocation();
   const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const [drawer, setDrawer] = useState(false);
@@ -459,10 +463,13 @@ export default function VendorShell() {
         <main
           id="vendor-main"
           tabIndex={-1}
-          className="w-full min-w-0 flex-1 px-4 pb-12 outline-none sm:px-6 lg:px-8"
+          className={`w-full min-w-0 flex-1 px-4 outline-none sm:px-6 lg:px-8 ${isBusinessWorkspace(pathname) ? 'pb-12' : 'pb-24'}`}
         >
           <div className="mx-auto w-full max-w-wide">
-            <Outlet />
+            <VendorFloSelectionProvider key={user?.id}>
+              <Outlet />
+              <BusinessAssistantPage />
+            </VendorFloSelectionProvider>
           </div>
         </main>
       </div>

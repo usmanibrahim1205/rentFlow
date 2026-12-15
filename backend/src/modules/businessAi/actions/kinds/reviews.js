@@ -12,8 +12,9 @@ import { clarify, fingerprint, needs, text } from '../common.js';
 
 const reviewsLink = link('Open reviews', VENDOR_ROUTES.reviews());
 
-async function findReview({ customer, equipment, rating, contains, reference }) {
+async function findReview({ customer, equipment, rating, contains, reference, id }) {
   const clauses = [{ status: 'published' }];
+  if (id) clauses.push({ _id: id });
   if (reference) clauses.push({ reservationReference: String(reference).toUpperCase() });
   if (customer) clauses.push({ displayName: new RegExp(escapeRegex(customer), 'i') });
   if (equipment) clauses.push({ targetName: new RegExp(escapeRegex(equipment), 'i') });

@@ -375,16 +375,20 @@ function subtract(base, cut) {
   return result;
 }
 
-export async function utilizationAnalytics(period, { category } = {}, now = new Date()) {
+export async function utilizationAnalytics(
+  period,
+  { category, equipmentId } = {},
+  now = new Date(),
+) {
   const start = period.start.getTime();
   const end = period.end.getTime();
   const elapsedEnd = Math.min(end, now.getTime());
   const futureStart = Math.max(start, now.getTime());
 
-  let equipmentFilter = {};
+  const equipmentFilter = equipmentId ? { _id: equipmentId } : {};
   if (category) {
     const cat = await Category.findOne({ slug: category }, { _id: 1 }).lean();
-    equipmentFilter = { category: cat?._id ?? null };
+    equipmentFilter.category = cat?._id ?? null;
   }
   const equipment = await Equipment.find(equipmentFilter, { name: 1, slug: 1, category: 1 })
     .populate('category', 'name slug')
