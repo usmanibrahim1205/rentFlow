@@ -1,6 +1,8 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Category } from '../src/modules/inventory/category.model.js';
+import { Review } from '../src/modules/reviews/review.model.js';
+import mongoose from 'mongoose';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import {
   createInventoryApp,
@@ -198,6 +200,59 @@ describe('public catalogue listing', () => {
     expect((await list(`category=${hiddenCategory.slug}`)).status).toBe(404);
     expect((await list('limit=1000')).status).toBe(422);
     expect((await list('sort=unitCounts')).status).toBe(422);
+    expect((await list('minPrice=5000&maxPrice=4500')).status).toBe(422);
+  });
+
+  it('returns real filter bounds, combines filters, and sorts by published reviews before pagination', async () => {
+    const filters = await expectStatus(
+      request(app).get('/api/v1/catalog/categories?facets=1'),
+      200,
+    );
+    expect(filters.body.facets).toMatchObject({
+      minPrice: 3000,
+      maxPrice: 9000,
+      availableCount: 1,
+      brands: expect.arrayContaining([{ name: 'Nikon', count: 1 }]),
+    });
+    const other = await makeCategory(vendor, { name: 'Catalogue Lights' });
+    const light = await makeEquipment(vendor, other.id, {
+      brand: 'Nikon',
+      pricing: { dailyRate: 4500, securityDeposit: 30000 },
+    });
+    const category = `category=${cameras.slug},${other.slug}`;
+    const combined = await expectStatus(
+      list(`${category}&brand=Nikon&minPrice=4500&maxPrice=5000&sort=price-asc`),
+      200,
+    );
+    expect(combined.body.items.map(({ slug }) => slug)).toEqual([light.slug, items.inStock.slug]);
+    expect(combined.body.pagination.total).toBe(2);
+
+    await Review.create(
+      [
+        [light.id, 3, 'published'],
+        [light.id, 4, 'published'],
+        [light.id, 1, 'hidden'],
+        [items.inStock.id, 5, 'published'],
+      ].map(([target, rating, status]) => ({
+        targetType: 'equipment',
+        target,
+        rating,
+        status,
+        customer: new mongoose.Types.ObjectId(),
+        reservation: new mongoose.Types.ObjectId(),
+        reservationReference: 'TEST',
+        displayName: 'Test Reviewer',
+        publishedAt: new Date(),
+      })),
+    );
+    const popular = await expectStatus(list(`${category}&sort=popular&limit=1`), 200);
+    expect(popular.body.items).toMatchObject([
+      { slug: light.slug, rating: { average: 3.5, count: 2 } },
+    ]);
+    const topRated = await expectStatus(list(`${category}&sort=rating&limit=1`), 200);
+    expect(topRated.body.items).toMatchObject([
+      { slug: items.inStock.slug, rating: { average: 5, count: 1 } },
+    ]);
   });
 });
 
