@@ -3,12 +3,15 @@ import {
   ArrowUp,
   CircleAlert,
   History,
+  Maximize2,
+  Minus,
   Plus,
   RotateCw,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
+import { useLocation, useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from '../../components/ui/Link.jsx';
@@ -18,9 +21,10 @@ import Dialog from '../../components/ui/Dialog.jsx';
 import IconButton from '../../components/ui/IconButton.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
-import { linkTo, useUrlSearchParams } from '../../lib/routing.js';
+import { linkTo } from '../../lib/routing.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantAvatar from '../assistant/AssistantAvatar.jsx';
+import { useChatVisualViewport } from '../assistant/chat/useChatVisualViewport.js';
 import {
   canRetry,
   friendlyError,
@@ -30,6 +34,8 @@ import BusinessBlocks from './BusinessBlocks.jsx';
 import VendorActionCard from './VendorActionCard.jsx';
 import { BUSINESS_KEYS, businessAiApi } from './businessAi.api.js';
 import { groupByDate, safeLink } from './format.js';
+import { isBusinessWorkspace, resolveVendorPageContext } from './vendorPageContext.js';
+import { useVendorFloSelection } from './vendorFloSelection.js';
 
 /**
  * Flo for Business (Batch AI-2): the vendor portal's business assistant. Answers come from
@@ -222,9 +228,10 @@ function AssistantAnswer({ message, last, onFollowUp, onRefine, busy }) {
   return (
     <li className="rf-chat-msg flex gap-3">
       <AssistantAvatar
+        variant="business"
         size="md"
         state={vendorMascotState(message, liveStatuses)}
-        className="mt-0.5 hidden sm:inline-flex"
+        className="mt-0.5 hidden @md:inline-flex"
       />
       <div className="min-w-0 flex-1">
         <PeriodStamp context={s.context} />
@@ -343,7 +350,7 @@ function Thinking({ startedAt }) {
   const label = THINKING[Math.min(tick, THINKING.length - 1)];
   return (
     <li className="rf-chat-msg flex items-center gap-3">
-      <AssistantAvatar size="md" state="thinking" />
+      <AssistantAvatar variant="business" size="md" state="thinking" />
       <span className="inline-flex h-10 items-center gap-2.5 rounded-full border border-line bg-surface px-4 text-sm text-muted">
         <span className="rf-typing inline-flex gap-1" aria-hidden="true">
           <span />
@@ -431,77 +438,140 @@ function Composer({ onSend, disabled, busy, maxChars, draft }) {
 
 export default function BusinessAssistantPage() {
   const queryClient = useQueryClient();
-  const [params, setParams] = useUrlSearchParams();
-  const activeId = params.get('c');
+  const router = useRouter();
+  const { pathname, searchStr } = useLocation();
+  const full = isBusinessWorkspace(pathname);
+  const { open, setOpen, selection, clear } = useVendorFloSelection();
+  const visible = full || open;
+  const page = resolveVendorPageContext(pathname, searchStr, selection);
+  const [contextEnabled, setContextEnabled] = useState(true);
+  const urlId = full ? new URLSearchParams(searchStr).get('c') : null;
+  const [activeId, setActiveId] = useState(urlId);
+  const [seenUrlId, setSeenUrlId] = useState(urlId);
+  if (urlId !== seenUrlId) {
+    setSeenUrlId(urlId);
+    if (urlId) setActiveId(urlId);
+  }
+  const activate = (id, { replace = false } = {}) => {
+    setActiveId(id);
+    if (isBusinessWorkspace(router.latestLocation.pathname)) {
+      router.navigate({ to: '/vendor/flo', search: id ? { c: id } : {}, replace });
+    }
+  };
   const [search, setSearch] = useState('');
   const q = useDebounced(search.trim());
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [composerVersion, setComposerVersion] = useState(0);
+  const panel = useRef(null);
+  useChatVisualViewport(panel, open && !full);
   const scroller = useRef(null);
+  const launcher = useRef(null);
+  const heading = useRef(null);
 
-  const status = useResource((signal) => businessAiApi.status({ signal }), BUSINESS_KEYS.status);
+  useEffect(() => {
+    if (open && !full) heading.current?.focus({ preventScroll: true });
+  }, [open, full]);
+
+  useEffect(() => {
+    if (full && activeId && !urlId) {
+      router.navigate({ to: '/vendor/flo', search: { c: activeId }, replace: true });
+    }
+  }, [activeId, full, router, urlId]);
+
+  const hide = (close = false) => {
+    if (close) clear();
+    setOpen(false);
+    setHistoryOpen(false);
+    requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }));
+  };
+
+  const status = useResource((signal) => businessAiApi.status({ signal }), BUSINESS_KEYS.status, {
+    enabled: visible,
+  });
   const list = useResource(
     (signal) => businessAiApi.list({ q: q || undefined, limit: 50 }, { signal }),
     BUSINESS_KEYS.list(q),
+    { enabled: full || (open && historyOpen) },
   );
   const conversation = useResource(
     (signal) => (activeId ? businessAiApi.get(activeId, { signal }) : null),
     BUSINESS_KEYS.conversation(activeId),
+    { enabled: Boolean(activeId) },
   );
 
   const enabled = status.data?.status?.enabled !== false;
+  // Pages can deploy before the API. Earlier API builds reject extra message fields.
+  const contextAvailable = page && status.data?.status?.supportsPageContext === true;
+  const contextLoading = page && status.status === 'loading';
+  const pageContext = contextAvailable && contextEnabled ? page.context : undefined;
   const maxChars = status.data?.status?.maxMessageChars ?? 2000;
-  const messages = activeId ? (conversation.data?.messages ?? []) : [];
+  const messages =
+    conversation.data?.conversation?.id === activeId ? (conversation.data.messages ?? []) : [];
 
   const refreshList = () =>
     queryClient.invalidateQueries({ queryKey: ['resource', 'business-ai', 'conversations'] });
 
-  const outgoing = useOutgoingMessage(async (text) => {
-    let id = activeId;
+  const outgoing = useOutgoingMessage(async (text, request) => {
+    let id = request.id;
     if (!id) {
       const created = await businessAiApi.create({});
       id = created.conversation.id;
+      request.id = id;
       queryClient.setQueryData(['resource', ...BUSINESS_KEYS.conversation(id)], {
         conversation: created.conversation,
         messages: [],
       });
-      setParams({ c: id }, { replace: true });
+      activate(id, { replace: true });
     }
-    const res = await businessAiApi.send(id, { text });
-    queryClient.setQueryData(['resource', ...BUSINESS_KEYS.conversation(id)], (prev) => ({
+    const res = await businessAiApi.send(id, {
+      text,
+      ...(request.pageContext && { pageContext: request.pageContext }),
+    });
+    const queryKey = ['resource', ...BUSINESS_KEYS.conversation(id)];
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, (previous) => ({
       conversation: res.conversation,
-      messages: [...(prev?.messages ?? []), ...res.messages],
+      messages: [
+        ...new Map(
+          [...(previous?.messages ?? []), ...res.messages].map((message) => [message.id, message]),
+        ).values(),
+      ],
     }));
-    // The server's copy is the truth (a load started before the answer may be older).
-    queryClient.invalidateQueries({ queryKey: ['resource', ...BUSINESS_KEYS.conversation(id)] });
+    queryClient.invalidateQueries({ queryKey });
     refreshList();
   });
 
-  // A different conversation: forget anything on its way.
-  const { reset } = outgoing;
-  useEffect(() => {
-    if (!outgoing.pending) reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId]);
+  const submit = (text) => outgoing.submit(text, { id: activeId, pageContext });
 
   // Keep the newest message in view.
   useEffect(() => {
     const el = scroller.current;
-    if (el)
+    if (visible && el?.scrollTo)
       el.scrollTo({
         top: el.scrollHeight,
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
       });
-  }, [messages.length, outgoing.pending, outgoing.failure]);
+  }, [messages.length, outgoing.pending, outgoing.failure, visible, full]);
 
   const select = (id) => {
-    setParams(id ? { c: id } : {});
+    if (outgoing.pending) return;
+    outgoing.reset();
+    setDraft(null);
+    setComposerVersion((version) => version + 1);
+    activate(id);
     setHistoryOpen(false);
   };
   const busy = Boolean(outgoing.pending);
+  const suggestions =
+    contextAvailable && contextEnabled && page.suggestions ? page.suggestions : SUGGESTIONS;
+  const Heading = full ? 'h1' : 'h2';
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
-  const title = activeId ? conversation.data?.conversation?.title : null;
+  const title =
+    conversation.data?.conversation?.id === activeId ? conversation.data.conversation.title : null;
   const empty = messages.length === 0 && !outgoing.pending && !outgoing.failure;
 
   const history = (
@@ -517,182 +587,290 @@ export default function BusinessAssistantPage() {
   );
 
   return (
-    <div className="-mx-4 -mb-12 flex h-[calc(100dvh-4rem)] min-h-[32rem] bg-sf-canvas sm:-mx-6 lg:-mx-8">
-      <aside
-        aria-label="Flo for Business conversations"
-        className="hidden w-72 shrink-0 border-r border-line bg-sf-canvas lg:block"
+    <>
+      {!visible && (
+        <button
+          ref={launcher}
+          type="button"
+          aria-label="Open Flo for Business"
+          aria-controls="flo-business-panel"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 inline-flex size-14 items-center justify-center rounded-full bg-forest shadow-lg hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+        >
+          <AssistantAvatar variant="business" size="lg" className="!rounded-full" />
+        </button>
+      )}
+      <div
+        id="flo-business-panel"
+        ref={panel}
+        hidden={!visible}
+        className={
+          full
+            ? '-mx-4 -mb-12 flex h-[calc(100dvh-4rem)] min-h-[32rem] bg-sf-canvas sm:-mx-6 lg:-mx-8'
+            : open
+              ? 'fixed inset-x-0 bottom-[max(0px,calc(100dvh-var(--rf-vv-h,100dvh)-var(--rf-vv-top,0px)))] z-40 flex h-[min(42rem,calc(var(--rf-vv-h,100dvh)-4rem))] overflow-hidden border border-line bg-sf-canvas shadow-xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[min(29rem,calc(100vw-2.5rem))] sm:max-h-[calc(100dvh-6rem)] sm:rounded-2xl'
+              : 'hidden'
+        }
       >
-        {history}
-      </aside>
+        {full && (
+          <aside
+            aria-label="Flo for Business conversations"
+            className="hidden w-72 shrink-0 border-r border-line bg-sf-canvas lg:block"
+          >
+            {history}
+          </aside>
+        )}
 
-      <section
-        aria-labelledby="flo-business-title"
-        className="flex min-w-0 flex-1 flex-col bg-ivory"
-      >
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface/80 px-4 sm:px-6">
-          <div className="lg:hidden">
-            <IconButton
-              icon={History}
-              label="Conversation history"
-              onClick={() => setHistoryOpen(true)}
-            />
-          </div>
-          <AssistantAvatar size="sm" state={busy ? 'thinking' : 'idle'} />
-          <div className="min-w-0 flex-1">
-            <h1
-              id="flo-business-title"
-              className="font-display text-[0.9375rem] leading-5 font-semibold text-ink"
-            >
-              Flo for Business
-            </h1>
-            <p className="truncate text-xs text-muted">
-              {title ?? 'Answers from your RentFlow records'}
-            </p>
-          </div>
-          {activeId && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={Plus}
-              onClick={() => select(null)}
-              className="!rounded-full"
-            >
-              <span className="hidden sm:inline">New conversation</span>
-              <span className="sm:hidden">New</span>
-            </Button>
-          )}
-        </header>
-
-        <div ref={scroller} className="scrollbar-subtle relative min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
-            {!enabled && (
-              <p
-                role="status"
-                className="mb-4 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-soft"
-              >
-                Flo for Business is not enabled. Every other page of the vendor portal works as
-                usual.
-              </p>
-            )}
-            {activeId && conversation.status === 'error' && (
-              <LoadError
-                error={conversation.error}
-                onRetry={conversation.reload}
-                what="this conversation"
+        <section
+          aria-labelledby="flo-business-title"
+          onKeyDown={(event) => {
+            if (!full && event.key === 'Escape' && !event.defaultPrevented) hide();
+          }}
+          className="@container flex min-w-0 flex-1 flex-col bg-ivory font-sans"
+        >
+          <header
+            className={`flex h-14 shrink-0 items-center border-b border-line bg-surface/80 ${
+              full ? 'gap-3 px-4 sm:px-6' : 'gap-2 px-3'
+            }`}
+          >
+            <div className={full ? 'lg:hidden' : ''}>
+              <IconButton
+                icon={History}
+                label="Conversation history"
+                size={full ? 'md' : 'sm'}
+                onClick={() => setHistoryOpen(true)}
               />
+            </div>
+            <AssistantAvatar
+              variant="business"
+              size="sm"
+              state={busy ? 'thinking' : outgoing.failure ? 'error' : 'idle'}
+            />
+            <div className="min-w-0 flex-1">
+              <Heading
+                ref={heading}
+                tabIndex={-1}
+                id="flo-business-title"
+                className="font-display text-[0.9375rem] leading-5 font-semibold text-ink"
+              >
+                Flo for Business
+              </Heading>
+              <p className="truncate text-xs text-muted">
+                {title ?? 'Answers from your RentFlow records'}
+              </p>
+            </div>
+            {full && activeId && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={Plus}
+                onClick={() => select(null)}
+                disabled={busy}
+                className="!rounded-full"
+              >
+                <span className="hidden sm:inline">New conversation</span>
+                <span className="sm:hidden">New</span>
+              </Button>
             )}
-            {activeId && conversation.status === 'loading' && (
-              <div className="space-y-3">
-                <Skeleton className="ml-auto h-10 w-2/5 rounded-3xl" />
-                <Skeleton className="h-24 w-full rounded-2xl" />
+            {!full && (
+              <div className="flex shrink-0 items-center">
+                <IconButton
+                  icon={Plus}
+                  label="New chat"
+                  size="sm"
+                  onClick={() => select(null)}
+                  disabled={busy}
+                />
+                <IconButton
+                  icon={Maximize2}
+                  size="sm"
+                  label="Expand Flo for Business"
+                  onClick={() => {
+                    router.navigate({ to: '/vendor/flo', search: activeId ? { c: activeId } : {} });
+                    setOpen(false);
+                  }}
+                />
+                <IconButton
+                  icon={Minus}
+                  label="Minimize Flo for Business"
+                  size="sm"
+                  onClick={() => hide()}
+                />
+                <IconButton
+                  icon={X}
+                  label="Close Flo for Business"
+                  size="sm"
+                  onClick={() => hide(true)}
+                />
               </div>
             )}
-            {empty && (!activeId || conversation.status === 'success') && (
-              <div className="flex flex-col items-start pt-[min(10vh,4rem)]">
-                <AssistantAvatar size="xl" state="welcome" />
-                <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink">
-                  What would you like to know?
-                </h2>
-                <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-6 text-ink-soft">
-                  Ask about revenue, payments, rentals, equipment, customers or reviews. Figures
-                  come straight from your records. Flo can also prepare changes such as approvals,
-                  preparation, prices and payments; nothing changes until you confirm the card.
+          </header>
+
+          <div ref={scroller} className="scrollbar-subtle relative min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+              {!enabled && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-soft"
+                >
+                  Flo for Business is not enabled. Every other page of the vendor portal works as
+                  usual.
                 </p>
-                <ul className="mt-6 grid w-full gap-2 sm:grid-cols-2">
-                  {SUGGESTIONS.map((s) => (
-                    <li key={s}>
-                      <button
-                        type="button"
-                        disabled={!enabled || busy}
-                        onClick={() => outgoing.submit(s)}
-                        className="flex w-full items-center justify-between gap-3 rounded-full border border-line bg-surface px-4 py-2.5 text-left text-sm text-ink transition-colors hover:border-forest/40 hover:bg-sf-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:opacity-50 motion-reduce:transition-none"
-                      >
-                        {s}
-                        <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-forest" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <ol aria-label="Conversation" aria-live="polite" className="space-y-6">
-              {messages.map((m) =>
-                m.role === 'user' ? (
-                  <UserMessage key={m.id} text={m.text} />
-                ) : (
-                  <AssistantAnswer
-                    key={m.id}
-                    message={m}
-                    last={m === lastAssistant && !busy}
-                    onFollowUp={outgoing.submit}
-                    onRefine={(text) => setDraft({ text, at: Date.now() })}
-                    busy={busy}
-                  />
-                ),
               )}
-              {outgoing.pending && <UserMessage text={outgoing.pending.text} />}
-              {outgoing.failure && (
-                <UserMessage
-                  text={outgoing.failure.text}
-                  failure={outgoing.failure}
-                  onRetry={outgoing.retry}
-                  onDismiss={outgoing.dismissFailure}
+              {activeId && conversation.status === 'error' && (
+                <LoadError
+                  error={conversation.error}
+                  onRetry={conversation.reload}
+                  what="this conversation"
                 />
               )}
-              {outgoing.pending && <Thinking startedAt={outgoing.pending.startedAt} />}
-            </ol>
-            <p className="sr-only" role="status">
-              {busy ? 'Flo is preparing an answer.' : ''}
-            </p>
+              {activeId && conversation.status === 'loading' && (
+                <div className="space-y-3">
+                  <Skeleton className="ml-auto h-10 w-2/5 rounded-3xl" />
+                  <Skeleton className="h-24 w-full rounded-2xl" />
+                </div>
+              )}
+              {empty && (!activeId || conversation.status === 'success') && (
+                <div
+                  className={
+                    full
+                      ? 'flex flex-col items-start pt-[min(10vh,4rem)]'
+                      : 'flex flex-col items-start'
+                  }
+                >
+                  <AssistantAvatar
+                    variant="business"
+                    size="xl"
+                    state="welcome"
+                    className={`rounded-none! bg-transparent! ${
+                      full ? 'size-28! sm:size-32!' : 'size-24! self-center'
+                    }`}
+                  />
+                  <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-ink">
+                    What would you like to know?
+                  </h2>
+                  <p className="mt-1.5 max-w-xl text-[0.9375rem] leading-6 text-ink-soft">
+                    {full
+                      ? 'Ask about revenue, payments, rentals, equipment, customers or reviews. Figures come straight from your records. Flo can also prepare changes such as approvals, preparation, prices and payments.'
+                      : 'Ask about this page or your business.'}
+                  </p>
+                  <ul className="mt-5 grid w-full gap-2 @lg:grid-cols-2">
+                    {(full ? suggestions : suggestions.slice(0, 3)).map((s) => (
+                      <li key={s}>
+                        <button
+                          type="button"
+                          disabled={!enabled || busy || Boolean(contextLoading)}
+                          onClick={() => submit(s)}
+                          className="flex w-full items-center justify-between gap-3 rounded-full border border-line bg-surface px-4 py-2.5 text-left text-sm text-ink transition-colors hover:border-forest/40 hover:bg-sf-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:opacity-50 motion-reduce:transition-none"
+                        >
+                          {s}
+                          <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-forest" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <ol aria-label="Conversation" aria-live="polite" className="space-y-6">
+                {messages.map((m) =>
+                  m.role === 'user' ? (
+                    <UserMessage key={m.id} text={m.text} />
+                  ) : (
+                    <AssistantAnswer
+                      key={m.id}
+                      message={m}
+                      last={m === lastAssistant && !busy}
+                      onFollowUp={submit}
+                      onRefine={(text) => setDraft({ text, at: Date.now() })}
+                      busy={busy}
+                    />
+                  ),
+                )}
+                {outgoing.pending && <UserMessage text={outgoing.pending.text} />}
+                {outgoing.failure && (
+                  <UserMessage
+                    text={outgoing.failure.text}
+                    failure={outgoing.failure}
+                    onRetry={outgoing.retry}
+                    onDismiss={outgoing.dismissFailure}
+                  />
+                )}
+                {outgoing.pending && <Thinking startedAt={outgoing.pending.startedAt} />}
+              </ol>
+              <p className="sr-only" role="status">
+                {busy ? 'Flo is preparing an answer.' : ''}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="shrink-0 px-4 pt-2 pb-4 sm:px-6">
-          <div className="mx-auto max-w-3xl">
-            <Composer
-              onSend={outgoing.submit}
-              disabled={!enabled}
-              busy={busy}
-              maxChars={maxChars}
-              draft={draft}
-            />
-            <p className="mt-2 px-4 text-center text-[0.6875rem] text-muted">
-              Changes happen only when you confirm a card. Check important figures on the analytics
-              and reservation pages.
-            </p>
+          <div className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+            <div className="mx-auto max-w-3xl">
+              {contextAvailable && (
+                <div className="mb-2 flex items-center gap-2 text-xs text-forest">
+                  <span
+                    className="truncate rounded-full bg-sf-lime-soft px-2.5 py-1"
+                    aria-live="polite"
+                  >
+                    {contextEnabled ? `Context · ${page.label}` : 'Page context off'}
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 hover:bg-sf-tint focus-visible:outline-2 focus-visible:outline-forest"
+                    onClick={() => setContextEnabled((enabled) => !enabled)}
+                  >
+                    {contextEnabled ? 'Clear context' : 'Use this page'}
+                  </button>
+                </div>
+              )}
+              <Composer
+                key={composerVersion}
+                onSend={submit}
+                disabled={!enabled}
+                busy={busy || Boolean(contextLoading)}
+                maxChars={maxChars}
+                draft={draft}
+              />
+              {full && (
+                <p className="mt-2 px-4 text-center text-[0.6875rem] text-muted">
+                  Changes happen only when you confirm a card. Check important figures on the
+                  analytics and reservation pages.
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <Dialog
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        title="Conversations"
-        placement="right"
-        size="sm"
-      >
-        <div className="-mx-4 -my-2 h-[70dvh]">{history}</div>
-      </Dialog>
+        <Dialog
+          open={visible && historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          title="Conversations"
+          placement="right"
+          size="sm"
+        >
+          <div className="-mx-4 -my-2 h-[70dvh]">{history}</div>
+        </Dialog>
 
-      <ConfirmDialog
-        open={Boolean(deleting)}
-        onClose={() => setDeleting(null)}
-        title="Delete this conversation?"
-        confirmLabel="Delete conversation"
-        busyLabel="Deleting…"
-        tone="danger"
-        onConfirm={async () => {
-          await businessAiApi.remove(deleting.id);
-          queryClient.removeQueries({
-            queryKey: ['resource', ...BUSINESS_KEYS.conversation(deleting.id)],
-          });
-          if (deleting.id === activeId) select(null);
-          refreshList();
-        }}
-      >
-        “{deleting?.title}” and its answers will be removed from your history. This cannot be
-        undone.
-      </ConfirmDialog>
-    </div>
+        <ConfirmDialog
+          open={visible && Boolean(deleting)}
+          onClose={() => setDeleting(null)}
+          title="Delete this conversation?"
+          confirmLabel="Delete conversation"
+          busyLabel="Deleting…"
+          tone="danger"
+          onConfirm={async () => {
+            await businessAiApi.remove(deleting.id);
+            queryClient.removeQueries({
+              queryKey: ['resource', ...BUSINESS_KEYS.conversation(deleting.id)],
+            });
+            if (deleting.id === activeId) select(null);
+            refreshList();
+          }}
+        >
+          “{deleting?.title}” and its answers will be removed from your history. This cannot be
+          undone.
+        </ConfirmDialog>
+      </div>
+    </>
   );
 }

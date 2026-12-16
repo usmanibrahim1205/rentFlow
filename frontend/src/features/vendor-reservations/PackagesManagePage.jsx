@@ -8,6 +8,8 @@ import {
   X,
 } from 'lucide-react';
 import { useId, useState } from 'react';
+import { useUrlSearchParams } from '../../lib/routing.js';
+import { useVendorFloSelection } from '../business-assistant/vendorFloSelection.js';
 import Link from '../../components/ui/Link.jsx';
 import LoadingState, { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -265,6 +267,7 @@ const VISIBLE_ROWS = 4;
 
 /** One rental package: name, status, composition rows and its actions. */
 function PackageCard({ pkg, imageFor, act, onEdit }) {
+  const flo = useVendorFloSelection();
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const extra = pkg.components.length - VISIBLE_ROWS;
@@ -367,6 +370,16 @@ function PackageCard({ pkg, imageFor, act, onEdit }) {
           <Pencil aria-hidden="true" />
           Edit
         </button>
+        {flo && (
+          <button
+            type="button"
+            className={buttonClass('ghost', 'sm')}
+            aria-label={`Ask Flo about ${pkg.name}`}
+            onClick={() => flo.select({ kind: 'package', id: pkg.id, label: pkg.name })}
+          >
+            Ask Flo
+          </button>
+        )}
         {archived ? (
           <button
             type="button"
@@ -402,7 +415,10 @@ function PackageCard({ pkg, imageFor, act, onEdit }) {
  */
 export default function PackagesManagePage() {
   const [editing, setEditing] = useState(null); // 'new' | package id | null
-  const [filter, setFilter] = useState('all');
+  const [params, setParams] = useUrlSearchParams();
+  const status = params.get('status');
+  const filter = ['active', 'archived'].includes(status) ? status : 'all';
+  const setFilter = (value) => setParams(value === 'all' ? {} : { status: value });
   const [notice, setNotice] = useState({ tone: 'success', text: '' });
   const list = useResource(
     (signal) => vendorReservationsApi.packages('all', { signal }).then((r) => r.items),

@@ -15,7 +15,8 @@ import { useLocation, useRouterState } from '@tanstack/react-router';
 import Link from '../../../components/ui/Link.jsx';
 import { returnLocation } from '../../../lib/routing.js';
 import AssistantAvatar from '../AssistantAvatar.jsx';
-import { AssistantMessage, ThinkingRow, UserBubble } from '../MessageParts.jsx';
+import { AssistantMessage, HandoffNotice, ThinkingRow, UserBubble } from '../MessageParts.jsx';
+import { useChatVisualViewport } from './useChatVisualViewport.js';
 import { useAssistantChat } from './AssistantChatContext.js';
 import { canRetry, friendlyError } from './useOutgoingMessage.js';
 
@@ -212,32 +213,7 @@ export default function AssistantChat() {
   // composer rides up with it instead of hiding underneath. Android resizes the
   // layout viewport itself (interactive-widget=resizes-content, customer route).
   const everOpened = chat?.everOpened ?? false;
-  useEffect(() => {
-    const el = panel.current;
-    const vv = window.visualViewport;
-    const phone = window.matchMedia?.('(max-width: 639px)');
-    if (!open || !show || !el || !vv || !phone) return undefined;
-    const sync = () => {
-      if (phone.matches) {
-        el.style.setProperty('--rf-vv-h', `${Math.round(vv.height)}px`);
-        el.style.setProperty('--rf-vv-top', `${Math.round(vv.offsetTop)}px`);
-      } else {
-        el.style.removeProperty('--rf-vv-h');
-        el.style.removeProperty('--rf-vv-top');
-      }
-    };
-    sync();
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', sync);
-    phone.addEventListener?.('change', sync);
-    return () => {
-      vv.removeEventListener('resize', sync);
-      vv.removeEventListener('scroll', sync);
-      phone.removeEventListener?.('change', sync);
-      el.style.removeProperty('--rf-vv-h');
-      el.style.removeProperty('--rf-vv-top');
-    };
-  }, [open, show, everOpened]);
+  useChatVisualViewport(panel, open && show && everOpened);
 
   // Focus the composer when asked (opening, a starter, a new conversation).
   const focusToken = chat?.focusToken ?? 0;
@@ -412,10 +388,16 @@ export default function AssistantChat() {
               }}
             />
           ))}
+          {chat.handoff?.active && (
+            <li>
+              <HandoffNotice handoff={chat.handoff} until={chat.handoffUntil} density="compact" />
+            </li>
+          )}
           {chat.pending && (
             <>
               <UserBubble text={chat.pending.text} status="sending" density="compact" />
-              <ThinkingRow density="compact" label="Flo is thinking…" />
+              {/* Flo is paused while the support team has the conversation. */}
+              {!chat.handoff?.active && <ThinkingRow density="compact" label="Flo is thinking…" />}
             </>
           )}
           {chat.failure && (

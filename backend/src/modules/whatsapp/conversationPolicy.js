@@ -47,6 +47,9 @@ export const CONVERSATION_POLICY = Object.freeze({
 
 const DAY = 24 * 3600_000;
 
+/** Messages written by people (Chatwoot) or for staff: never superseded by Flo's logic. */
+export const HUMAN_KINDS = new Set(['agent', 'staff_alert']);
+
 /** Why a conversation reply must not be sent (now), or null. */
 export async function conversationBlock(job, now = new Date()) {
   const c = job.conversation;
@@ -67,8 +70,14 @@ export async function conversationBlock(job, now = new Date()) {
       return 'SUPERSEDED';
     }
   } else {
-    if (contact.optedOutAt) return 'OPTED_OUT';
-    if (CONVERSATION_POLICY.supersededByNewerMessage && (contact.latestSeq ?? 0) > c.seq) {
+    // A person's reply (Chatwoot) and the administrator's alert are not answers to one
+    // question: a newer customer message never makes them obsolete.
+    if (contact.optedOutAt && c.kind !== 'staff_alert') return 'OPTED_OUT';
+    if (
+      CONVERSATION_POLICY.supersededByNewerMessage &&
+      !HUMAN_KINDS.has(c.kind) &&
+      (contact.latestSeq ?? 0) > c.seq
+    ) {
       return 'SUPERSEDED';
     }
   }

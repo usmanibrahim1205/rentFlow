@@ -12,6 +12,20 @@
 > `npm run build:pages -w frontend`. The checklist is in `docs/BATCH-F-REPORT.md` §17. The
 > same-origin Docker procedure below remains valid for a single-host deployment.
 
+> **Vendor portal host (2026-12-13).** The same Pages project serves two custom domains:
+> `rentflow.software` (storefront and customer account) and `admin.rentflow.software`
+> (vendor portal, at the root: `/`, `/equipment`, `/login`, …). Inside the app the vendor
+> routes keep their `/vendor/...` paths; `frontend/src/lib/portalHosts.js` rewrites them for
+> the admin host's address bar, and links to the other portal become a full page load on
+> its host. The Pages build sets `VITE_SITE_ORIGIN` and `VITE_ADMIN_ORIGIN`
+> (`frontend/.env.pages`) and writes `_redirects` (`/vendor/*` → the admin host, 302) and
+> a `noindex` header for the admin host. The API needs both origins in
+> `CLIENT_ORIGINS=https://rentflow.software,https://admin.rentflow.software`; sessions are
+> shared because the cookies belong to `api.rentflow.software`. Without both `VITE_*`
+> origins (local development, tests, the Express-served build) the vendor portal stays at
+> `/vendor`. To undo: remove the two `VITE_*` lines and redeploy; the admin domain then
+> serves the storefront until it is removed from the Pages project.
+
 ## 0. Release blockers to clear first
 
 1. ~~**DEP-10A-01 — sharp.**~~ **Resolved in Batch F.** `sharp` is `^0.35.6` and loads on

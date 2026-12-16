@@ -202,7 +202,7 @@ test('10–12. notifications, waitlist and a support request', async () => {
 test('13–18. AI workspace: start, recommendations, bundle to cart, delete', async () => {
   await customer.goto('/assistant');
   await expect(
-    customer.getByRole('heading', { name: 'Find the right gear for your next project.' }),
+    customer.getByRole('heading', { name: 'Hey! I’m Flo.' }),
   ).toBeVisible();
   await customer
     .getByRole('list', { name: 'Starting points' })

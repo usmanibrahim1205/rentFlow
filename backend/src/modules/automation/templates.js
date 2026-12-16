@@ -429,6 +429,13 @@ const T = {
     body: (v) => [`${v.reference} is inspected and waiting for settlement and completion.`],
     link: vendorLink,
   },
+  // Batch AI-4: the scheduled daily briefing (WhatsApp, configured staff recipient only).
+  vendor_daily_briefing: {
+    audience: 'vendor',
+    title: (v) => `Daily briefing · ${v.day}`,
+    body: (v) => [v.message],
+    link: () => '/vendor',
+  },
   vendor_delivery_failures: {
     audience: 'vendor',
     title: (v) => `${v.count} notification(s) failed`,

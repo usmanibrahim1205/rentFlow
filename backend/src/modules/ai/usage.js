@@ -20,6 +20,11 @@ export const AI_FEATURES = Object.freeze([
   'analytics_question',
   // Batch E: Flo on WhatsApp (public senders and linked customers).
   'whatsapp_assistant',
+  // Batch AI-2: Flo for Business (vendor staff, read-only business intelligence).
+  'business_assistant',
+  // Batch AI-4: cached daily briefing and inventory insight interpretations.
+  'business_briefing',
+  'inventory_insights',
 ]);
 
 /** Which allowance a feature draws from. */
@@ -30,6 +35,9 @@ export const FEATURE_GROUP = Object.freeze({
   business_insights: 'vendor_text',
   analytics_question: 'vendor_text',
   whatsapp_assistant: 'whatsapp',
+  business_assistant: 'vendor_assistant',
+  business_briefing: 'vendor_text',
+  inventory_insights: 'vendor_text',
 });
 
 const counterSchema = new mongoose.Schema(

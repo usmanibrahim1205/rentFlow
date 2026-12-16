@@ -4,8 +4,10 @@
  * authorization and grounding, but proves nothing about real-model quality.
  */
 import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { apiPost, HOUR, karachi, register, vendorLogin } from './support/flows.js';
+import { E2E_API_URL, E2E_VENDOR } from './support/constants.js';
+import { apiPost, HOUR, karachi, register } from './support/flows.js';
 
 const tag = () => Math.random().toString(36).slice(2, 7);
 const base = () => Math.ceil(Date.now() / HOUR) * HOUR + 5 * 24 * HOUR;
@@ -14,7 +16,13 @@ const base = () => Math.ceil(Date.now() / HOUR) * HOUR + 5 * 24 * HOUR;
 async function vendorSession(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await vendorLogin(page);
+  await ok(
+    await apiPost(page, '/auth/login', {
+      email: E2E_VENDOR.email,
+      password: E2E_VENDOR.password,
+      portal: 'vendor',
+    }),
+  );
   return { page, close: () => context.close() };
 }
 
@@ -99,6 +107,62 @@ const lastAnswer = (page) =>
     .last();
 
 test.describe('AI assistant (mock provider)', () => {
+  test('AI-6: mobile rental confirmation follows the conversation into full view', async ({
+    page,
+    browser,
+  }, testInfo) => {
+    const t = tag();
+    const vendor = await vendorSession(browser);
+    const { camera } = await seedCatalog(vendor.page, t);
+    await vendor.close();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ok(
+      await apiPost(page, '/auth/register', {
+        fullName: 'Flo Journey Customer',
+        email: `flo-journey-${t}@example.test`,
+        password: 'e2e customer password',
+      }),
+      201,
+    );
+    await page.goto('/equipment');
+    await page.getByRole('button', { name: 'Ask Flo', exact: true }).click();
+    const start = base();
+    await send(
+      page,
+      `Please book ${camera.name} from ${new Date(start).toISOString()} to ${new Date(start + 24 * HOUR).toISOString()}`,
+    );
+    const proposal = page.getByRole('button', { name: 'Confirm rental request' });
+    await expect(proposal).toBeVisible();
+    await proposal.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: testInfo.outputPath('customer-mobile-proposal.png'),
+      animations: 'disabled',
+    });
+    const before = await ok(await page.request.get(`${E2E_API_URL}/customer/reservations`));
+    expect(before.items).toHaveLength(0);
+    await page.getByRole('link', { name: 'Open full view' }).click();
+    await expect(page).toHaveURL(/\/assistant/);
+    await proposal.click();
+    await expect(page.getByText(/Rental request RF-\w+ submitted/)).toBeVisible();
+    await expect(proposal).toHaveCount(0);
+    await expect(page).toHaveURL(/\/assistant/);
+    const after = await ok(await page.request.get(`${E2E_API_URL}/customer/reservations`));
+    expect(after.items).toHaveLength(1);
+    expect(after.items[0].status).toBe('pending_confirmation');
+    await page.reload();
+    await expect(page.getByText(/Rental request RF-\w+ submitted/)).toBeVisible();
+    expect(await page.locator('body').evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await page.goto('/account/reservations');
+    await expect(page.getByRole('list', { name: 'Rental progress' })).toBeVisible();
+    const audit = await new AxeBuilder({ page })
+      .include('ol[aria-label="Rental progress"]')
+      .withRules(['list', 'listitem'])
+      .analyze();
+    expect(audit.violations).toEqual([]);
+  });
+
   test('1–3: a signed-in customer opens the assistant and gets real catalogue recommendations', async ({
     page,
     browser,
@@ -114,7 +178,7 @@ test.describe('AI assistant (mock provider)', () => {
       .getByRole('navigation', { name: 'Primary' })
       .getByRole('link', { name: 'Ask RentFlow' })
       .click();
-    await expect(page.getByRole('dialog', { name: 'Ask RentFlow' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Flo' })).toBeVisible();
     await expect(page.getByText(/deterministic mock assistant, not a real AI model/)).toBeVisible();
 
     await send(page, `I need a zq${t} camera for a wedding`);
@@ -127,14 +191,11 @@ test.describe('AI assistant (mock provider)', () => {
       'href',
       `/equipment/${camera.slug}`,
     );
-    // Verified catalogue price on the card (Phase 9C wording: "Rs 6,000 / day").
-    await expect(
-      cards
-        .locator('li')
-        .filter({ hasText: /Rs\s?6,000\s*\/ day/ })
-        .first(),
-    ).toBeVisible();
-    await expect(cards.getByText('Availability not checked').first()).toBeVisible();
+    const cameraCard = cards.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: camera.name }),
+    });
+    await expect(cameraCard).toContainText(/From Rs\s?6,000/);
+    await expect(answer.getByText(/Availability has not been checked yet/)).toBeVisible();
     await expect(answer.getByText(/Recommendations are not reservations/)).toBeVisible();
   });
 
@@ -159,7 +220,7 @@ test.describe('AI assistant (mock provider)', () => {
     await bundle.getByRole('button', { name: /^Add \d+ items? to rental cart$/ }).click();
     await bundle.getByRole('link', { name: 'Review your rental' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Your rental' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Your rental', exact: true })).toBeVisible();
     const start = base();
     await page.getByLabel('Pickup').fill(karachi(start));
     await page.getByLabel('Return').fill(karachi(start + 24 * HOUR));
@@ -266,7 +327,7 @@ test.describe('AI assistant (mock provider)', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const alternatives = lastAnswer(page).getByRole('region', { name: 'Alternatives' });
     await expect(alternatives.getByRole('link', { name: budget.name })).toBeVisible();
-    await expect(alternatives.getByText('Available for the checked dates')).toBeVisible();
+    await expect(lastAnswer(page).getByText(/available for your dates/)).toBeVisible();
     await expect(alternatives.getByRole('link', { name: camera.name })).toHaveCount(0);
   });
 
@@ -324,27 +385,34 @@ test.describe('AI assistant (mock provider)', () => {
     await expect(heading).toBeVisible();
     const reference = (await heading.textContent()).replace('Support request ', '').trim();
 
-    const vendorContext = await browser.newContext();
-    const vendor = await vendorContext.newPage();
-    await vendorLogin(vendor);
-    await vendor.goto('/vendor/support');
-    await vendor.getByText(reference).click();
-    await expect(vendor.getByText(`Please explain my deposit ${t}.`)).toBeVisible();
-    await expect(vendor.getByText(/Assistant-prepared summary/)).toBeVisible();
-    await vendor
-      .getByLabel('Reply to the customer')
-      .fill('Your deposit is refunded after inspection.');
-    await vendor.getByRole('button', { name: 'Send reply' }).click();
-    await expect(vendor.getByText('Your deposit is refunded after inspection.')).toBeVisible();
-    await vendorContext.close();
+    const { page: vendor, close: closeVendor } = await vendorSession(browser);
+    try {
+      await vendor.goto('/vendor/support');
+      await vendor.getByText(reference).click();
+      await expect(vendor.getByText(`Please explain my deposit ${t}.`)).toBeVisible();
+      await expect(vendor.getByText(/Assistant-prepared summary/)).toBeVisible();
+      await vendor
+        .getByLabel('Reply to the customer')
+        .fill('Your deposit is refunded after inspection.');
+      await vendor.getByRole('button', { name: 'Send reply' }).click();
+      await expect(vendor.getByText('Your deposit is refunded after inspection.')).toBeVisible();
+    } finally {
+      await closeVendor();
+    }
 
-    await expect(async () => {
-      await page.goto('/account/notifications');
-      await expect(page.getByText(`Reply to support request ${reference}`)).toBeVisible({
-        timeout: 1500,
-      });
-    }).toPass({ timeout: 20_000 });
-    await page.getByRole('link', { name: `Reply to support request ${reference}` }).click();
+    const title = `Reply to support request ${reference}`;
+    await expect
+      .poll(
+        async () => {
+          const response = await page.request.get(`${E2E_API_URL}/notifications?limit=20`);
+          if (!response.ok()) return false;
+          return (await response.json()).items.some((notification) => notification.title === title);
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    await page.goto('/account/notifications');
+    await page.getByRole('link', { name: title }).click();
     await expect(page.getByText('Your deposit is refunded after inspection.')).toBeVisible();
   });
 
@@ -362,9 +430,11 @@ test.describe('AI assistant (mock provider)', () => {
     await expect(
       page.getByText('The AI service is unavailable right now. Please try again later.'),
     ).toBeVisible();
-    await expect(page.getByLabel('Message the assistant')).toHaveValue(
-      new RegExp(`e2e-provider-outage-${t}`),
+    await expect(page.getByRole('list', { name: 'Messages' })).toContainText(
+      `e2e-provider-outage-${t}`,
     );
+    await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(lastAnswer(page).getByRole('link', { name: camera.name })).toBeVisible();
 
     // The rest of RentFlow keeps working.
     const start = base() + 6 * 24 * HOUR;
@@ -375,11 +445,6 @@ test.describe('AI assistant (mock provider)', () => {
     await page.getByRole('button', { name: 'Add to rental' }).click();
     await page.getByRole('link', { name: /Review rental/ }).click();
     await expect(page.getByTestId('total-payable')).toBeVisible();
-
-    // Retry once the provider is back.
-    await page.goto('/assistant');
-    await send(page, `Recommend a zq${t} camera e2e-provider-outage-${t}`);
-    await expect(lastAnswer(page).getByRole('link', { name: camera.name })).toBeVisible();
   });
 
   test('14: conversation history persists and can be deleted', async ({ page }) => {

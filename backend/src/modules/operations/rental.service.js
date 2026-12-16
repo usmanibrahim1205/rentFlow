@@ -85,26 +85,120 @@ export function createRentalService() {
 
   // ---- preparation ------------------------------------------------------------
 
+  /** confirmed → preparing, inside the caller's transaction (no save). */
+  async function startPreparationInTx(doc, vendor, session, now) {
+    if (doc.status !== 'confirmed') throw wrongStatus(doc, 'start preparation', now);
+    if (doc.endAt <= now) {
+      throw new ApiError(409, 'RESERVATION_ENDED', 'This rental period has already ended');
+    }
+    ensureAllocations(doc);
+    await ensurePolicy(doc, session, now);
+    setStatus(doc, 'preparing', vendorCtx(vendor, now, 'Preparation started'));
+    doc.preparation.startedAt = now;
+    doc.preparation.startedBy = vendor._id;
+    await bumpUnits(doc.allocatedUnits, session);
+    await reservationEvent(session, 'rental.preparing', doc, {
+      actorType: 'vendor',
+      actor: vendor._id,
+      data: {},
+    });
+  }
+
   function startPreparation(id, vendor) {
     return runTransaction(async (session) => {
       const now = new Date();
       const doc = await loadReservation(byId(id), session);
-      if (doc.status !== 'confirmed') throw wrongStatus(doc, 'start preparation', now);
-      if (doc.endAt <= now) {
-        throw new ApiError(409, 'RESERVATION_ENDED', 'This rental period has already ended');
-      }
-      ensureAllocations(doc);
-      await ensurePolicy(doc, session, now);
-      setStatus(doc, 'preparing', vendorCtx(vendor, now, 'Preparation started'));
-      doc.preparation.startedAt = now;
-      doc.preparation.startedBy = vendor._id;
-      await bumpUnits(doc.allocatedUnits, session);
-      await reservationEvent(session, 'rental.preparing', doc, {
-        actorType: 'vendor',
-        actor: vendor._id,
-        data: {},
-      });
+      await startPreparationInTx(doc, vendor, session, now);
       return persist(doc, session);
+    });
+  }
+
+  /**
+   * Batch AI-3 — marks several allocated units as prepared in ONE transaction (the manual
+   * "Mark all as prepared" button and Flo for Business share it).
+   *
+   * - `units`: unit ids to prepare, or null for every allocated unit of the reservation.
+   * - Units already prepared stay unchanged (their notes, time and staff are kept).
+   * - Units that are not ready on the shelf (maintenance, retired, still out, awaiting
+   *   inspection, gone) are NOT prepared; they are reported in `skipped` with the reason.
+   * - Units past preparation are never touched; a listed unit that is not part of the
+   *   reservation is refused (404), as for the single-unit operation.
+   * - `startPreparation: true` first moves a confirmed rental to `preparing` in the same
+   *   transaction. Nothing ever moves the rental to ready, checked out, active or completed.
+   *
+   * The reservation write is versioned (`persist`), so a concurrent change retries on fresh
+   * data and a repeated submission finds nothing left to prepare (it changes nothing).
+   */
+  function prepareUnits(
+    id,
+    vendor,
+    { units = null, notes = '', accessoriesVerified = [], startPreparation: start = false } = {},
+  ) {
+    return runTransaction(async (session) => {
+      const now = new Date();
+      const doc = await loadReservation(byId(id), session);
+      let started = false;
+      if (start && doc.status === 'confirmed') {
+        await startPreparationInTx(doc, vendor, session, now);
+        started = true;
+      }
+      if (doc.status !== 'preparing') throw wrongStatus(doc, 'prepare units', now);
+      ensureAllocations(doc);
+      const targets = units
+        ? allocationsFor(
+            doc,
+            units.map((unit) => ({ unit })),
+          )
+        : doc.allocations;
+      const alreadyPrepared = [];
+      const skipped = [];
+      const candidates = [];
+      for (const allocation of targets) {
+        if (allocation.state === 'prepared') alreadyPrepared.push(allocation);
+        else if (allocation.state !== 'allocated')
+          skipped.push({ allocation, reason: 'is past preparation' });
+        else candidates.push(allocation);
+      }
+      const unitDocs = candidates.length
+        ? await EquipmentUnit.find({ _id: op({ $in: candidates.map((a) => a.unit) }) }).session(
+            session,
+          )
+        : [];
+      const prepared = [];
+      for (const allocation of candidates) {
+        const problem = unitProblem(
+          unitDocs.find((u) => String(u._id) === String(allocation.unit)),
+        );
+        if (problem) {
+          skipped.push({ allocation, reason: problem });
+          continue;
+        }
+        allocation.state = 'prepared';
+        allocation.preparedAt = now;
+        allocation.preparedBy = vendor._id;
+        allocation.preparationNotes = notes;
+        allocation.accessoriesVerified = accessoriesVerified;
+        prepared.push(allocation);
+      }
+      if (prepared.length > 0)
+        await bumpUnits(
+          prepared.map((a) => a.unit),
+          session,
+        );
+      if (prepared.length > 0 || started) await persist(doc, session);
+      const code = (a) => ({ unit: String(a.unit), assetCode: a.assetCode });
+      const all = doc.allocations;
+      return {
+        reservation: doc,
+        started,
+        prepared: prepared.map(code),
+        alreadyPrepared: alreadyPrepared.map(code),
+        skipped: skipped.map(({ allocation, reason }) => ({ ...code(allocation), reason })),
+        progress: {
+          prepared: all.filter((a) => a.state === 'prepared').length,
+          total: all.length,
+        },
+      };
     });
   }
 
@@ -904,6 +998,7 @@ export function createRentalService() {
   return {
     startPreparation,
     prepareUnit,
+    prepareUnits,
     markReady,
     checkout,
     recordReturn,

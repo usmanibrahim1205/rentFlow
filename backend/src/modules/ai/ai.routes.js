@@ -9,6 +9,7 @@ import { createDisabledAiProvider, createGeminiProvider } from './providers.js';
 import { createConfiguredAiProvider } from './aiConfig/configuredProvider.js';
 import { op } from '../../utils/query.js';
 import { proposalView, submissionView } from './proposals.js';
+import { actionView } from './rentalActions.js';
 import { planView } from './eventPlanner/eventPlans.js';
 
 /**
@@ -144,6 +145,8 @@ export function createCustomerAiRoutes({ env, assistant }) {
         isRealAi: s.isRealAi,
         model: s.enabled ? s.model : null,
         maxMessageChars: env.AI_MAX_MESSAGE_CHARS,
+        // Chatwoot: a person can take over this chat ("Talk to a person").
+        liveSupport: Boolean(env.CHATWOOT_ENABLED),
       },
     });
   });
@@ -164,7 +167,11 @@ export function createCustomerAiRoutes({ env, assistant }) {
 
   router.get('/ai/conversations/:id', validate({ params: idParams }), async (req, res) => {
     const { conversation, messages } = await assistant.history(req.user, req.validated.params.id);
-    res.json({ conversation: conversationView(conversation), messages: messages.map(messageView) });
+    res.json({
+      conversation: conversationView(conversation),
+      messages: messages.map(messageView),
+      handoff: handoffView(await assistant.handoffState(conversation)),
+    });
   });
 
   router.delete('/ai/conversations/:id', validate({ params: idParams }), async (req, res) => {
@@ -189,6 +196,28 @@ export function createCustomerAiRoutes({ env, assistant }) {
       endAt: isoDate.transform((v) => new Date(v)).optional(),
       items: z.array(proposalLine('equipment')).max(8).optional(),
       packages: z.array(proposalLine('package')).max(4).optional(),
+      // Batch AI-1: edit the selection from the card (re-quoted in full by the server).
+      add: z
+        .array(
+          z.strictObject({
+            kind: z.enum(['equipment', 'package']),
+            slug,
+            quantity: z.number().int().min(1).max(20),
+          }),
+        )
+        .max(4)
+        .optional(),
+      remove: z
+        .array(z.strictObject({ kind: z.enum(['equipment', 'package']), slug }))
+        .max(12)
+        .optional(),
+      replace: z
+        .strictObject({
+          from: z.strictObject({ kind: z.enum(['equipment', 'package']), slug }),
+          to: slug,
+          quantity: z.number().int().min(1).max(20).optional(),
+        })
+        .optional(),
     })
     .refine((v) => Object.keys(v).length > 0, 'Nothing to change');
 
@@ -227,6 +256,45 @@ export function createCustomerAiRoutes({ env, assistant }) {
   router.post('/ai/proposals/:id/cancel', validate({ params: idParams }), async (req, res) => {
     const doc = await assistant.proposals.cancel(req.user, req.validated.params.id);
     res.json({ proposal: proposalView(doc) });
+  });
+
+  // ---- Batch AI-1: rental actions — executed ONLY by the customer's click ----------------
+  const actionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `ai-action:${req.user?._id ?? 'anonymous'}`,
+    skip: () => env.isTest,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'RATE_LIMITED', 'Too many actions. Wait a moment and try again.')),
+  });
+
+  router.get('/ai/actions/:id', validate({ params: idParams }), async (req, res) => {
+    const doc = await assistant.rentalActions.get(req.user, req.validated.params.id);
+    res.json({ action: actionView(doc) });
+  });
+
+  router.post(
+    '/ai/actions/:id/confirm',
+    actionLimiter,
+    validate({
+      params: idParams,
+      body: z.strictObject({ version: z.string().regex(/^[a-f0-9]{64}$/, 'Invalid action') }),
+    }),
+    async (req, res) => {
+      const { action, replayed } = await assistant.rentalActions.confirm(
+        req.user, // the session customer — the only identity used
+        req.validated.params.id,
+        req.body,
+      );
+      res.status(replayed ? 200 : 201).json({ action: actionView(action), replayed });
+    },
+  );
+
+  router.post('/ai/actions/:id/dismiss', validate({ params: idParams }), async (req, res) => {
+    const doc = await assistant.rentalActions.dismiss(req.user, req.validated.params.id);
+    res.json({ action: actionView(doc) });
   });
 
   // ---- event plans (Batch D): estimates the customer customizes and submits ----------
@@ -328,11 +396,54 @@ export function createCustomerAiRoutes({ env, assistant }) {
       res.json({
         conversation: conversationView(conversation),
         messages: messages.map(messageView),
+        handoff: handoffView(await assistant.handoffState(conversation)),
+      });
+    },
+  );
+
+  // Chatwoot: "Talk to a person" — hands this conversation to the support team.
+  const handoffLimiter = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `ai-handoff:${req.user?._id ?? 'anonymous'}`,
+    skip: () => env.isTest,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'RATE_LIMITED', 'Too many requests. Wait a moment and try again.')),
+  });
+  router.post(
+    '/ai/conversations/:id/handoff',
+    handoffLimiter,
+    validate({
+      params: idParams,
+      body: z.strictObject({ language: z.enum(['en', 'ur', 'roman_ur']).optional() }),
+    }),
+    async (req, res) => {
+      const { conversation, messages } = await assistant.requestHuman(
+        req.user,
+        req.validated.params.id,
+        req.body,
+      );
+      res.json({
+        conversation: conversationView(conversation),
+        messages: messages.map(messageView),
+        handoff: handoffView(await assistant.handoffState(conversation)),
       });
     },
   );
 
   return router;
+}
+
+/** What the customer may know about a handoff (no staff identity, no internal reason). */
+export function handoffView(state) {
+  return {
+    available: Boolean(state?.available),
+    active: Boolean(state?.active),
+    until: state?.active ? state.until : null,
+    humanActive: Boolean(state?.humanActive),
+  };
 }
 
 // ---- vendor (configuration + aggregates only; never conversation content) ----------------------

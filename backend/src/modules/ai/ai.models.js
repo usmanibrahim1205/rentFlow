@@ -8,7 +8,15 @@ const { ObjectId, Mixed } = mongoose.Schema.Types;
  * payloads, prompts, secrets or full tool payloads are stored.
  */
 
-export const AI_SOURCES = Object.freeze(['gemini', 'mock', 'unavailable', 'disabled']);
+// Chatwoot: `human` — written by a person on the support desk; `system` — Flo's handoff notes.
+export const AI_SOURCES = Object.freeze([
+  'gemini',
+  'mock',
+  'unavailable',
+  'disabled',
+  'human',
+  'system',
+]);
 
 const conversationSchema = new mongoose.Schema(
   {

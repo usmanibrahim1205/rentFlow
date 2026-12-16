@@ -84,15 +84,14 @@ export default function DailyBriefingCard() {
         title={
           <span className="flex items-center gap-2">
             <AssistantAvatar
-              size="sm"
+              variant="business"
+              size="md"
               state={
                 refreshing || resource.status === 'loading'
                   ? 'processing'
                   : resource.status === 'error' && !b
                     ? 'error'
-                    : b
-                      ? 'explaining'
-                      : 'idle'
+                    : 'idle'
               }
             />
             Daily briefing

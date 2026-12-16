@@ -108,6 +108,7 @@ test('1–2. the shell reaches every vendor route; the customer chrome never app
     'Reviews',
     'Maintenance',
     'Support',
+    'Flo for Business',
     'Analytics',
     'Automation',
     'Settings',

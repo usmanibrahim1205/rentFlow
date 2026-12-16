@@ -96,13 +96,15 @@ test.describe('customer', () => {
 
   test('edits their profile', async ({ page }) => {
     await registerCustomer(page);
+    await page.getByRole('button', { name: 'Edit your name' }).click();
     await page.getByLabel('Full name').fill('Renamed Customer');
     await page.getByRole('button', { name: 'Save changes' }).click();
     await expect(page.getByText('Profile updated.')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByLabel('Full name')).toHaveValue('Renamed Customer');
     await expect(page.getByRole('button', { name: 'Renamed Customer' })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit your name' }).click();
+    await expect(page.getByLabel('Full name')).toHaveValue('Renamed Customer');
   });
 
   test('is denied the vendor portal in the UI and the API', async ({ page }) => {
@@ -163,5 +165,6 @@ test('state-changing API requests without a CSRF token are rejected', async ({ p
   expect((await res.json()).error.code).toBe('CSRF_INVALID');
 
   await page.reload();
+  await page.getByRole('button', { name: 'Edit your name' }).click();
   await expect(page.getByLabel('Full name')).toHaveValue('E2E Customer');
 });

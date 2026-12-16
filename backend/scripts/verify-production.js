@@ -403,10 +403,12 @@ try {
   const delivered = await waitFor(
     async () => {
       const res = await vendor.get('/api/v1/vendor/automation/jobs?status=delivered');
-      // The booking's own notification, not the sign-up verification email (account security),
-      // which is delivered earlier and would let this pass before the booking reached a worker.
-      const booking = (res.body.items ?? []).filter((j) => !/^account_/.test(j.template ?? ''));
-      return res.status === 200 && booking.length > 0 ? booking.length : null;
+      if (res.status !== 200 || !reference) return null;
+      return (
+        res.body.items.find(
+          (job) => job.reference === reference && !job.security && job.deliveryLabel === 'captured',
+        ) ?? null
+      );
     },
     { timeoutMs: 20_000 },
   );
@@ -416,7 +418,7 @@ try {
     Boolean(reference) && Boolean(imageUrl) && Boolean(delivered),
     {
       reference,
-      deliveredJobs: delivered,
+      deliveredJob: delivered?.id ?? null,
     },
   );
 
@@ -467,9 +469,13 @@ try {
   // jobs are excluded: their one-time challenge is already used, so they are (correctly)
   // suppressed rather than resent. A crash AFTER the provider call is never redelivered
   // automatically (`uncertain`); that path is covered by the worker and n8n test suites.
-  const job = await db
-    .collection('notificationjobs')
-    .findOne({ status: 'delivered', origin: { $ne: 'security' } }, { sort: { _id: 1 } });
+  if (!delivered) throw new Error('P10 requires a captured notification from the P7 booking.');
+  const job = await db.collection('notificationjobs').findOne({
+    _id: new mongoose.Types.ObjectId(delivered.id),
+    status: 'delivered',
+    origin: { $ne: 'security' },
+  });
+  if (!job) throw new Error('P10 could not find the captured booking notification after shutdown.');
   await db.collection('capturedmessages').deleteMany({ job: job._id });
   await db.collection('notificationjobs').updateOne(
     { _id: job._id },

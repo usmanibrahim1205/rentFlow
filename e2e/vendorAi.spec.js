@@ -9,13 +9,10 @@ import sharp from 'sharp';
 import { E2E_API_URL } from './support/constants.js';
 import {
   apiPost,
-  createEquipment,
   HOUR,
-  karachi,
   openVendorReservation,
   PNG_1X1,
   register,
-  reserve,
   shiftPeriod,
   vendorLogin,
 } from './support/flows.js';
@@ -56,12 +53,41 @@ test.describe.serial('vendor AI and business intelligence (mock provider)', () =
 
   test('1–2. vendor records outgoing (checkout) and return evidence for a unit', async () => {
     await vendorLogin(vendor);
-    slug = await createEquipment(vendor, { category: `VAI Cat ${run}`, name: NAME, codes: [CODE] });
+    const { category } = await ok(
+      await apiPost(vendor, '/vendor/categories', { name: `VAI Cat ${run}` }),
+      201,
+    );
+    const { equipment } = await ok(
+      await apiPost(vendor, '/vendor/equipment', {
+        category: category.id,
+        name: NAME,
+        pricing: { dailyRate: 5000, securityDeposit: 10000 },
+      }),
+      201,
+    );
+    await ok(
+      await apiPost(vendor, `/vendor/equipment/${equipment.id}/units`, { assetCode: CODE }),
+      201,
+    );
+    slug = equipment.slug;
     await register(customer, 'Vendor AI Customer', `vai.${run}`);
-    reference = await reserve(customer, slug, {
-      start: karachi(base),
-      end: karachi(base + 24 * HOUR),
-    });
+    const selection = {
+      startAt: new Date(base).toISOString(),
+      endAt: new Date(base + 24 * HOUR).toISOString(),
+      items: [{ equipment: slug, quantity: 1 }],
+      packages: [],
+    };
+    const { quote } = await ok(await apiPost(customer, '/catalog/quotes', selection));
+    const { reservation } = await ok(
+      await apiPost(
+        customer,
+        '/customer/reservations',
+        { ...selection, quoteVersion: quote.quoteVersion },
+        { 'Idempotency-Key': randomUUID() },
+      ),
+      201,
+    );
+    reference = reservation.reference;
     await openVendorReservation(vendor, reference);
     reservationId = vendor.url().split('/').at(-1);
     await vendor.getByRole('button', { name: 'Confirm reservation' }).click();

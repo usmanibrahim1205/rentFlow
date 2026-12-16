@@ -32,12 +32,11 @@ const GROUPS = [
   ],
   [{ to: '/account', label: 'Profile', icon: UserRound, end: true }],
 ];
-
 const linkClass = ({ isActive }) =>
   [
     'flex min-h-10 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-sm whitespace-nowrap transition-colors lg:w-full',
     isActive
-      ? 'bg-forest font-semibold text-ivory'
+      ? 'bg-sf-lime-soft font-semibold text-forest'
       : 'text-ink-soft hover:bg-sf-hover hover:text-ink',
   ].join(' ');
 
@@ -55,7 +54,7 @@ export default function AccountLayout() {
       className="grid gap-5 pt-3 pb-4 sm:gap-6 sm:pt-8 lg:pt-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10"
     >
       <div className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain rf-scrollbar-hidden">
-        <div className="rounded-2xl border border-line bg-sf-sidebar p-4 shadow-card lg:p-5">
+        <div className="rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5">
           <div className="hidden lg:block">
             <p className="type-overline text-muted">Your account</p>
             <p className="mt-1 truncate font-medium" title={user?.email}>

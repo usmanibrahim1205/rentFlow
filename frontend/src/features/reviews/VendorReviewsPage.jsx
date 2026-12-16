@@ -1,5 +1,7 @@
 import { Flag, MessageSquareText } from 'lucide-react';
 import { useState } from 'react';
+import { useUrlSearchParams } from '../../lib/routing.js';
+import { useVendorFloSelection } from '../business-assistant/vendorFloSelection.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -62,6 +64,7 @@ function ResponseEditor({ review, onSaved, onCancel }) {
 }
 
 function VendorReview({ review, onChanged, onReport }) {
+  const flo = useVendorFloSelection();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   return (
@@ -118,6 +121,21 @@ function VendorReview({ review, onChanged, onReport }) {
               {review.response ? 'Edit response' : 'Respond'}
             </Button>
           )}
+          {!review.hidden && flo && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                flo.select({
+                  kind: 'review',
+                  id: review.id,
+                  label: `Review by ${review.displayName}`,
+                })
+              }
+            >
+              Ask Flo
+            </Button>
+          )}
           {review.response && (
             <Button size="sm" variant="ghost" onClick={() => setRemoving(true)}>
               Remove response
@@ -150,8 +168,19 @@ function VendorReview({ review, onChanged, onReport }) {
 
 /** `/vendor/reviews`: verified reviews of the shop's listings and service, with responses. */
 export default function VendorReviewsPage() {
-  const [targetType, setTargetType] = useState('');
-  const [status, setStatus] = useState('published');
+  const [params, setParams] = useUrlSearchParams();
+  const targetType =
+    FILTERS.find((filter) => filter.value === params.get('targetType'))?.value ?? '';
+  const status = params.get('status') === 'all' ? 'all' : 'published';
+  const updateFilters = (changes) => {
+    setPage(1);
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next);
+  };
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
   const [reporting, setReporting] = useState(null);
@@ -188,10 +217,7 @@ export default function VendorReviewsPage() {
             size="sm"
             variant={targetType === f.value ? 'primary' : 'secondary'}
             aria-pressed={targetType === f.value}
-            onClick={() => {
-              setTargetType(f.value);
-              setPage(1);
-            }}
+            onClick={() => updateFilters({ targetType: f.value || null })}
           >
             {f.label}
           </Button>
@@ -200,10 +226,7 @@ export default function VendorReviewsPage() {
           <input
             type="checkbox"
             checked={status === 'all'}
-            onChange={(e) => {
-              setStatus(e.target.checked ? 'all' : 'published');
-              setPage(1);
-            }}
+            onChange={(e) => updateFilters({ status: e.target.checked ? 'all' : null })}
           />
           Include hidden reviews
         </label>
