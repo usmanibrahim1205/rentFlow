@@ -12,7 +12,7 @@ const POLL_MS = 30_000;
  * Bell with the unread count. Polls every 30 s while the tab is visible
  * (no WebSockets needed for a count), and refreshes on navigation.
  */
-export default function NotificationBell({ tone = 'default' }) {
+export default function NotificationBell({ tone = 'default', showForGuests = false }) {
   const { status, user } = useAuth();
   const location = useLocation();
   const [unread, setUnread] = useState(0);
@@ -38,22 +38,23 @@ export default function NotificationBell({ tone = 'default' }) {
     };
   }, [signedIn, location.pathname]);
 
-  if (!signedIn) return null;
-  const to = user.role === 'vendor' ? '/vendor/notifications' : '/account/notifications';
-  const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
+  if (!signedIn && !showForGuests) return null;
+  const to = user?.role === 'vendor' ? '/vendor/notifications' : '/account/notifications';
+  const hasUnread = signedIn && unread > 0;
+  const label = hasUnread ? `Notifications, ${unread} unread` : 'Notifications';
   return (
     <Link
       {...linkTo(to)}
       aria-label={label}
       title={label}
-      className={`relative inline-flex size-10 items-center justify-center rounded-md ${
+      className={`relative inline-flex size-10 items-center justify-center ${showForGuests ? 'rounded-full' : 'rounded-md'} ${
         tone === 'inverse'
           ? 'text-on-inverse-muted hover:bg-inverse-raised hover:text-on-inverse'
           : 'text-ink-soft hover:bg-hover hover:text-ink'
       }`}
     >
       <Bell aria-hidden="true" className="size-5" strokeWidth={1.75} />
-      {unread > 0 && (
+      {hasUnread && (
         // Brand count: lime/carbon 14:1 (storefront), forest/ivory 11.5:1 (vendor); the count is also in the label.
         <span
           data-testid="unread-count"

@@ -15,7 +15,8 @@ export default function CustomerLoginPage() {
   const googleError = googleErrorMessage(params.get('google_error'));
   return (
     <CustomerAuthLayout
-      title="Sign in"
+      title="Welcome back"
+      embedded
       description={
         fromCart
           ? 'Sign in to submit your reservation request. Your rental selection is kept.'
@@ -34,9 +35,7 @@ export default function CustomerLoginPage() {
         </div>
       )}
       <LoginForm portal="customer" revealPassword />
-      <div className="mt-6">
-        <GoogleButton returnTo={safeRedirectPath(location.state?.from) ?? undefined} />
-      </div>
+      <GoogleButton returnTo={safeRedirectPath(location.state?.from) ?? undefined} />
     </CustomerAuthLayout>
   );
 }

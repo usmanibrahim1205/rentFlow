@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { LockKeyhole } from 'lucide-react';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import PasswordField from '../../components/form/PasswordField.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
 import Link from '../../components/ui/Link.jsx';
 import Notice from '../../components/ui/Notice.jsx';
+import { sfButton } from '../../components/storefront/styles.js';
 import { linkTo } from '../../lib/routing.js';
 import { checks, formErrorsFrom, validateFields } from '../../lib/forms.js';
 import { authApi } from './auth.api.js';
@@ -93,15 +95,13 @@ export default function ResetPasswordPage() {
         <FormMessage tone="success">
           Your password was changed. For your security, every device was signed out.
         </FormMessage>
-        <p className="text-sm text-ink-soft">
-          <Link {...linkTo('/login')} className={linkClass}>
-            Sign in
-          </Link>{' '}
-          with your new password, or use{' '}
-          <Link {...linkTo('/vendor/login')} className={linkClass}>
-            staff sign-in
+        <Link to="/login" className={`${sfButton()} w-full`}>
+          Sign in
+        </Link>
+        <p className="text-center text-sm text-ink-soft">
+          <Link to="/vendor/login" className={linkClass}>
+            Staff sign in
           </Link>
-          .
         </p>
       </div>
     );
@@ -129,6 +129,7 @@ export default function ResetPasswordPage() {
         <FormMessage>{message}</FormMessage>
         <PasswordField
           label="New password"
+          icon={LockKeyhole}
           name="password"
           autoComplete="new-password"
           hint="At least 8 characters."
@@ -139,6 +140,7 @@ export default function ResetPasswordPage() {
         />
         <PasswordField
           label="Confirm new password"
+          icon={LockKeyhole}
           name="confirm"
           autoComplete="new-password"
           value={values.confirm}
@@ -155,9 +157,10 @@ export default function ResetPasswordPage() {
 
   return (
     <CustomerAuthLayout
-      overline="Account recovery"
-      title="Choose a new password"
-      description="Changing your password signs you out on every device."
+      title={done ? 'Password updated' : 'Set a new password'}
+      description={!done ? 'Changing your password signs you out on every device.' : undefined}
+      backTo={!done ? '/login' : undefined}
+      reaction={done ? 'success' : check.status === 'checking' ? 'searching' : 'thinking'}
     >
       {content}
     </CustomerAuthLayout>

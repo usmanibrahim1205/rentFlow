@@ -17,7 +17,7 @@ describe('application routes', () => {
     renderApp('/');
 
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(
-      /Create more\.\s*Own less\./,
+      /Big moments\.\s*Less ownership\./,
     );
     expect(screen.getByRole('link', { name: 'Browse all equipment' }).getAttribute('href')).toBe(
       '/equipment',
@@ -79,7 +79,7 @@ describe('protected routes', () => {
     mockApi();
     const { router } = renderApp('/account');
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/login');
   });
 
@@ -89,7 +89,7 @@ describe('protected routes', () => {
 
     expect(await screen.findByRole('heading', { name: 'Today’s operations' })).toBeTruthy();
     expect(screen.getByText('Vendor portal', { selector: 'p' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'rentflow vendor portal' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'RentFlow vendor portal' })).toBeTruthy();
   });
 
   it('denies customers access to the vendor portal', async () => {

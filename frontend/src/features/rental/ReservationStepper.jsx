@@ -33,7 +33,11 @@ export default function ReservationStepper({ status }) {
         const done = index < current;
         const isCurrent = index === current;
         return (
-          <li key={label} className="flex min-w-0 flex-1 items-center last:flex-none">
+          <li
+            key={label}
+            aria-current={isCurrent ? 'step' : undefined}
+            className="flex min-w-0 flex-1 items-center last:flex-none"
+          >
             <div className="flex min-w-0 flex-col items-center gap-1 text-center">
               <span
                 aria-hidden="true"
@@ -48,7 +52,7 @@ export default function ReservationStepper({ status }) {
                 {done ? <Check strokeWidth={3} className="size-3" /> : index + 1}
               </span>
               <span
-                className={`hidden truncate text-[0.6875rem] leading-tight sm:block ${
+                className={`sr-only truncate text-[0.6875rem] leading-tight sm:not-sr-only ${
                   done || isCurrent ? 'font-medium text-ink' : 'text-muted'
                 }`}
               >
@@ -64,10 +68,6 @@ export default function ReservationStepper({ status }) {
           </li>
         );
       })}
-      <span className="sr-only">
-        {' '}
-        — stage {Math.min(current + 1, STAGES.length)} of {STAGES.length}: {STAGES[current]}
-      </span>
     </ol>
   );
 }

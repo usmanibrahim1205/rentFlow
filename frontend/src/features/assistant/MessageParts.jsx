@@ -153,9 +153,11 @@ export function AssistantMessage({ message, onFollowUp, density = 'full' }) {
           {!compact && (
             <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
               <span className="font-semibold text-ink">RentFlow assistant</span>
-              {message.source && (
-                <StatusBadge tone={message.source === 'gemini' ? 'neutral' : 'warning'} wrap>
-                  {SOURCE_LABELS[message.source] ?? message.source}
+              {/* The AI provider stays in the message metadata, not on each answer; only the
+                  deterministic test assistant is labelled, because it is not a real answer. */}
+              {message.source === 'mock' && (
+                <StatusBadge tone="warning" wrap>
+                  {SOURCE_LABELS.mock}
                 </StatusBadge>
               )}
               {message.status === 'degraded' && (

@@ -1,3 +1,4 @@
+import { BellRing } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -118,7 +119,7 @@ export default function WaitlistPage() {
       />
       {/* Joining, being notified and reserving are three different things. */}
       <ol
-        className="my-6 grid gap-px border border-line bg-line text-sm sm:grid-cols-3"
+        className="rf-panel my-6 grid gap-4 text-sm sm:grid-cols-3 sm:gap-6"
         aria-label="How availability alerts work"
       >
         {[
@@ -130,12 +131,17 @@ export default function WaitlistPage() {
           ],
           ['3', 'You reserve', 'Only a submitted reservation request secures the equipment.'],
         ].map(([n, title, text]) => (
-          <li key={n} className="bg-canvas px-4 py-3">
-            <p className="font-medium">
-              <span className="mr-2 font-mono text-xs text-muted">0{n}</span>
-              {title}
-            </p>
-            <p className="mt-0.5 text-xs text-ink-soft">{text}</p>
+          <li key={n} className="flex gap-3">
+            <span
+              aria-hidden="true"
+              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sf-tint text-xs font-bold text-forest tabular-nums"
+            >
+              {n}
+            </span>
+            <div>
+              <p className="font-display font-semibold text-ink">{title}</p>
+              <p className="mt-0.5 text-xs leading-5 text-ink-soft">{text}</p>
+            </div>
           </li>
         ))}
       </ol>
@@ -146,6 +152,7 @@ export default function WaitlistPage() {
         <LoadingState label="Loading alerts" />
       ) : list.data.items.length === 0 ? (
         <EmptyState
+          icon={BellRing}
           title="You have no availability alerts"
           action={
             <Link to="/equipment" className={buttonClass('secondary')}>
@@ -156,9 +163,13 @@ export default function WaitlistPage() {
           When equipment is booked for your dates, choose “Notify me when available”.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line border-t border-line">
+        <ul className="space-y-3">
           {list.data.items.map((entry) => (
-            <li key={entry.id} className="py-5 text-sm" data-testid="waitlist-entry">
+            <li
+              key={entry.id}
+              className="rf-panel text-sm transition-[box-shadow,border-color] duration-300 hover:border-sf-line-hover hover:shadow-card-hover"
+              data-testid="waitlist-entry"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium">
@@ -229,7 +240,7 @@ export default function WaitlistPage() {
           ))}
         </ul>
       )}
-      {list.data && (
+      {list.data && list.data.items.length > 0 && (
         <Pagination
           pagination={list.data.pagination}
           label="alerts"

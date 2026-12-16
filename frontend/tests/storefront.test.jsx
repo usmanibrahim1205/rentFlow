@@ -52,28 +52,38 @@ const interviewKit = {
 };
 
 describe('customer shell', () => {
-  it('shows the primary navigation, active state and sign-in actions when signed out', async () => {
+  it('shows the shared navigation and ordered account controls on customer pages', async () => {
     mockApi({ 'GET /catalog/equipment': list([]) });
     renderApp('/equipment');
 
     // The shell header is the first banner (page headers inside <main> are not landmarks in browsers).
     const header = (await screen.findAllByRole('banner'))[0];
-    const nav = within(header).getByRole('navigation', { name: 'Primary' });
-    const links = within(nav).getAllByRole('link');
+    const controls = within(header);
+    const nav = within(controls.getByRole('navigation', { name: 'Primary' }));
+    const links = nav.getAllByRole('link');
     expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
-      ['Equipment', '/equipment'],
+      ['Home', '/'],
+      ['Equipments', '/equipment'],
       ['Packages', '/packages'],
-      ['Ask RentFlow', '/assistant'],
+      ['Contact Us', '/contact'],
     ]);
-    expect(within(nav).getByRole('link', { name: 'Equipment' }).getAttribute('aria-current')).toBe(
-      'page',
-    );
-    expect(await within(header).findByRole('link', { name: 'Sign in' })).toBeTruthy();
-    expect(within(header).getByRole('link', { name: 'rentflow home' }).getAttribute('href')).toBe(
-      '/',
-    );
+    expect(nav.getByRole('link', { name: 'Equipments' }).getAttribute('aria-current')).toBe('page');
+    const bell = controls.getByRole('link', { name: 'Notifications' });
+    const bag = controls.getByRole('link', { name: 'Rental cart' });
+    const profile = controls.getByRole('button', { name: 'Profile' });
+    expect(bell.compareDocumentPosition(bag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bag.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(profile);
+    expect(controls.getByRole('menuitem', { name: 'Sign in' }).getAttribute('href')).toBe('/login');
+    expect(controls.getByRole('link', { name: 'rentflow home' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe(
       '#main',
+    );
+    fireEvent.click(nav.getByRole('link', { name: 'Contact Us' }));
+    await waitFor(() =>
+      expect(nav.getByRole('link', { name: 'Contact Us' }).getAttribute('aria-current')).toBe(
+        'page',
+      ),
     );
   });
 
@@ -100,8 +110,11 @@ describe('customer shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open menu' }));
     const drawer = screen.getByRole('dialog', { name: 'Menu' });
     const mobileNav = within(drawer).getByRole('navigation', { name: 'Mobile' });
-    expect(within(mobileNav).getByRole('link', { name: 'Rental cart' })).toBeTruthy();
-    expect(within(mobileNav).getByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(
+      within(mobileNav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Home', 'Equipments', 'Packages', 'Contact Us']);
 
     fireEvent.click(within(mobileNav).getByRole('link', { name: 'Packages' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/packages'));
@@ -113,7 +126,7 @@ describe('customer shell', () => {
     renderApp('/equipment');
 
     fireEvent.click(await screen.findByRole('button', { name: /Casey Customer/ }));
-    const menu = screen.getByRole('menu', { name: 'Casey Customer' });
+    const menu = screen.getByRole('menu', { name: 'Profile for Casey Customer' });
     const items = within(menu).getAllByRole('menuitem');
     expect(items.map((i) => i.textContent)).toEqual([
       'My reservations',
@@ -283,6 +296,72 @@ describe('equipment details', () => {
     expect(screen.getByRole('link', { name: 'Find alternatives' }).getAttribute('href')).toBe(
       '/assistant',
     );
+  });
+});
+
+describe('package catalogue', () => {
+  it('keeps the package cards and filters real packages by category, price and search', async () => {
+    const lightingKit = {
+      ...interviewKit,
+      name: 'Lighting kit',
+      slug: 'lighting-kit',
+      components: [
+        {
+          equipment: {
+            ...interviewKit.components[1].equipment,
+            category: { name: 'Lighting', slug: 'lighting' },
+          },
+          quantity: 2,
+        },
+      ],
+      pricing: { ...interviewKit.pricing, dailyRateTotal: 8500 },
+    };
+    const cameraKit = {
+      ...interviewKit,
+      components: [
+        {
+          equipment: {
+            ...interviewKit.components[0].equipment,
+            category: { name: 'Cameras', slug: 'cameras' },
+          },
+          quantity: 1,
+        },
+      ],
+    };
+    mockApi({ 'GET /catalog/packages': { body: { items: [cameraKit, lightingKit] } } });
+    renderApp('/packages');
+
+    expect(await screen.findByText('2 packages found')).toBeTruthy();
+    const results = within(screen.getByRole('region', { name: 'Package results' }));
+    const card = results.getByRole('heading', { name: 'Interview kit' }).closest('li');
+    expect(within(card).getByRole('link', { name: 'Interview kit' }).getAttribute('href')).toBe(
+      '/packages/interview-kit',
+    );
+    expect(within(card).getByText(/90,000 refundable deposit/)).toBeTruthy();
+    expect(
+      within(card).getByRole('button', { name: 'Save Interview kit to your wishlist' }),
+    ).toBeTruthy();
+    const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
+    expect(nav.getByRole('link', { name: 'Packages' }).getAttribute('aria-current')).toBe('page');
+
+    fireEvent.change(results.getByLabelText('Sort packages'), { target: { value: 'price-asc' } });
+    await waitFor(() =>
+      expect(results.getAllByRole('heading', { name: /kit$/ })[0].textContent).toBe('Lighting kit'),
+    );
+
+    const filters = within(screen.getByRole('complementary', { name: 'Filters' }));
+    fireEvent.click(filters.getByRole('radio', { name: 'Cameras (1)' }));
+    await waitFor(() => expect(results.queryByRole('link', { name: 'Lighting kit' })).toBeNull());
+
+    fireEvent.click(filters.getByRole('button', { name: 'Clear all' }));
+    await results.findByText('2 packages found');
+    const maxPrice = filters.getByLabelText('Maximum rental price');
+    fireEvent.change(maxPrice, { target: { value: '10000' } });
+    fireEvent.blur(maxPrice);
+    await waitFor(() => expect(results.queryByRole('link', { name: 'Interview kit' })).toBeNull());
+
+    fireEvent.change(results.getByLabelText('Search packages'), { target: { value: 'unmatched' } });
+    expect(await results.findByText('No packages match your filters')).toBeTruthy();
   });
 });
 

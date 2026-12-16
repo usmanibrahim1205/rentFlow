@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Maximize2,
   Package,
-  Plus,
   RotateCcw,
   SquarePen,
   UserRound,
@@ -95,7 +94,10 @@ function Welcome({ onPick, disabled }) {
         I can help you find equipment, plan events and get rental guidance.
       </p>
       {!disabled && (
-        <ul className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left" aria-label="Conversation starters">
+        <ul
+          className="mt-5 grid w-full grid-cols-2 gap-2.5 text-left"
+          aria-label="Conversation starters"
+        >
           {STARTERS.map(({ icon: Icon, ...starter }) => (
             <li key={starter.label}>
               <button
@@ -550,15 +552,9 @@ export default function AssistantChat() {
                 Message the assistant
               </label>
               <div
-                className="flex items-end gap-2 rounded-full border border-linen bg-white p-1.5 pl-2 transition-[border-color,box-shadow] duration-300 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-forest"
+                className="flex items-end gap-2 rounded-full border border-linen bg-white p-1.5 pl-4 transition-[border-color,box-shadow] duration-300 focus-within:border-forest/50 focus-within:shadow-[0_0_0_3px_rgb(23_56_45/0.08)] has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-forest"
                 data-focus-ring
               >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-7 shrink-0 items-center justify-center self-center rounded-full border border-linen text-muted"
-                >
-                  <Plus aria-hidden="true" strokeWidth={2} className="size-3.5" />
-                </span>
                 <textarea
                   id={`${panelId}-input`}
                   ref={composer}

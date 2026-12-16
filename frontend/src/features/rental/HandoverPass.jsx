@@ -1,6 +1,6 @@
 import { QrCode, RefreshCw } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Button from '../../components/ui/Button.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { formatDateTime } from '../../lib/time.js';
@@ -21,7 +21,7 @@ const mmss = (ms) => {
  * it is never stored, and generating a new one invalidates the previous one.
  * The QR holds only an opaque token — no name, phone or rental details.
  */
-export default function HandoverPass({ reservation }) {
+export default function HandoverPass({ reservation, embedded = false }) {
   const reference = reservation.reference;
   const status = useResource(
     (signal) => customerOperationsApi.handoverStatus(reference, { signal }),
@@ -32,6 +32,8 @@ export default function HandoverPass({ reservation }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  // Unique per instance: the pass can also appear inside a Flo chat card.
+  const headingId = useId();
 
   useEffect(() => {
     if (!credential) return undefined;
@@ -71,8 +73,12 @@ export default function HandoverPass({ reservation }) {
   }
 
   return (
-    <section id="handover" aria-labelledby="handover-heading" className="scroll-mt-24">
-      <h2 id="handover-heading" className="type-section">
+    <section
+      id={embedded ? undefined : 'handover'}
+      aria-labelledby={headingId}
+      className="rf-panel scroll-mt-24"
+    >
+      <h2 id={headingId} className="type-section">
         {label}
       </h2>
       <p className="mt-1 text-sm text-ink-soft">

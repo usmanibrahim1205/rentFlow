@@ -3,6 +3,7 @@ import LoadingState from '../../components/feedback/LoadingState.jsx';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import Link from '../../components/ui/Link.jsx';
 import Notice from '../../components/ui/Notice.jsx';
+import { sfButton } from '../../components/storefront/styles.js';
 import { linkTo } from '../../lib/routing.js';
 import { formErrorsFrom } from '../../lib/forms.js';
 import { authApi } from './auth.api.js';
@@ -38,15 +39,16 @@ export default function VerifyEmailPage() {
     session === 'authenticated' ? (
       <Link
         {...linkTo(user?.role === 'vendor' ? '/vendor/account' : '/account')}
-        className={linkClass}
+        className={`${sfButton()} w-full`}
       >
         Go to your account
       </Link>
     ) : (
-      <Link {...linkTo('/login')} className={linkClass}>
+      <Link {...linkTo('/login')} className={`${sfButton()} w-full`}>
         Sign in
       </Link>
     );
+  const reaction = { verifying: 'searching', verified: 'success' }[state.status] ?? 'mail';
 
   let content;
   if (state.status === 'verifying') {
@@ -84,9 +86,13 @@ export default function VerifyEmailPage() {
 
   return (
     <CustomerAuthLayout
-      overline="Account"
-      title="Confirm your email address"
-      description="Confirming proves the address is yours, so account and rental emails reach you."
+      title={state.status === 'verified' ? 'Email verified' : 'Verify your email'}
+      description={
+        state.status !== 'verified'
+          ? 'Confirm your address so account and rental emails reach you.'
+          : undefined
+      }
+      reaction={reaction}
     >
       {content}
     </CustomerAuthLayout>
