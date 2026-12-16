@@ -9,18 +9,29 @@ export function createCatalogRoutes({ imageStorage }) {
   const router = Router();
 
   router.get('/categories', async (req, res) => {
-    const rows = await catalogService.listCategories();
+    const includeFacets = req.query.facets === '1';
+    const result = await catalogService.listCategories({ includeFacets });
+    const rows = includeFacets ? result.items : result;
     res.json({
       items: rows.map(({ category, equipmentCount }) =>
         publicCategory(category, { equipmentCount }, imageStorage),
       ),
+      ...(includeFacets && { facets: result.facets }),
     });
   });
 
   router.get('/equipment', validate({ query: catalogEquipmentQuery }), async (req, res) => {
     const { items, pagination, category } = await catalogService.listEquipment(req.validated.query);
     res.json({
-      items: items.map((doc) => publicEquipmentSummary(doc, imageStorage)),
+      items: items.map((doc) => {
+        const { rating } = doc;
+        return {
+          ...publicEquipmentSummary(doc, imageStorage),
+          rating: rating
+            ? { average: Math.round(rating.average * 10) / 10, count: rating.count }
+            : { average: null, count: 0 },
+        };
+      }),
       pagination,
       category: category ? publicCategory(category, {}, imageStorage) : null,
     });

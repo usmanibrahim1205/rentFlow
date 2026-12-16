@@ -169,13 +169,38 @@ export const vendorEquipmentQuery = z.object({
   ...pagination(20, 100),
 });
 
-export const catalogEquipmentQuery = z.object({
-  search,
-  category: param(slug(60).optional()),
-  stock,
-  sort: param(z.enum(['name', 'newest', 'price-asc', 'price-desc']).default('name')),
-  ...pagination(12, 48),
-});
+const priceParam = param(
+  z
+    .string()
+    .regex(/^\d{1,8}$/)
+    .transform(Number)
+    .pipe(pkr('Price'))
+    .optional(),
+);
+
+export const catalogEquipmentQuery = z
+  .object({
+    search,
+    category: param(
+      z.preprocess(
+        (value) => (typeof value === 'string' && value.length <= 4096 ? value.split(',') : value),
+        z.array(slug(60)).min(1).max(500).optional(),
+      ),
+    ),
+    stock,
+    brand: param(equipmentFields.brand.optional()),
+    minPrice: priceParam,
+    maxPrice: priceParam,
+    sort: param(
+      z.enum(['name', 'newest', 'price-asc', 'price-desc', 'popular', 'rating']).default('name'),
+    ),
+    ...pagination(12, 48),
+  })
+  .refine(
+    ({ minPrice, maxPrice }) =>
+      minPrice === undefined || maxPrice === undefined || minPrice <= maxPrice,
+    { path: ['maxPrice'], message: 'Maximum price must be at least the minimum price' },
+  );
 
 // ---- physical units --------------------------------------------------------
 
