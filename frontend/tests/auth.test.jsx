@@ -31,10 +31,10 @@ describe('session restoration', () => {
     mockApi({ 'GET /auth/me': UNAUTHENTICATED });
     renderApp('/');
 
-    // Header actions (the footer repeats them, so look in the banner).
     const header = await screen.findByRole('banner');
-    expect(await within(header).findByRole('link', { name: 'Sign in' })).toBeTruthy();
-    expect(within(header).getByRole('link', { name: 'Create account' })).toBeTruthy();
+    fireEvent.click(within(header).getByRole('button', { name: 'Profile' }));
+    expect(within(header).getByRole('menuitem', { name: 'Sign in' })).toBeTruthy();
+    expect(within(header).getByRole('menuitem', { name: 'Create account' })).toBeTruthy();
   });
 });
 
@@ -81,6 +81,29 @@ describe('session check resilience (Batch F closure)', () => {
 });
 
 describe('customer sign-in', () => {
+  it('swaps the account form in one auth screen and returns to the storefront', async () => {
+    mockApi();
+    const { router } = renderApp('/login');
+
+    const slideshow = await screen.findByRole('complementary', { name: 'Renting with RentFlow' });
+    const scene = within(slideshow).getByRole('button', { name: 'Show film studio camera rig' });
+    fireEvent.click(scene);
+    expect(scene.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('banner')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Create an account' }));
+    expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Renting with RentFlow' })).toBe(slideshow);
+    expect(scene.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Renting with RentFlow' })).toBe(slideshow);
+
+    fireEvent.click(within(slideshow).getByRole('link', { name: 'Back to storefront' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+
   it('signs in through the API with a CSRF token and returns to the requested page', async () => {
     let signedIn = false;
     const fetchMock = mockApi({
@@ -92,7 +115,7 @@ describe('customer sign-in', () => {
     });
     const { router } = renderApp('/account');
 
-    await screen.findByRole('heading', { name: 'Sign in' });
+    await screen.findByRole('heading', { name: 'Welcome back' });
     type('Email', 'casey@example.test');
     type('Password', 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -119,20 +142,20 @@ describe('customer sign-in', () => {
     });
     renderApp('/login');
 
-    await screen.findByRole('heading', { name: 'Sign in' });
+    await screen.findByRole('heading', { name: 'Welcome back' });
     type('Email', 'casey@example.test');
     type('Password', 'wrong');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     expect((await screen.findByRole('alert')).textContent).toBe('Incorrect email or password');
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeTruthy();
   });
 
   it('validates input before calling the API', async () => {
     const fetchMock = mockApi();
     renderApp('/login');
 
-    await screen.findByRole('heading', { name: 'Sign in' });
+    await screen.findByRole('heading', { name: 'Welcome back' });
     type('Email', 'not-an-email');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -153,7 +176,7 @@ describe('customer sign-in', () => {
     });
     renderApp('/login');
 
-    await screen.findByRole('heading', { name: 'Sign in' });
+    await screen.findByRole('heading', { name: 'Welcome back' });
     type('Email', 'casey@example.test');
     type('Password', 'correct horse battery');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -265,9 +288,9 @@ describe('signed-in users', () => {
     fireEvent.click(screen.getByRole('button', { name: /Casey Customer/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
-    expect(
-      await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' }),
-    ).toBeTruthy();
+    const header = within(screen.getByRole('banner'));
+    fireEvent.click(await header.findByRole('button', { name: 'Profile' }));
+    expect(header.getByRole('menuitem', { name: 'Sign in' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/');
     expect(callsTo(fetchMock, 'POST /auth/logout')[0][1].headers['X-CSRF-Token']).toBeTruthy();
   });
@@ -290,7 +313,9 @@ describe('signed-in users', () => {
     // (The profile page also has a notification-preferences section with its own status.)
     expect((await screen.findByText('Profile updated.')).getAttribute('role')).toBe('status');
     const header = screen.getByRole('banner');
-    await waitFor(() => expect(within(header).getByText('Casey Renter')).toBeTruthy());
+    expect(
+      await within(header).findByRole('button', { name: 'Profile for Casey Renter' }),
+    ).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'PATCH /users/me')[0])).toEqual({ fullName: 'Casey Renter' });
   });
 

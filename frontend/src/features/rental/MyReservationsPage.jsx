@@ -1,4 +1,4 @@
-import { ChevronRight, Package } from 'lucide-react';
+import { CalendarRange, ChevronRight, Package } from 'lucide-react';
 import Link from '../../components/ui/Link.jsx';
 import { useUrlSearchParams } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
@@ -80,6 +80,7 @@ export default function MyReservationsPage() {
         ) : list.data.items.length === 0 ? (
           <div className="mt-6">
             <EmptyState
+              icon={CalendarRange}
               title={status === 'all' ? 'No rentals yet' : 'No reservations with this status'}
               action={
                 <Link to="/equipment" className={buttonClass('primary')}>

@@ -7,17 +7,30 @@ import FieldShell from './FieldShell.jsx';
  * "Show"/"Hide" (with aria-pressed and aria-controls), so it never competes
  * with the field's own "Password" label for assistive technology or tests.
  */
-export default function PasswordField({ label = 'Password', error, hint, className, ...props }) {
+export default function PasswordField({
+  label = 'Password',
+  error,
+  hint,
+  className,
+  icon: Icon,
+  ...props
+}) {
   const [visible, setVisible] = useState(false);
   return (
     <FieldShell label={label} error={error} hint={hint} className={className}>
       {(control) => (
         <div className="relative mt-1.5">
+          {Icon && (
+            <Icon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft"
+            />
+          )}
           <input
             {...control}
             {...props}
             type={visible ? 'text' : 'password'}
-            className={`${control.className.replace('mt-1.5 ', '')} pr-20`}
+            className={`${control.className.replace('mt-1.5 ', '')} pr-20 ${Icon ? 'pl-10' : ''}`}
           />
           <button
             type="button"

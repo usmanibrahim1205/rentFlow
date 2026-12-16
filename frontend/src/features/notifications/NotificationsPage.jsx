@@ -1,4 +1,4 @@
-import { BellOff, CheckCheck } from 'lucide-react';
+import { Bell, BellOff, CheckCheck } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
@@ -130,7 +130,10 @@ export default function NotificationsPage() {
         </div>
       ) : items.length === 0 ? (
         <div className="mt-6">
-          <EmptyState title={unread ? 'No unread notifications' : 'No notifications yet'}>
+          <EmptyState
+            icon={unread ? BellOff : Bell}
+            title={unread ? 'No unread notifications' : 'No notifications yet'}
+          >
             Updates about your reservations and rentals appear here.
           </EmptyState>
         </div>

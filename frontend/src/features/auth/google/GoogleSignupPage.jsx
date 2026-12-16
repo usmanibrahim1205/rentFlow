@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import LoadingState from '../../../components/feedback/LoadingState.jsx';
@@ -35,7 +36,7 @@ export default function GoogleSignupPage() {
   if (signup.isPending) return <LoadingState label="Loading your Google details" />;
   if (signup.isError) {
     return (
-      <CustomerAuthLayout title="Finish signing up" overline="Google sign-up">
+      <CustomerAuthLayout title="Finish signing up">
         <FormMessage>
           {signup.error?.code === 'GOOGLE_SIGNUP_EXPIRED'
             ? 'This Google sign-up has expired or was already completed.'
@@ -80,7 +81,6 @@ export default function GoogleSignupPage() {
 
   return (
     <CustomerAuthLayout
-      overline="Google sign-up"
       title="Finish creating your account"
       description="Confirm the name the rental team will see on your reservations."
     >
@@ -97,6 +97,7 @@ export default function GoogleSignupPage() {
         </dl>
         <TextField
           label="Full name"
+          icon={UserRound}
           name="fullName"
           autoComplete="name"
           value={name}

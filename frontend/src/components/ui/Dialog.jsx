@@ -24,6 +24,7 @@ export default function Dialog({
   placement = 'center',
   dismissible = true,
   initialFocus,
+  surfaceClassName,
 }) {
   const ref = useRef(null);
   const returnTo = useRef(null);
@@ -84,7 +85,7 @@ export default function Dialog({
       onClick={(event) => {
         if (dismissible && event.target === ref.current) onClose?.();
       }}
-      className={`rf-dialog ${frame} flex-col bg-surface p-0 text-ink shadow-overlay outline-none open:flex`}
+      className={`rf-dialog ${frame} flex-col ${surfaceClassName ?? 'bg-surface'} p-0 text-ink shadow-overlay outline-none open:flex`}
     >
       <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
@@ -110,7 +111,9 @@ export default function Dialog({
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm">{children}</div>
       {footer && (
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-canvas px-5 py-3">
+        <footer
+          className={`flex flex-wrap items-center justify-end gap-2 border-t border-line ${surfaceClassName ?? 'bg-canvas'} px-5 py-3`}
+        >
           {footer}
         </footer>
       )}

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Heart } from 'lucide-react';
 import { useState } from 'react';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -131,6 +132,7 @@ export default function WishlistPage() {
         <LoadingState label="Loading your wishlist" />
       ) : wishlist.items.length === 0 ? (
         <EmptyState
+          icon={Heart}
           title="Your wishlist is empty"
           action={
             <Link to="/equipment" className={buttonClass('secondary')}>

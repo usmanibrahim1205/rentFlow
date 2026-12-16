@@ -37,10 +37,10 @@ export default function GoogleButton({ returnTo, label = 'Continue with Google' 
   const { start, pending, error } = useStartGoogle();
   if (!available) return null;
   return (
-    <div className="space-y-3">
+    <div className="mt-5 space-y-3">
       <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
         <span className="h-px flex-1 bg-line" />
-        or
+        or continue with
         <span className="h-px flex-1 bg-line" />
       </div>
       <button
@@ -48,7 +48,7 @@ export default function GoogleButton({ returnTo, label = 'Continue with Google' 
         onClick={() => start({ intent: 'login', returnTo })}
         disabled={pending}
         aria-busy={pending || undefined}
-        className="flex min-h-11 w-full items-center justify-center gap-3 rounded-md border border-line-strong bg-white px-4 text-sm font-medium text-ink transition-colors hover:bg-canvas disabled:opacity-60"
+        className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-linen bg-porcelain px-4 text-sm font-bold text-ink shadow-card transition-colors hover:bg-canvas disabled:opacity-60"
       >
         {pending ? (
           <LoaderCircle aria-hidden="true" className="size-5 animate-spin" />
