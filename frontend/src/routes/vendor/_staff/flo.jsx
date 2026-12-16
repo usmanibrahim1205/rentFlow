@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import BusinessAssistantPage from '../../../features/business-assistant/BusinessAssistantPage.jsx';
 
 export const Route = createFileRoute('/vendor/_staff/flo')({
-  component: BusinessAssistantPage,
+  // The vendor shell keeps the conversation mounted when changing surfaces.
+  component: () => null,
 });

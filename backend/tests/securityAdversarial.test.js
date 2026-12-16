@@ -576,6 +576,11 @@ describe('AI tool catalogue', () => {
         'listCategories',
         'searchEquipment',
         'searchPackages',
+        // Batch AI-1 (web only): these PREPARE confirmation cards; nothing changes until the
+        // customer clicks Confirm, and execution re-checks ownership and every business rule.
+        'prepareRentalAction',
+        'prepareRepeatRental',
+        'findSubstitutes',
       ].sort(),
     );
     for (const tool of AI_TOOLS) {

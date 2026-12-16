@@ -1,3 +1,4 @@
+import business from '../../assets/assistant/flo-business.webp';
 import welcome from '../../assets/assistant/flo-welcome.webp';
 import thinking from '../../assets/assistant/flo-thinking.webp';
 import searching from '../../assets/assistant/flo-searching.webp';
@@ -51,6 +52,11 @@ export const ASSISTANT_MASCOT = {
     mail,
     error,
   },
+};
+
+export const BUSINESS_MASCOT = {
+  src: business,
+  states: { ...ASSISTANT_MASCOT.states, idle: business, welcome: business },
 };
 
 export function mascotSrc(mascot, state) {

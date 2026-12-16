@@ -26,7 +26,8 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import { useResource } from '../../lib/useResource.js';
 import { aiApi } from './assistant.api.js';
 import AssistantAvatar from './AssistantAvatar.jsx';
-import { AssistantMessage, ThinkingRow, UserBubble } from './MessageParts.jsx';
+import { AssistantMessage, HandoffNotice, ThinkingRow, UserBubble } from './MessageParts.jsx';
+import { pausedUntil, useLiveSupport } from './chat/useLiveSupport.js';
 import { useAssistantChat } from './chat/AssistantChatContext.js';
 import {
   conversationActivated,
@@ -277,6 +278,25 @@ export default function AssistantPage() {
   const outgoing = useOutgoingMessage((text, ctx) => deliverRef.current(text, ctx));
   const { pending, failure, submit, retry, dismissFailure } = outgoing;
 
+  // Live support (Chatwoot): a team member's replies appear here without a reload.
+  const live = useLiveSupport({
+    conversationId: shownId,
+    count: messages.length,
+    busy: Boolean(pending),
+    supported: Boolean(status.data?.liveSupport),
+    onMessages: (id, list) => {
+      if (isConversationDeleted(id)) return;
+      setThread({ id, messages: list });
+      conversationActivated(id, list);
+    },
+  });
+  const noteHandoff = live.note;
+  const historyHandoff =
+    shownId && history.data?.conversation?.id === shownId ? history.data.handoff : null;
+  useEffect(() => {
+    if (historyHandoff) noteHandoff(shownId, historyHandoff);
+  }, [historyHandoff, shownId, noteHandoff]);
+
   useEffect(() => {
     if (atBottom.current) endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
     else if (messages.length) {
@@ -321,6 +341,7 @@ export default function AssistantPage() {
     const next = [...base, ...result.messages];
     setThread({ id, messages: next });
     conversationActivated(id, next);
+    noteHandoff(id, result.handoff);
     setListVersion((v) => v + 1);
     // Announce once, briefly — never the whole conversation.
     setAnnouncement('The RentFlow assistant replied.');
@@ -576,10 +597,16 @@ export default function AssistantPage() {
                     }}
                   />
                 ))}
+                {live.handoff.active && (
+                  <li>
+                    <HandoffNotice handoff={live.handoff} until={pausedUntil(live.handoff)} />
+                  </li>
+                )}
                 {pending && (
                   <>
                     <UserBubble text={pending.text} status="sending" />
-                    <ThinkingRow label="Flo is thinking…" />
+                    {/* Flo is paused while the support team has the conversation. */}
+                    {!live.handoff.active && <ThinkingRow label="Flo is thinking…" />}
                   </>
                 )}
                 {failure && (

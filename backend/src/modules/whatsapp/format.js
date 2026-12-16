@@ -1,15 +1,14 @@
 /**
- * Batch E — renders a grounded Flo answer as ONE concise WhatsApp message.
+ * Renders one grounded Flo answer as a WhatsApp message.
  *
- * Only the model's short text comes from the model (URLs in it are removed). Every price,
- * plan figure, request term, document number and link is built here from verified data
- * (the grounded response and the tool results), never from model text. Links are plain
+ * The reply can include model prose, with URLs removed. Structured prices, plan figures,
+ * request terms, document numbers and links are built from verified data. Links are plain
  * website paths: they carry no token, authenticate nothing and change nothing — the page
  * asks the customer to sign in and to confirm explicitly.
  */
 
-export const MAX_REPLY_CHARS = 1000;
-const MAX_MODEL_TEXT = 450;
+// Match the flo_reply pass-through template's transport limit.
+export const MAX_REPLY_CHARS = 1600;
 
 const PKR = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
 export const rs = (n) => `Rs ${PKR.format(Math.round(Number(n) || 0))}`;
@@ -25,7 +24,7 @@ const PKT = new Intl.DateTimeFormat('en-GB', {
 });
 const pkt = (value) => (value ? `${PKT.format(new Date(value))} PKT` : '');
 
-/** Model text for WhatsApp: no URLs, no markdown headings, bounded, tidy whitespace. */
+/** Model text for WhatsApp: no URLs or Markdown headings, tidy whitespace. */
 export function cleanModelText(text) {
   return String(text ?? '')
     .replace(/https?:\/\/\S+/gi, '')
@@ -33,8 +32,7 @@ export function cleanModelText(text) {
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, MAX_MODEL_TEXT);
+    .trim();
 }
 
 const clip = (value, max = 80) => String(value ?? '').slice(0, max);
@@ -70,75 +68,133 @@ const PRIVATE_ACTIONS = new Set([
   'view_support_issues',
 ]);
 
-function planSection(plan) {
+const translate = (language) => (en, romanUrdu, urdu) =>
+  language === 'ur' ? urdu : language === 'roman_ur' ? romanUrdu : en;
+
+function totalsLine(t, say) {
+  const rent = rs(t.rentalSubtotal);
+  const deposit = rs(t.depositTotal);
+  const upfront = rs(t.totalPayable);
+  return say(
+    `Rental ${rent} + refundable deposits ${deposit} = ${upfront} upfront`,
+    `Rent ${rent} + refundable deposit ${deposit} = pehle ${upfront} dene hain`,
+    `کرایہ ${rent} + قابلِ واپسی ضمانت ${deposit} = شروع میں کل ${upfront}`,
+  );
+}
+
+function planSection(plan, say) {
   if (!plan?.items?.length) return [];
-  const lines = ['*Event plan — estimate only, not a reservation*'];
+  const lines = [
+    say(
+      '*Event plan — estimate only, not a reservation*',
+      '*Event plan — sirf andaaza hai, booking nahi hui*',
+      '*ایونٹ پلان۔ یہ صرف تخمینہ ہے، بکنگ نہیں ہوئی۔*',
+    ),
+  ];
   if (plan.period?.text) lines.push(`${plan.period.text} (${plan.period.duration ?? ''})`.trim());
   for (const item of plan.items.slice(0, 8)) {
     const short = item.availability && item.availability.available === false;
     lines.push(
       `• ${item.quantity} × ${clip(item.name)} — ${rs(item.rentalCharge)}${
-        item.role === 'optional' ? ' (optional)' : ''
-      }${short ? ` — only ${item.availability.availableQuantity ?? 0} available` : ''}`,
+        item.role === 'optional' ? say(' (optional)', ' (optional)', ' (اختیاری)') : ''
+      }${
+        short
+          ? say(
+              ` — only ${item.availability.availableQuantity ?? 0} available`,
+              ` — sirf ${item.availability.availableQuantity ?? 0} available`,
+              ` — صرف ${item.availability.availableQuantity ?? 0} دستیاب`,
+            )
+          : ''
+      }`,
     );
   }
-  const t = plan.totals ?? {};
-  lines.push(
-    `Rental ${rs(t.rentalSubtotal)} + refundable deposits ${rs(t.depositTotal)} = ${rs(t.totalPayable)} upfront`,
-  );
-  if (plan.budget?.explanation) lines.push(`Budget: ${clip(plan.budget.explanation, 200)}`);
+  lines.push(totalsLine(plan.totals ?? {}, say));
+  if (plan.budget?.explanation)
+    lines.push(`${say('Budget', 'Budget', 'بجٹ')}: ${clip(plan.budget.explanation, 200)}`);
   const alternatives = plan.items
     .flatMap((i) => (i.alternatives ?? []).map((a) => clip(a.name, 60)))
     .slice(0, 2);
-  if (alternatives.length) lines.push(`Available alternatives: ${alternatives.join(', ')}`);
-  for (const note of (plan.limitations ?? []).slice(0, 1)) lines.push(`Note: ${clip(note, 160)}`);
+  if (alternatives.length)
+    lines.push(
+      `${say('Available alternatives', 'Doosre available options', 'دیگر دستیاب آپشنز')}: ${alternatives.join(', ')}`,
+    );
+  for (const note of (plan.limitations ?? []).slice(0, 1))
+    lines.push(`${say('Note', 'Note', 'نوٹ')}: ${clip(note, 160)}`);
   return lines;
 }
 
-function proposalSection(proposal, base) {
+function proposalSection(proposal, base, say) {
   if (!proposal) return [];
   if (!proposal.confirmable) {
     const short = (proposal.availability ?? []).filter((a) => !a.available);
     return [
-      '*Not available for those dates* — nothing can be requested.',
-      ...short
-        .slice(0, 3)
-        .map(
-          (a) => `• ${clip(a.name)}: ${a.availableQuantity ?? 0} of ${a.requestedQuantity} free`,
-        ),
+      say(
+        '*Not available for those dates* — nothing can be requested.',
+        '*Un dates par available nahi hai*, is liye request nahi bhej sakte.',
+        '*ان تاریخوں پر دستیاب نہیں*، اس لیے درخواست نہیں بھیج سکتے۔',
+      ),
+      ...short.slice(0, 3).map((a) => {
+        const count = a.availableQuantity ?? 0;
+        const total = a.requestedQuantity;
+        return `• ${clip(a.name)}: ${say(`${count} of ${total} free`, `${total} mein se ${count} available`, `${total} میں سے ${count} دستیاب`)}`;
+      }),
     ];
   }
-  const lines = ['*Rental request ready to review — NOT submitted yet*'];
+  const lines = [
+    say(
+      '*Rental request ready to review — NOT submitted yet*',
+      '*Rental request review ke liye tayyar hai. Abhi bheji nahi gayi.*',
+      '*کرائے کی درخواست دیکھنے کے لیے تیار ہے۔ ابھی بھیجی نہیں گئی۔*',
+    ),
+  ];
   if (proposal.period) lines.push(`${proposal.period} (${proposal.duration ?? ''})`.trim());
   for (const line of (proposal.lines ?? []).slice(0, 8)) {
     lines.push(
-      `• ${line.quantity} × ${clip(line.name)} — ${rs(line.rentalCharge)} (deposit ${rs(line.deposit)})`,
+      `• ${line.quantity} × ${clip(line.name)} — ${rs(line.rentalCharge)} (${say('deposit', 'deposit', 'ضمانت')} ${rs(line.deposit)})`,
     );
   }
-  const t = proposal.totals ?? {};
+  lines.push(totalsLine(proposal.totals ?? {}, say));
+  const deadline = pkt(proposal.expiresAt);
   lines.push(
-    `Rental ${rs(t.rentalSubtotal)} + refundable deposits ${rs(t.depositTotal)} = ${rs(t.totalPayable)} upfront`,
-  );
-  lines.push(
-    `To submit it, sign in and confirm on the website${
-      proposal.expiresAt ? ` before ${pkt(proposal.expiresAt)}` : ''
-    } (the shop then reviews it):`,
+    say(
+      `To submit it, sign in and confirm on the website${deadline ? ` before ${deadline}` : ''} (the shop then reviews it):`,
+      `Website par sign in karke ${deadline ? `${deadline} se pehle ` : ''}request confirm karein. Phir shop isay review karegi.`,
+      `درخواست بھیجنے کے لیے ویب سائٹ پر سائن ان کریں اور ${deadline ? `${deadline} سے پہلے ` : ''}تصدیق کریں۔ پھر دکان درخواست کا جائزہ لے گی۔`,
+    ),
   );
   lines.push(linkFor(base, `/account/requests/${encodeURIComponent(proposal.id)}`));
   return lines;
 }
 
-function extensionSection(quotes, base) {
+function extensionSection(quotes, base, say) {
   const q = quotes?.[quotes.length - 1];
   if (!q) return [];
-  const lines = [`*Extension estimate for ${q.reference}* — not requested yet`];
-  lines.push(`Return: ${q.currentReturnTime ?? ''} → ${q.newReturnTime ?? ''}`);
+  const lines = [
+    say(
+      `*Extension estimate for ${q.reference}* — not requested yet`,
+      `*${q.reference} ki extension ka andaaza* — request abhi nahi bheji gayi`,
+      `*${q.reference} کی توسیع کا تخمینہ*۔ ابھی درخواست نہیں بھیجی گئی۔`,
+    ),
+  ];
+  lines.push(
+    `${say('Return', 'Wapsi', 'واپسی')}: ${q.currentReturnTime ?? ''} → ${q.newReturnTime ?? ''}`,
+  );
   if (q.available === false) {
-    lines.push('The equipment is not free for that time, so it cannot be extended to it.');
+    lines.push(
+      say(
+        'The equipment is not free for that time, so it cannot be extended to it.',
+        'Us waqt equipment available nahi hai, is liye extension nahi ho sakti.',
+        'اس وقت سامان دستیاب نہیں، اس لیے توسیع نہیں ہو سکتی۔',
+      ),
+    );
     return lines;
   }
   lines.push(
-    `Additional charge: ${rs(q.totalCharge)}. Request it on the website; the shop must approve it:`,
+    say(
+      `Additional charge: ${rs(q.totalCharge)}. Request it on the website; the shop must approve it:`,
+      `Extra charge ${rs(q.totalCharge)} hai. Website par request bhejein. Shop ki approval chahiye hogi.`,
+      `اضافی چارج ${rs(q.totalCharge)} ہے۔ ویب سائٹ پر درخواست دیں۔ دکان کی منظوری ضروری ہے۔`,
+    ),
   );
   lines.push(
     linkFor(
@@ -151,14 +207,20 @@ function extensionSection(quotes, base) {
   return lines;
 }
 
-function documentsSection(documents, base) {
+function documentsSection(documents, base, say) {
   if (!documents?.length) return [];
   const byRef = new Map();
   for (const d of documents) {
     if (!byRef.has(d.reference)) byRef.set(d.reference, []);
     byRef.get(d.reference).push(d);
   }
-  const lines = ['*Your documents* (download on the website after signing in)'];
+  const lines = [
+    say(
+      '*Your documents* (download on the website after signing in)',
+      '*Aap ke documents* (website par sign in karke download karein)',
+      '*آپ کی دستاویزات* (ویب سائٹ پر سائن ان کر کے ڈاؤن لوڈ کریں)',
+    ),
+  ];
   for (const [ref, docs] of [...byRef.entries()].slice(0, 3)) {
     for (const d of docs.slice(0, 4)) {
       lines.push(`• ${d.number} — ${clip(d.title, 40)} — ${rs(d.total)} (${ref})`);
@@ -168,12 +230,12 @@ function documentsSection(documents, base) {
   return lines;
 }
 
-function rentalsSection(rentals, base) {
+function rentalsSection(rentals, base, say) {
   if (!rentals?.length) return [];
   const lines = [];
   for (const r of rentals.slice(0, 3)) {
     lines.push(
-      `• ${r.reference} — ${clip(r.stage ?? r.status, 40)} — ${clip(r.pickupTime, 40)} to ${clip(r.returnTime, 40)}`,
+      `• ${r.reference} — ${clip(r.stage ?? r.status, 40)} — ${clip(r.pickupTime, 40)} ${say('to', 'se', 'تا')} ${clip(r.returnTime, 40)}${say('', ' tak', '')}`,
     );
   }
   lines.push(
@@ -187,15 +249,20 @@ function rentalsSection(rentals, base) {
   return lines;
 }
 
-function recommendationSection(recommendations, base) {
+function recommendationSection(recommendations, base, say) {
   if (!recommendations?.length) return [];
   const lines = [];
   for (const rec of recommendations.slice(0, 2)) {
     const e = rec.equipment ?? {};
     if (!e.slug) continue;
-    const price = e.pricing?.dailyRate != null ? ` — ${rs(e.pricing.dailyRate)}/day` : '';
+    const price =
+      e.pricing?.dailyRate != null
+        ? ` — ${rs(e.pricing.dailyRate)}${say('/day', ' per din', ' یومیہ')}`
+        : '';
     const deposit =
-      e.pricing?.securityDeposit != null ? ` + ${rs(e.pricing.securityDeposit)} deposit` : '';
+      e.pricing?.securityDeposit != null
+        ? ` + ${rs(e.pricing.securityDeposit)} ${say('deposit', 'deposit', 'ضمانت')}`
+        : '';
     lines.push(
       `• ${clip(e.name, 50)}${price}${deposit}: ${linkFor(base, `/equipment/${encodeURIComponent(e.slug)}`)}`,
     );
@@ -207,47 +274,21 @@ function recommendationSection(recommendations, base) {
  * The whole reply. `linked` gates account sections defensively (they only exist when the
  * tools ran for a linked customer anyway).
  */
-export function formatWhatsappReply({
-  response,
-  extras = {},
-  appBaseUrl,
-  linked,
-  intro,
-  customerText = '',
-}) {
+export function formatWhatsappReply({ response, extras = {}, appBaseUrl, linked, escalationLine }) {
   const base = appBaseUrl;
+  const say = translate(response?.language);
   const sections = [];
-  let message = cleanModelText(response?.message);
-  // Greetings are RentFlow's, never the model's: answer the customer's greeting in kind,
-  // introduce Flo once (first message only) and drop any greeting/self-intro the model wrote.
-  const greeting = greetingReply(customerText);
-  const onlyGreeted = Boolean(customerText) && !stripGreeting(customerText);
-  message = stripGreeting(message);
-  const onlyChat =
-    !extras.eventPlan &&
-    !response?.eventPlan &&
-    !response?.recommendations?.length &&
-    !response?.rentalProposal &&
-    !extras.proposal;
-  if (onlyChat && (onlyGreeted || (intro && (!message || isSmallTalk(message))))) {
-    sections.push([
-      intro ? introText({ standalone: true, greeting }) : `${greeting} How can I help you today?`,
-    ]);
-    message = '';
-  } else if (intro) {
-    message = message ? `${introText({ greeting })} ${message}` : introText({ greeting });
-  }
-  if (message) sections.push([message]);
+  const message = cleanModelText(response?.message);
 
   const plan = extras.eventPlan ?? response?.eventPlan ?? null;
-  sections.push(planSection(plan));
+  sections.push(planSection(plan, say));
   if (linked) {
-    sections.push(proposalSection(extras.proposal ?? response?.rentalProposal ?? null, base));
-    sections.push(extensionSection(extras.extensionQuotes, base));
-    sections.push(documentsSection(extras.documents, base));
-    sections.push(rentalsSection(response?.rentals, base));
+    sections.push(proposalSection(extras.proposal ?? response?.rentalProposal ?? null, base, say));
+    sections.push(extensionSection(extras.extensionQuotes, base, say));
+    sections.push(documentsSection(extras.documents, base, say));
+    sections.push(rentalsSection(response?.rentals, base, say));
   }
-  if (!plan) sections.push(recommendationSection(response?.recommendations, base));
+  if (!plan) sections.push(recommendationSection(response?.recommendations, base, say));
 
   const links = [];
   for (const action of response?.actions ?? []) {
@@ -255,76 +296,57 @@ export function formatWhatsappReply({
     const path = ACTION_PATHS[action.type]?.(action.params ?? {});
     if (path) links.push(linkFor(base, path));
   }
-  if (response?.supportEscalation) {
-    links.push(
-      `For the shop team, use Messages on the website: ${linkFor(base, '/account/messages')}`,
-    );
-  }
+  // With the Chatwoot desk the caller supplies the line (an offer to connect, or nothing).
+  const escalation = !response?.supportEscalation
+    ? null
+    : escalationLine !== undefined
+      ? escalationLine || null
+      : `${say(
+          'For the shop team, use Messages on the website:',
+          'Shop se baat karne ke liye website par Messages kholein:',
+          'دکان سے بات کرنے کے لیے ویب سائٹ پر Messages کھولیں۔',
+        )} ${linkFor(base, '/account/messages')}`;
   const shown = new Set(sections.flat().flatMap((l) => l.match(/https?:\/\/\S+/g) ?? []));
-  const escalation = links.find((l) => l.startsWith('For the shop team'));
-  const extraLinks = shown.size
-    ? escalation
-      ? [escalation]
-      : []
-    : [...new Set(links)].filter((l) => !shown.has(l)).slice(0, 1);
+  const extraLinks = shown.size ? [] : links.slice(0, 1);
+  if (escalation && (escalationLine || shown.size || !extraLinks.length))
+    extraLinks.push(escalation);
   if (extraLinks.length) sections.push(extraLinks);
 
   const parts = sections.filter((s) => s.length).map((s) => s.join('\n'));
-  let text = parts.join('\n\n');
-  if (text.length > MAX_REPLY_CHARS) {
-    // Keep the beginning (intro, answer, the main card); never cut inside a link.
-    const lines = text.split('\n');
+  let details = parts.join('\n\n');
+  const detailsLimit = message ? MAX_REPLY_CHARS - 300 : MAX_REPLY_CHARS;
+  if (details.length > detailsLimit) {
+    // Preserve complete verified lines and leave room for the answer.
+    const lines = details.split('\n');
     const kept = [];
     let size = 0;
+    const lastLink = lines.findLast((line) => /^https?:\/\/\S+$/.test(line));
+    const linkReserve = lastLink && lastLink.length < detailsLimit ? lastLink.length + 1 : 0;
     for (const line of lines) {
-      if (size + line.length + 1 > MAX_REPLY_CHARS - 40) break;
+      if (size + line.length + 1 > detailsLimit - linkReserve) break;
       kept.push(line);
       size += line.length + 1;
     }
-    text = `${kept.join('\n')}\n…(more on the website)`;
+    if (linkReserve && !kept.includes(lastLink)) kept.push(lastLink);
+    details = kept.join('\n');
   }
-  return text || 'Sorry, I could not prepare an answer. Please try again.';
-}
-
-const SALAAM_RE = /^(?:wa?[\s-]*alaikum|walaikum|as+ala+m|salaa?m|aoa)\b/i;
-const GREETING_RE =
-  /^(?:(?:hi|hello|hey|hiya|as+ala+m[\s-]*o?[\s-]*alaikum|salaa?m|wa?[\s-]*alaikum[\s-]*(?:us|as)?[\s-]*salaa?m|aoa|good (?:morning|afternoon|evening))(?![\w-])(?: there)?[!,.\s😊👋🙂]*)/iu;
-const SELF_INTRO_RE =
-  /^(?:i['’]?m|i am|this is|it['’]s|mera naam|main)\s+flo\b[^.!?\n]*[.!?]*\s*(?:(?:i['’]?m|i am)\s+(?:an?\s+)?(?:ai|automated)[^.!?\n]*[.!?]*\s*)?/iu;
-const SMALL_TALK_RE =
-  /^(?:how (?:can|may) i (?:help|assist)(?: you)?(?: today)?|what can i (?:do|help with)(?: for you)?(?: today)?|(?:main )?(?:aap ki )?kya madad kar (?:sakta|sakti) hoon|bataiye,? kya madad chahiye)[?!.\s😊🙂]*$/iu;
-
-/** Removes a leading "Hi!" / "I'm Flo, …" the model added despite the intro. */
-export function stripGreeting(text) {
-  let t = String(text ?? '').trim();
-  for (let i = 0; i < 2; i += 1) {
-    const before = t;
-    t = t.replace(GREETING_RE, '').replace(SELF_INTRO_RE, '').trim();
-    if (t === before) break;
-  }
-  return t ? t[0].toUpperCase() + t.slice(1) : t;
-}
-
-const isSmallTalk = (text) => SMALL_TALK_RE.test(String(text ?? '').trim());
-
-/** Answers the customer's own greeting in kind: "Hi" → "Hi!", salaam/AoA → "Walaikum assalam!". */
-export function greetingReply(customerText) {
-  const t = String(customerText ?? '').trim();
-  if (SALAAM_RE.test(t)) return 'Walaikum assalam!';
-  const m = t.match(/^(hi|hello|hey|hiya|good (?:morning|afternoon|evening))(?![\w-])/i);
-  if (!m) return 'Hi!';
-  const word = m[1].toLowerCase();
-  return `${word[0].toUpperCase()}${word.slice(1)}!`;
-}
-
-/**
- * The single first-message introduction (AI disclosure): the customer's greeting answered in
- * kind, then who Flo is. Standalone when the customer only greeted.
- */
-export function introText({ standalone = false, greeting = 'Hi!' } = {}) {
-  return standalone
-    ? `${greeting} I am Flo - your RentFlow AI assistant, how can I help you today?`
-    : `${greeting} I am Flo - your RentFlow AI assistant.`;
+  const available = MAX_REPLY_CHARS - (details ? details.length + 2 : 0);
+  const prose =
+    message.length > available
+      ? `${message
+          .slice(0, available - 1)
+          .replace(/[\uD800-\uDBFF]$/u, '')
+          .trimEnd()}…`
+      : message;
+  const text = [prose, details].filter(Boolean).join('\n\n');
+  return (
+    text ||
+    say(
+      'Sorry, I could not prepare an answer. Please try again.',
+      'Abhi jawab nahi de saka. Dobara try karein?',
+      'ابھی جواب نہیں دے سکا۔ دوبارہ کوشش کریں۔',
+    )
+  );
 }
 
 export function helpText({ linked, appBaseUrl }) {

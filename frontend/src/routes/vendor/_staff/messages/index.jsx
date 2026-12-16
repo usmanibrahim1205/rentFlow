@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import MessagesPage from '../../../../features/messaging/MessagesPage.jsx';
+import VendorMessagesEntry from '../../../../features/messaging/VendorMessagesEntry.jsx';
 
 export const Route = createFileRoute('/vendor/_staff/messages/')({
-  component: () => <MessagesPage portal="vendor" />,
+  component: VendorMessagesEntry,
 });
