@@ -292,6 +292,35 @@ describe('Flo for Business workspace', () => {
     );
   });
 
+  it('sends ordinary mini chat messages when the deployed API does not support page context', async () => {
+    const question = 'How is my business performing this month?';
+    const fetch = mockApi(
+      base({
+        'POST /vendor/business-ai/conversations': {
+          status: 201,
+          body: { conversation },
+        },
+        [`GET /vendor/business-ai/conversations/${CID}`]: {
+          body: { conversation, messages: [] },
+        },
+        [`POST /vendor/business-ai/conversations/${CID}/messages`]: {
+          body: { conversation, messages: [] },
+        },
+      }),
+    );
+    renderApp('/vendor');
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Flo for Business' }));
+    const suggestion = await screen.findByRole('button', { name: question });
+    await waitFor(() => expect(suggestion.disabled).toBe(false));
+    expect(screen.queryByRole('button', { name: 'Clear context' })).toBeNull();
+    fireEvent.click(suggestion);
+    await waitFor(() => {
+      const calls = callsTo(fetch, `POST /vendor/business-ai/conversations/${CID}/messages`);
+      expect(calls).toHaveLength(1);
+      expect(JSON.parse(calls[0][1].body)).toEqual({ text: question });
+    });
+  });
+
   it('disabled AI keeps the page usable and says so', async () => {
     mockApi(
       base({

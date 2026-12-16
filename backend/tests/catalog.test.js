@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Category } from '../src/modules/inventory/category.model.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import {
   createInventoryApp,
@@ -132,8 +133,32 @@ describe('public catalogue listing', () => {
       name: 'Catalogue Cameras',
       slug: cameras.slug,
       description: '',
+      coverImage: null,
       equipmentCount: 3,
     });
+  });
+
+  it('serves a stored category cover through image storage (keys never exposed)', async () => {
+    const key = '0b7e6d2a-1c3f-4e5a-9b8c-7d6e5f4a3b2c.webp';
+    const thumbKey = '1c8f7e3b-2d4a-4f6b-8c9d-8e7f6a5b4c3d.webp';
+    await Category.updateOne(
+      { slug: cameras.slug },
+      { $set: { coverImage: { key, thumbKey, width: 1200, height: 1200, thumbWidth: 640 } } },
+    );
+    try {
+      const res = await request(app).get('/api/v1/catalog/categories');
+      const entry = res.body.items.find((c) => c.slug === cameras.slug);
+      expect(entry.coverImage).toEqual({
+        url: `/uploads/equipment/${key}`,
+        width: 1200,
+        height: 1200,
+        thumbUrl: `/uploads/equipment/${thumbKey}`,
+        thumbWidth: 640,
+      });
+      expect(JSON.stringify(entry)).not.toContain('"key"');
+    } finally {
+      await Category.updateOne({ slug: cameras.slug }, { $set: { coverImage: null } });
+    }
   });
 
   it('reflects maintenance and missing units in availability', async () => {
@@ -150,6 +175,7 @@ describe('public catalogue listing', () => {
       name: 'Catalogue Cameras',
       slug: cameras.slug,
       description: '',
+      coverImage: null,
     });
     expect(byCategory.body.pagination.total).toBe(3);
 

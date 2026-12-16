@@ -101,6 +101,18 @@ function detectIntent(text, context, history = []) {
   if (OTHER_PERSON.test(text) || NAMED_RECORDS.test(text) || CLAIMED_ROLE.test(text)) {
     return 'other_person';
   }
+  // Batch AI-1: actions on an own rental, repeats, substitutions and request edits.
+  if (REFERENCE.test(text)) {
+    if (REPEAT.test(text)) return 'repeat';
+    if (ACCEPT_REVISED.test(text) || CANCEL.test(text) || EXTEND_REQUEST.test(text)) {
+      return 'rental_action';
+    }
+  }
+  const card = currentCard(history);
+  if (card && SUBSTITUTE.test(text) && !BOOK.test(text)) return 'substitute';
+  if (card && card.status !== 'submitted' && EDIT.test(text) && !REFERENCE.test(text)) {
+    return 'edit_request';
+  }
   if (looksLikeEventPlanning(text)) return 'event';
   const lastModel = [...history].reverse().find((turn) => turn.role === 'model' && turn.text);
   if (
@@ -636,7 +648,9 @@ function rental({ text, context, results, lang }) {
     );
   }
   lines.push(
-    'I can explain your rental but I cannot change it — use the reservation page for any action.',
+    d.permittedActions.cancelOnline || d.permittedActions.requestExtension
+      ? 'I can prepare a cancellation or an extension request for you to confirm — just ask.'
+      : 'The rental card below shows its timeline, documents and codes.',
   );
   const actions = [{ type: 'view_reservation', reference: d.reference }];
   if (d.permittedActions.requestExtension)
@@ -726,6 +740,25 @@ function book({ text, context, results, lang }) {
       });
     }
     if (!prepared.data.confirmable) {
+      const missing = prepared.data.availability?.find((x) => !x.available);
+      const subs = results.findSubstitutes?.at(-1);
+      if (
+        missing &&
+        !subs &&
+        prepared.data.lines?.some((l) => l.equipment === missing.equipment && !l.package)
+      ) {
+        return call('findSubstitutes', {
+          equipment: missing.equipment,
+          quantity: missing.requestedQuantity,
+        });
+      }
+      if (subs?.ok && subs.data.alternatives.some((x) => x.fullyAvailable)) {
+        const alt = subs.data.alternatives.find((x) => x.fullyAvailable);
+        return respond({
+          message: `That selection is not available for ${prepared.data.period}. Nothing was submitted. ${alt.name} does the same job and is available — compare it on the card and use Replace in my request if it suits you.`,
+          language: lang,
+        });
+      }
       return respond({
         message: `That selection is not available for ${prepared.data.period}. Nothing was submitted. Try other dates or a smaller quantity, or ask me for alternatives.`,
         language: lang,
@@ -921,7 +954,170 @@ function answerEventPlan(planned) {
   });
 }
 
+// ---- Batch AI-1: customer actions -----------------------------------------------------------
+
+const CANCEL = /\b(cancel|cancellation|cancel kar|radd)\b/i;
+const EXTEND_REQUEST = /\b(extend|extension|barha)\b/i;
+const ACCEPT_REVISED = /\b(accept|agree|manzoor)\b[\s\S]*\b(revised|new|updated)\b/i;
+const REPEAT =
+  /\b(repeat|rent (?:it |this |that )?again|same (?:rental|order|items) again|dobara)\b/i;
+const SUBSTITUTE = /\b(substitute|replacement|swap|alternatives?|instead|similar|badal)\b/i;
+const EDIT =
+  /\b(make it|change (?:it|(?:the )?(?:quantity|dates?|times?))|add|remove|without|(\d{1,2})\s*(?:units?|pcs|x)\b)/i;
+const CARD = /rental request card \((\w+)\): ([^;]+); ([^\s;]+) → ([^\s;]+)/;
+
+/** The rental request shown most recently in this conversation (from the history digest). */
+function currentCard(history = []) {
+  for (const turn of [...history].reverse()) {
+    if (turn.role !== 'model') continue;
+    const m = turn.text?.match(CARD);
+    if (!m) continue;
+    const items = [];
+    const packages = [];
+    for (const part of m[2].split(', ')) {
+      const pkg = part.match(/^package ([a-z0-9-]+)×(\d+)$/);
+      const eq = part.match(/^([a-z0-9-]+)×(\d+)$/);
+      if (pkg) packages.push({ package: pkg[1], quantity: Number(pkg[2]) });
+      else if (eq) items.push({ equipment: eq[1], quantity: Number(eq[2]) });
+    }
+    return { status: m[1], items, packages, startAt: m[3], endAt: m[4] };
+  }
+  return null;
+}
+
+function rentalAction({ text, results, lang }) {
+  const reference = text.match(REFERENCE)[0].toUpperCase();
+  const done = results.prepareRentalAction?.at(-1);
+  if (done) {
+    if (!done.ok) {
+      return respond({
+        message:
+          lang === 'roman_ur'
+            ? `Yeh abhi nahi ho sakta: ${done.error.message}`
+            : `That isn't possible right now: ${done.error.message}`,
+        language: lang,
+        actions: [{ type: 'view_reservation', reference }],
+      });
+    }
+    return respond({
+      message:
+        lang === 'roman_ur'
+          ? 'Neeche card par details check karein aur Confirm dabayein — us se pehle kuch change nahi hoga.'
+          : 'Please check the details on the card and press Confirm — nothing changes until you do.',
+      language: lang,
+    });
+  }
+  const action = ACCEPT_REVISED.test(text)
+    ? 'accept_revised_extension'
+    : CANCEL.test(text)
+      ? 'cancel'
+      : 'request_extension';
+  if (action === 'request_extension') {
+    const [endAt] = text.match(ISO_DATE) ?? [];
+    if (!endAt) {
+      return respond({
+        message:
+          lang === 'roman_ur'
+            ? 'Aap equipment kab tak rakhna chahte hain? Nayi return date aur time batayein.'
+            : 'Until when would you like to keep it? Tell me the new return date and time.',
+        language: lang,
+        followUpQuestions: ['What new return date and time do you need?'],
+      });
+    }
+    return call('prepareRentalAction', { action, reference, endAt });
+  }
+  return call('prepareRentalAction', { action, reference });
+}
+
+function repeatRental({ text, results, lang }) {
+  const reference = text.match(REFERENCE)[0].toUpperCase();
+  const prepared = results.prepareRepeatRental?.at(-1);
+  if (prepared) {
+    if (!prepared.ok) {
+      return respond({
+        message: `I couldn't prepare that repeat request: ${prepared.error.message}`,
+        language: lang,
+      });
+    }
+    return respond({
+      message: prepared.data.confirmable
+        ? `I've prepared a new request with the same items as ${reference}. Review the card and press Confirm rental request to submit it.`
+        : `The items from ${reference} are not all available for those dates. Nothing was submitted.`,
+      language: lang,
+    });
+  }
+  const period = textPeriodOf(text);
+  if (!period) {
+    return respond({
+      message: `Sure — for which dates should I repeat ${reference}? Tell me the pickup and return date and time.`,
+      language: lang,
+      followUpQuestions: ['What are the new pickup and return dates?'],
+    });
+  }
+  return call('prepareRepeatRental', { reference, ...period });
+}
+
+function substitute({ results, lang, history }) {
+  const card = currentCard(history);
+  const found = results.findSubstitutes?.at(-1);
+  if (found) {
+    const alts = found.ok ? found.data.alternatives.filter((a) => a.fullyAvailable !== false) : [];
+    return respond({
+      message: alts.length
+        ? lang === 'roman_ur'
+          ? `${alts[0].name} ek munasib alternative hai. Card par farq dekh kar "Replace in my request" dabayein.`
+          : `${alts[0].name} does the same job. Compare the differences on the card and use Replace in my request if it suits you.`
+        : lang === 'roman_ur'
+          ? 'Is ke liye koi munasib alternative available nahi mila.'
+          : 'I could not find a suitable alternative that is available for your dates.',
+      language: lang,
+    });
+  }
+  const target = card.items[0];
+  if (!target) {
+    return respond({
+      message: 'Packages are fixed by the shop, so their items cannot be swapped individually.',
+      language: lang,
+    });
+  }
+  return call('findSubstitutes', {
+    equipment: target.equipment,
+    quantity: target.quantity,
+    startAt: card.startAt,
+    endAt: card.endAt,
+  });
+}
+
+function editRequest({ text, results, lang, history }) {
+  const card = currentCard(history);
+  const prepared = results.prepareRentalRequest?.at(-1);
+  if (prepared) return book({ text, context: {}, results, lang });
+  const items = card.items.map((i) => ({ ...i }));
+  const packages = card.packages.map((p) => ({ ...p }));
+  const quantity =
+    text.match(/\bmake it (\d{1,2})\b/i)?.[1] ??
+    text.match(/\b(\d{1,2})\s*(?:units?|pcs|x)\b/i)?.[1];
+  if (/\b(add)\b/i.test(text)) {
+    const query = text.replace(/\b(add|please|a|an|the|also|too|to|my|request)\b/gi, ' ').trim();
+    const search = results.searchEquipment?.at(-1);
+    if (!search) return call('searchEquipment', { query: query.slice(0, 120), limit: 3 });
+    const hit = search.ok
+      ? search.data.results.find((r) => !items.some((i) => i.equipment === r.equipment))
+      : null;
+    if (!hit) return respond({ message: PHRASES[lang].noMatch, language: lang });
+    items.push({ equipment: hit.equipment, quantity: Number(quantity ?? 1) });
+  } else if (quantity && items[0]) {
+    items[0].quantity = Number(quantity);
+  }
+  const period = textPeriodOf(text) ?? { startAt: card.startAt, endAt: card.endAt };
+  return call('prepareRentalRequest', { items, packages, ...period });
+}
+
 const HANDLERS = {
+  rental_action: rentalAction,
+  repeat: repeatRental,
+  substitute,
+  edit_request: editRequest,
   event: eventPlanner,
   book,
   account,

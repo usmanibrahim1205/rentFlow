@@ -22,7 +22,7 @@ import { change, datesOf, percent } from './period.js';
 
 const HOUR = 3_600_000;
 const TZ = 'Asia/Karachi';
-const CHARGE_TYPES = [
+export const CHARGE_TYPES = [
   'rental_charge',
   'extension_charge',
   'late_fee',
@@ -35,7 +35,7 @@ const hours = (ms) => round1(ms / HOUR);
 
 // ---- financial -------------------------------------------------------------------------
 
-async function ledgerTotals(start, end, reservationIds = null) {
+export async function ledgerTotals(start, end, reservationIds = null) {
   const match = {
     createdAt: { $gte: start, $lt: end },
     ...(reservationIds && { reservation: { $in: reservationIds } }),
@@ -48,7 +48,7 @@ async function ledgerTotals(start, end, reservationIds = null) {
 }
 
 /** Balances and deposits held per reservation as of `end` (snapshot). */
-async function balancesAsOf(end) {
+export async function balancesAsOf(end) {
   const signed = {
     $switch: {
       branches: [
@@ -100,7 +100,7 @@ async function balancesAsOf(end) {
   };
 }
 
-function financialFrom(t) {
+export function financialFrom(t) {
   const v = (type) => t[type] ?? 0;
   const gross = CHARGE_TYPES.reduce((s, type) => s + v(type), 0);
   return {
@@ -186,7 +186,7 @@ export async function financialAnalytics(period) {
 
 const OPEN_PRE = ['confirmed', 'preparing', 'ready_for_pickup'];
 
-async function rentalCounts(start, end) {
+export async function rentalCounts(start, end) {
   const range = { $gte: start, $lt: end };
   const [created, transitions, completed, checkouts, missed, extensions, durations] =
     await Promise.all([
@@ -375,16 +375,20 @@ function subtract(base, cut) {
   return result;
 }
 
-export async function utilizationAnalytics(period, { category } = {}, now = new Date()) {
+export async function utilizationAnalytics(
+  period,
+  { category, equipmentId } = {},
+  now = new Date(),
+) {
   const start = period.start.getTime();
   const end = period.end.getTime();
   const elapsedEnd = Math.min(end, now.getTime());
   const futureStart = Math.max(start, now.getTime());
 
-  let equipmentFilter = {};
+  const equipmentFilter = equipmentId ? { _id: equipmentId } : {};
   if (category) {
     const cat = await Category.findOne({ slug: category }, { _id: 1 }).lean();
-    equipmentFilter = { category: cat?._id ?? null };
+    equipmentFilter.category = cat?._id ?? null;
   }
   const equipment = await Equipment.find(equipmentFilter, { name: 1, slug: 1, category: 1 })
     .populate('category', 'name slug')

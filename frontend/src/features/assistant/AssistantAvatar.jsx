@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { ASSISTANT_MASCOT, mascotSrc } from './assistantMascot.js';
+import { ASSISTANT_MASCOT, BUSINESS_MASCOT, mascotSrc } from './assistantMascot.js';
 
 /**
  * Ask RentFlow's identity mark (Flo), used everywhere the assistant appears: the
@@ -30,7 +30,8 @@ export default function AssistantAvatar({
   tone = 'forest',
   state = 'idle',
   className = '',
-  mascot = ASSISTANT_MASCOT,
+  variant = 'customer',
+  mascot = variant === 'business' ? BUSINESS_MASCOT : ASSISTANT_MASCOT,
 }) {
   const src = mascotSrc(mascot, state);
   // Remember which image failed, so a later pose with another file still loads.
@@ -41,6 +42,7 @@ export default function AssistantAvatar({
       aria-hidden="true"
       data-assistant-avatar={useImage ? 'mascot' : 'icon'}
       data-state={state}
+      data-variant={variant}
       className={`rf-assistant-avatar relative inline-flex shrink-0 items-center justify-center overflow-hidden ${SIZES[size] ?? SIZES.md} ${useImage ? 'bg-sf-lime-wash' : (TONES[tone] ?? TONES.forest)} ${className}`}
     >
       {useImage ? (

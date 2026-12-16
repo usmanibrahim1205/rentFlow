@@ -321,6 +321,15 @@
       "title": "Flo reply",
       "lines": [],
       "link": "/"
+    },
+    "vendor_daily_briefing": {
+      "version": "1",
+      "brevoTemplateId": null,
+      "audience": "vendor",
+      "channels": ["whatsapp"],
+      "link": "/vendor",
+      "title": "Daily briefing · {day}",
+      "lines": ["{message}"]
     }
   }
 }

@@ -5,6 +5,7 @@ import { effectiveStatus } from '../operations/lifecycle.js';
 import { financialSummary } from '../operations/common.js';
 import { recordEvent } from './events.js';
 import { getAutomationSettings } from './settings.js';
+import { runScheduledBriefing } from '../businessAi/intelligence/runtime.js';
 
 /**
  * Reminder scheduling. Reminders are not stored ahead of time: each run looks
@@ -191,6 +192,8 @@ export async function runReminders({ now = new Date() } = {}) {
     overdue: await overdueReminders(now, reminders),
     settlement: await settlementReminders(now, reminders),
     deliveryFailures: await deliveryFailureAlert(now),
+    // Batch AI-4: at most one daily briefing per Karachi day (when enabled and due).
+    dailyBriefing: await runScheduledBriefing(now),
   };
   return counts;
 }

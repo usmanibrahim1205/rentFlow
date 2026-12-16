@@ -48,6 +48,7 @@ import {
   maintenanceListQuery,
   maintenanceNoteSchema,
   maintenanceOpenSchema,
+  prepareAllSchema,
   prepareUnitSchema,
   reassignSchema,
   rejectRequestSchema,
@@ -165,6 +166,26 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
     async (req, res) => {
       const { id, unitId } = req.validated.params;
       res.json(json(await rentals.prepareUnit(id, unitId, req.user, req.body)));
+    },
+  );
+
+  // Batch AI-3: "Mark all as prepared" — every eligible allocated unit in one transaction.
+  router.post(
+    '/reservations/:id/preparation/prepare-all',
+    validate({ params: idParams, body: prepareAllSchema }),
+    async (req, res) => {
+      const result = await rentals.prepareUnits(req.validated.params.id, req.user, {
+        accessoriesVerified: [],
+        notes: req.body.notes,
+      });
+      res.json(
+        json(result.reservation, {
+          prepared: result.prepared,
+          alreadyPrepared: result.alreadyPrepared,
+          skipped: result.skipped,
+          progress: result.progress,
+        }),
+      );
     },
   );
 

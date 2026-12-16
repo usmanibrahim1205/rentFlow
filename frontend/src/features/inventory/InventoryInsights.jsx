@@ -80,15 +80,16 @@ export default function InventoryInsights() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <AssistantAvatar
-            size="sm"
+            variant="business"
+            size="md"
             state={
               refreshing || resource.status === 'loading'
                 ? 'searching'
                 : resource.status === 'error' && !v
                   ? 'error'
-                  : v
+                  : v && open
                     ? 'explaining'
-                    : 'idle'
+                    : 'welcome'
             }
           />
           <div className="min-w-0">

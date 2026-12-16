@@ -356,6 +356,35 @@ describe the event ("plan my mehndi on 20 Dec, 150 guests, outdoors, budget 30k 
 - Bounded live check: `node --env-file=.env scripts/ai-event-live-check.js` (throwaway database,
   3 requests). Details: [BATCH-D-REPORT.md](BATCH-D-REPORT.md).
 
+## Customer AI actions (Batch AI-1)
+
+Web chats only (mini chat and full page share the same cards); WhatsApp is unchanged and keeps
+its website confirmation link. Full report: `docs/BATCH-AI-1-REPORT.md`.
+
+- **Rental requests in chat** — `prepareRentalRequest` builds an `AiRentalProposal` card
+  (images, itemised charges, deposit, total, availability, server-written terms). Edits go
+  through `POST /customer/ai/proposals/:id/revise` (dates, quantities, `add`, `remove`,
+  `replace`); each revision re-quotes and supersedes the old card. Confirm submits a normal
+  `pending_confirmation` reservation (shop approval and lifecycle events unchanged).
+- **Rental management** — `getMyRentalDetails` adds a server-built rental card (schedule,
+  items, money, timeline, extension requests, documents list, which handover code applies,
+  permitted actions). `prepareRentalAction` prepares an `AiActionProposal` card for a
+  cancellation, an extension request or acceptance of revised extension terms; nothing changes
+  until `POST /customer/ai/actions/:id/confirm` (version-bound, expiring after 10 minutes,
+  atomic claim, idempotent, audited) runs the existing service, which re-checks every rule.
+  `prepareRepeatRental` turns a previous rental into a new request card.
+- **Substitution** — `findSubstitutes` only offers items of the same product kind (camera,
+  lens, microphone, light, tent… taken from the name, else the description's subject; two
+  known, different kinds are never substitutes). It ranks them by shared distinctive
+  specifications and function words. A shared mount, the category or generic keys (rental
+  unit, power, weight, material, size…) never count as function. When the kind is unknown it
+  needs the same category plus two shared distinctive specifications. Compatibility is stated
+  only from catalogue mount facts, and each alternative is quoted for the customer's dates. Replacing is the customer's click (`revise` with `replace`), followed by a re-quote.
+- **Never to the model**: handover QR secrets and document contents. Cards fetch codes and
+  PDFs from the existing customer endpoints in the browser.
+- Answers that claim an action was done before confirmation are rejected by the backend
+  (English and Roman Urdu patterns).
+
 ## Privacy and data minimisation
 
 Sent to the provider: the system instruction, the customer's message and recent messages,
