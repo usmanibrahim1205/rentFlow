@@ -82,21 +82,23 @@ test.beforeAll(async ({ browser }) => {
 
 test('1–6. browse from the homepage, filter, check dates and add to the cart', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Create more\.\s*Own less\./);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    /Big moments\.\s*Less ownership\./,
+  );
   await page.getByRole('link', { name: 'Explore equipment', exact: true }).click();
   await expect(page).toHaveURL(/\/equipment$/);
 
   await page.getByLabel('Filter equipment').fill(run);
   await page.getByRole('button', { name: 'Search', exact: true }).click();
-  await expect(page.getByText('2 items matching')).toBeVisible();
+  await expect(page.getByText('2 items found')).toBeVisible();
   await page
-    .getByRole('navigation', { name: 'Categories' })
-    .getByRole('link', { name: new RegExp(CATEGORY) })
-    .click();
+    .getByRole('complementary', { name: 'Filters' })
+    .getByRole('checkbox', { name: new RegExp(CATEGORY) })
+    .check();
   await expect(page.getByRole('heading', { level: 1, name: CATEGORY })).toBeVisible();
-  await expect(page.getByText('1 item matching')).toBeVisible();
+  await expect(page.getByText('1 item found')).toBeVisible();
 
-  await page.getByRole('link', { name: CAMERA }).click();
+  await page.getByRole('link', { name: `View Equipment: ${CAMERA}` }).click();
   await expect(page.getByRole('heading', { level: 1, name: CAMERA })).toBeVisible();
   await expect(page.getByText('In stock · 1 unit')).toBeVisible();
   await setPeriod(page, PERIOD);
@@ -164,7 +166,9 @@ test('11–12. an unavailable selection explains why and offers the waitlist', a
   await expect(page.getByText(/Alert set. We’ll notify you/)).toBeVisible();
 });
 
-test('13. the header leads to the existing AI assistant (mock provider)', async ({ page }) => {
+test('13. the storefront footer opens the existing AI assistant (mock provider)', async ({
+  page,
+}) => {
   await register(page, 'Assistant Customer', 'storefront-ai');
   await page.goto('/equipment');
   await page
