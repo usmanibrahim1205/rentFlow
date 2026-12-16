@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LockKeyhole, Mail } from 'lucide-react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Redirect } from '../../lib/routing.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
@@ -58,10 +59,11 @@ export default function LoginForm({ portal, revealPassword = false }) {
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="space-y-5">
+    <form noValidate onSubmit={handleSubmit} className="space-y-4">
       <FormMessage>{message}</FormMessage>
       <TextField
         label="Email"
+        icon={portal === 'customer' ? Mail : undefined}
         type="email"
         name="email"
         autoComplete="email"
@@ -72,6 +74,7 @@ export default function LoginForm({ portal, revealPassword = false }) {
       />
       {revealPassword ? (
         <PasswordField
+          icon={portal === 'customer' ? LockKeyhole : undefined}
           name="password"
           autoComplete="current-password"
           value={values.password}
@@ -91,17 +94,17 @@ export default function LoginForm({ portal, revealPassword = false }) {
           required
         />
       )}
-      <SubmitButton pending={pending} pendingLabel="Signing in…">
-        Sign in
-      </SubmitButton>
-      <p className="text-sm">
+      <p className="text-right text-sm">
         <Link
           {...linkTo(portal === 'vendor' ? '/forgot-password?portal=vendor' : '/forgot-password')}
-          className="text-ink-soft underline underline-offset-4 hover:text-ink"
+          className="font-bold text-forest underline-offset-4 hover:underline"
         >
           Forgot your password?
         </Link>
       </p>
+      <SubmitButton pending={pending} pendingLabel="Signing in…">
+        Sign in
+      </SubmitButton>
     </form>
   );
 }

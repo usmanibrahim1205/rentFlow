@@ -12,6 +12,7 @@ import {
   rememberedConversation as remembered,
   resetConversationLifecycle,
   subscribeConversations,
+  retireSupersededCards,
 } from './conversationLifecycle.js';
 
 const IDLE = { for: null, state: 'idle', data: null, error: null };
@@ -241,6 +242,7 @@ export default function AssistantChatProvider({ hidden = false, children }) {
         ) {
           return;
         }
+        retireSupersededCards(base, result.messages);
         const next = [...base, ...result.messages];
         current.current = { ...current.current, messages: next };
         setMessages(next);

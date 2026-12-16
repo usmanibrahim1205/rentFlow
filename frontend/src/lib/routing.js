@@ -46,10 +46,10 @@ export function useUrlSearchParams() {
   const params = useMemo(() => new URLSearchParams(searchStr), [searchStr]);
 
   const setParams = useCallback(
-    (next, { replace = false } = {}) => {
+    (next, { replace = false, resetScroll } = {}) => {
       const value = typeof next === 'function' ? next(new URLSearchParams(searchStr)) : next;
       const query = new URLSearchParams(value).toString();
-      navigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace });
+      navigate({ href: `${pathname}${query ? `?${query}` : ''}`, replace, resetScroll });
     },
     [navigate, pathname, searchStr],
   );

@@ -1,69 +1,82 @@
+import Wordmark from '../../components/storefront/Wordmark.jsx';
 import Link from '../../components/ui/Link.jsx';
 import { linkTo } from '../../lib/routing.js';
+import AuthReactionPanel from './AuthReactionPanel.jsx';
 
-/**
- * Customer sign-in / registration frame (Phase 9C): a focused form column and,
- * from `lg`, a carbon editorial panel with facts about how renting works — no
- * invented trust badges or security claims. Vendor sign-in has its own page.
- */
 export default function CustomerAuthLayout({
   title,
   description,
   children,
   switchTo,
-  overline = 'Customer account',
+  backTo,
+  reaction,
+  embedded = false,
 }) {
-  return (
-    <div className="grid gap-12 pt-6 pb-10 sm:py-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16 lg:py-16">
-      <section className="mx-auto w-full max-w-md lg:mx-0" aria-labelledby="auth-title">
-        <p className="type-overline text-muted">{overline}</p>
-        <h1 id="auth-title" className="mt-2 type-headline">
-          {title}
-        </h1>
-        {description && (
-          <p className="mt-2 text-[0.9375rem] text-ink-soft sm:mt-3 sm:text-base">{description}</p>
+  const fullScreen = embedded || Boolean(reaction);
+  const panel = (
+    <section
+      aria-labelledby="auth-title"
+      className={`relative isolate flex min-w-0 flex-col justify-center overflow-hidden bg-porcelain px-5 py-8 sm:p-10 ${fullScreen ? 'lg:p-12' : ''}`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
+        <div className="absolute -top-29 -right-28 h-52 w-60 rotate-32 rounded-[45%] bg-sf-lime-wash" />
+        <div className="absolute -top-31 -right-29 h-51 w-56 rotate-35 rounded-[45%] bg-sf-lime-soft" />
+        <div className="absolute -right-17 -bottom-27 h-39 w-58 -rotate-21 rounded-[45%] bg-sf-lime-wash" />
+      </div>
+      <div className="mx-auto w-full max-w-[27rem]">
+        {!fullScreen && (
+          <div className="mb-6 flex min-h-10 items-center justify-center">
+            <Wordmark className="text-[1.625rem] leading-none" />
+          </div>
         )}
-        <div className="mt-6 sm:mt-8">{children}</div>
+        <div>
+          <h1
+            id="auth-title"
+            className="font-manrope text-[clamp(1.6rem,4vw,2.2rem)] leading-[1.1] font-extrabold tracking-[-0.04em] text-ink"
+          >
+            {title}
+          </h1>
+          {description && (
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">{description}</p>
+          )}
+        </div>
+        <div className="mt-6">{children}</div>
         {switchTo && (
-          <p className="mt-6 border-t border-line pt-5 text-sm text-ink-soft sm:mt-8 sm:pt-6">
+          <p className="mt-6 text-center text-sm text-ink-soft">
             {switchTo.prompt}{' '}
             <Link
               {...linkTo(switchTo.to)}
               state={switchTo.state}
-              className="font-medium text-ink underline underline-offset-4"
+              resetScroll={!embedded}
+              className="font-bold text-forest underline-offset-4 hover:underline"
             >
               {switchTo.label}
             </Link>
           </p>
         )}
-      </section>
+      </div>
+    </section>
+  );
 
-      <aside
-        data-surface="inverse"
-        aria-label="About renting with RentFlow"
-        className="hidden self-start bg-inverse p-10 text-on-inverse lg:block xl:p-12"
-      >
-        <p className="type-overline text-on-inverse-muted">rentflow.</p>
-        <p className="mt-4 font-display text-4xl leading-tight font-semibold tracking-tight">
-          Create more.
-          <br />
-          Own less<span className="text-lime">.</span>
-        </p>
-        <ul className="mt-10 space-y-5 text-sm text-on-inverse-muted">
-          <li className="border-t border-line-inverse pt-4">
-            <span className="block font-medium text-on-inverse">Your rental is kept</span>
-            Items you selected before signing in stay in your rental cart.
-          </li>
-          <li className="border-t border-line-inverse pt-4">
-            <span className="block font-medium text-on-inverse">Requests, then confirmation</span>
-            The rental team confirms every reservation request. Nothing is charged online.
-          </li>
-          <li className="border-t border-line-inverse pt-4">
-            <span className="block font-medium text-on-inverse">Everything in one place</span>
-            Follow reservations, extensions, deposits, the waitlist and support from your account.
-          </li>
-        </ul>
-      </aside>
+  if (reaction) {
+    return (
+      <>
+        <AuthReactionPanel reaction={reaction} backTo={backTo} />
+        {panel}
+      </>
+    );
+  }
+
+  return embedded ? (
+    panel
+  ) : (
+    <div className="mx-auto w-full py-5 sm:py-9 lg:py-12">
+      <div className="mx-auto max-w-[30rem] overflow-hidden rounded-[1.375rem] border border-linen bg-porcelain shadow-card">
+        {panel}
+      </div>
     </div>
   );
 }

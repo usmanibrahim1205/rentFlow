@@ -5,6 +5,7 @@ import explaining from '../../assets/assistant/flo-explaining.webp';
 import excited from '../../assets/assistant/flo-excited.webp';
 import processing from '../../assets/assistant/flo-processing.webp';
 import error from '../../assets/assistant/flo-error.webp';
+import mail from '../../assets/assistant/flo-contact.webp';
 
 /**
  * Flo, the Ask RentFlow mascot. The approved artwork lives in `/avatars`; the
@@ -20,6 +21,7 @@ import error from '../../assets/assistant/flo-error.webp';
  *   excited        — a plan that fits the stated budget
  *   processing     — a rental request is being prepared or submitted
  *   success        — a request was submitted (pending shop confirmation)
+ *   mail           — email instructions or a link to check
  *   error          — a failure, or a plan with unavailable items
  */
 export const MASCOT_STATES = [
@@ -31,6 +33,7 @@ export const MASCOT_STATES = [
   'excited',
   'processing',
   'success',
+  'mail',
   'error',
 ];
 
@@ -45,6 +48,7 @@ export const ASSISTANT_MASCOT = {
     excited,
     processing,
     success: excited,
+    mail,
     error,
   },
 };

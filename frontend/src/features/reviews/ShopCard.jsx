@@ -14,11 +14,11 @@ export default function ShopCard({ context, about }) {
   return (
     <section
       aria-labelledby="shop-card-heading"
-      className="rounded-lg border border-linen bg-porcelain px-4 py-3.5"
+      className="rounded-lg border border-linen bg-sf-sidebar px-4 py-3.5"
     >
       <h2
         id="shop-card-heading"
-        className="flex items-center gap-2 text-[0.9375rem] font-bold text-ink"
+        className="flex items-center gap-2 text-[0.9375rem] font-bold text-forest"
       >
         <Store aria-hidden="true" className="size-4" />
         Rented from {data?.name ?? 'the shop'}

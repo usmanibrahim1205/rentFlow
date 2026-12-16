@@ -6,15 +6,39 @@ import { categoryCover } from './assets.js';
 import EditorialImage from './EditorialImage.jsx';
 import ImageFallback from './ImageFallback.jsx';
 
+const COVER_SIZES = '(min-width: 1024px) 19vw, (min-width: 640px) 26vw, 44vw';
+
+/** The category's own cover (set by the vendor catalogue, served from image storage). */
+function StoredCover({ image }) {
+  const srcSet = image.thumbUrl
+    ? `${assetUrl(image.thumbUrl)} ${image.thumbWidth}w, ${assetUrl(image.url)} ${image.width}w`
+    : undefined;
+  return (
+    <img
+      src={assetUrl(image.url)}
+      srcSet={srcSet}
+      sizes={srcSet ? COVER_SIZES : undefined}
+      alt=""
+      width={image.width}
+      height={image.height}
+      loading="lazy"
+      decoding="async"
+      className="size-full object-cover"
+    />
+  );
+}
+
 /**
- * Photography-led category entry (Phase C1). Uses the editorial cover when the
- * category matches one (cameras, lenses, lighting, audio, drones); otherwise a
- * real catalogue photo from that category, if the page already has one; else
- * the linen fallback. Name, item count and description come from the API, so
- * new categories render without design work.
+ * Photography-led category entry (Phase C1). Uses the category's stored cover
+ * image when it has one; else the bundled editorial cover when the category
+ * matches one (cameras, lenses, lighting, audio, drones); otherwise a real
+ * catalogue photo from that category, if the page already has one; else the
+ * linen fallback. Name, item count and description come from the API, so new
+ * categories render without design work.
  */
 export default function CategoryCover({ category, photo, as: Heading = 'h3', style }) {
-  const cover = categoryCover(category);
+  const stored = category.coverImage?.url ? category.coverImage : null;
+  const cover = stored ? null : categoryCover(category);
   const count = category.equipmentCount;
   return (
     <li style={style} className="sf-reveal-item">
@@ -22,11 +46,13 @@ export default function CategoryCover({ category, photo, as: Heading = 'h3', sty
         {...linkTo(`/equipment?category=${category.slug}`)}
         className="sf-press group block rounded-2xl outline-offset-4"
       >
-        <div className="sf-zoom relative aspect-[4/3] overflow-hidden rounded-2xl bg-sf-sand">
-          {cover ? (
+        <div className="sf-zoom relative aspect-square overflow-hidden rounded-2xl bg-sf-sand">
+          {stored ? (
+            <StoredCover image={stored} />
+          ) : cover ? (
             <EditorialImage
               image={cover}
-              sizes="(min-width: 1024px) 19vw, (min-width: 640px) 26vw, 44vw"
+              sizes={COVER_SIZES}
               className="block size-full"
               imgClassName="size-full object-cover"
             />

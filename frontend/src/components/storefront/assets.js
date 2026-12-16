@@ -35,7 +35,7 @@ function imageSet(name, ratio) {
 }
 
 export const HERO_IMAGE = imageSet('hero-cinema-camera', 2);
-export const AI_BACKDROP = imageSet('ai-forest-atmosphere', 16 / 9);
+export const MEET_FLO_ART = imageSet('meet-flo', 1312 / 1199);
 /** Catalogue intro art (approved C4 reference): a cut-out cinema rig, shown faded. */
 export const CATALOGUE_ART = imageSet('catalogue-camera', 1867 / 842);
 export const IVORY_GRAIN = imageSet('texture-ivory-grain', 16 / 9).src;

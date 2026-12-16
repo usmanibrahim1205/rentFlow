@@ -58,6 +58,7 @@ import {
 } from './dashboard/dashboardData.js';
 import { operationsApi } from './operations.api.js';
 import ExtensionRequestQueue from './dashboard/ExtensionRequestQueue.jsx';
+import DailyBriefingCard from '../business-assistant/DailyBriefingCard.jsx';
 import WorkQueues from './dashboard/WorkQueues.jsx';
 
 // Recharts is ~390 kB: load the revenue chart after the operational figures.
@@ -682,6 +683,8 @@ export default function VendorDashboardPage() {
         analytics={analytics}
         period={period}
       />
+
+      <DailyBriefingCard />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <RevenueCard analytics={analytics} period={period} />

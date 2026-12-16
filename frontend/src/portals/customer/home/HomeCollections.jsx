@@ -41,7 +41,11 @@ export function HomeCategories({ categories, equipment }) {
             onRetry={categories.reload}
           />
         ) : !categories.data ? (
-          <SkeletonGrid count={5} className={`mt-6 sm:mt-8 lg:mt-10 ${CATEGORY_LAYOUT}`} />
+          <SkeletonGrid
+            count={5}
+            className={`mt-6 sm:mt-8 lg:mt-10 ${CATEGORY_LAYOUT}`}
+            itemClassName="aspect-square"
+          />
         ) : categories.data.length === 0 ? (
           <QuietNote className="mt-10">The catalogue is being prepared.</QuietNote>
         ) : (

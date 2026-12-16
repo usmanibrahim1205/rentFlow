@@ -87,11 +87,11 @@ describe('floating RentFlow AI chat', () => {
     expect(router.state.location.pathname).toBe('/equipment');
   });
 
-  it('the header link opens the chat on the current page instead of navigating', async () => {
+  it('the package planning link opens the chat on the current page', async () => {
     chatApi();
     const { router } = renderApp('/packages');
-    const header = (await screen.findAllByRole('banner'))[0];
-    const link = within(header).getByRole('link', { name: 'Ask RentFlow' });
+    const results = await screen.findByRole('region', { name: 'Package results' });
+    const link = within(results).getByRole('link', { name: 'Plan with Flo' });
     expect(link.getAttribute('href')).toBe('/assistant'); // deep link kept
     fireEvent.click(link);
     const dialog = await chatWindow();
@@ -244,15 +244,16 @@ describe('floating RentFlow AI chat', () => {
   it('is not offered to staff accounts or on the full assistant page', async () => {
     mockApi({ ...signedInVendor, 'GET /catalog/equipment': { body: { items: [] } } });
     const { unmount } = renderApp('/equipment');
-    await screen.findByRole('link', { name: /Vendor portal/ });
+    fireEvent.click(await screen.findByRole('button', { name: /^Profile for / }));
+    expect(screen.getByRole('menuitem', { name: 'Vendor portal' }).getAttribute('href')).toBe(
+      '/vendor',
+    );
     expect(screen.queryByRole('button', { name: 'Ask Flo' })).toBeNull();
     unmount();
 
     chatApi({ 'GET /customer/ai/conversations': { body: { items: [], pagination: {} } } });
     renderApp('/assistant');
     expect(await screen.findByRole('heading', { name: 'Ask RentFlow', level: 1 })).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Ask Flo' })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ask Flo' })).toBeNull());
   });
 });

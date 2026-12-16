@@ -13,6 +13,7 @@ import {
   PackageOpen,
   Settings,
   ShieldCheck,
+  Sparkles,
   Star,
   Bell,
   Store,
@@ -70,6 +71,8 @@ const VENDOR_NAV = [
   {
     group: 'Insight',
     items: [
+      // Batch AI-2: the business assistant (read-only answers from the shop's records).
+      { to: '/vendor/flo', label: 'Flo for Business', icon: Sparkles },
       { to: '/vendor/analytics', label: 'Analytics', icon: BarChart3 },
       { to: '/vendor/automation', label: 'Automation', icon: Workflow },
     ],
@@ -392,7 +395,7 @@ export default function VendorShell() {
               <span className={`absolute top-0 left-1.5 ${RAIL_TEXT}`}>
                 <Wordmark tone="inverse" className="text-[1.375rem] leading-7" />
               </span>
-              {/* Name from content ("rentflow vendor portal"), so it contains the visible wordmark. */}{' '}
+              {/* Name from content ("RentFlow vendor portal": the logo's alt text), so it contains the visible wordmark. */}{' '}
               <span className="sr-only">vendor portal</span>
             </Link>
             <p className={`absolute top-12 left-6 text-xs text-on-inverse-muted ${RAIL_TEXT}`}>

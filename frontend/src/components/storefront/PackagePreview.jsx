@@ -25,22 +25,40 @@ function PackageMedia({ pkg }) {
   const photos = pkg.components.filter((c) => c.equipment.primaryImage).slice(0, 3);
   if (photos.length === 0) return <ImageFallback icon={Package} label="" tone="dark" />;
   return (
-    <div className="grid size-full auto-cols-fr grid-flow-col gap-px bg-pine">
-      {photos.map((c) => (
-        <img
+    <div
+      className={`grid size-full gap-px bg-pine sm:gap-1.5 sm:bg-porcelain ${COLLAGE[photos.length]}`}
+    >
+      {photos.map((c, index) => (
+        <div
           key={c.equipment.slug}
-          src={assetUrl(c.equipment.primaryImage.url)}
-          alt=""
-          width={600}
-          height={600}
-          loading="lazy"
-          decoding="async"
-          className="size-full bg-sf-well object-cover"
-        />
+          className={`min-h-0 overflow-hidden bg-sf-canvas sm:rounded-lg ${index === 0 ? LEAD[photos.length] : ''}`}
+        >
+          <img
+            src={assetUrl(c.equipment.primaryImage.url)}
+            alt=""
+            width={1600}
+            height={1200}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        </div>
       ))}
     </div>
   );
 }
+
+// Phones keep the side-by-side strips (the frame is wide and short there). From
+// `sm` the frame is a tall column, so the photos become an editorial collage:
+// one lead photo over the upper ~60% and up to two equal supporting photos
+// below. Catalogue photos sit on the Ivory canvas, so `object-cover` only trims
+// canvas margin, and the tile colour matches it where it does not fill.
+const COLLAGE = {
+  1: '',
+  2: 'auto-cols-fr grid-flow-col sm:grid-flow-row sm:grid-rows-[3fr_2fr]',
+  3: 'auto-cols-fr grid-flow-col sm:grid-flow-row sm:grid-cols-2 sm:grid-rows-[3fr_2fr]',
+};
+const LEAD = { 1: '', 2: '', 3: 'sm:col-span-2' };
 
 /**
  * Package preview (Phase C1): an atmospheric cover beside the package's

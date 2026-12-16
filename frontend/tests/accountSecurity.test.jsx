@@ -22,12 +22,15 @@ describe('forgot password', () => {
     });
     const { router } = renderApp('/login');
     fireEvent.click(await screen.findByRole('link', { name: 'Forgot your password?' }));
-    await screen.findByRole('heading', { name: 'Reset your password' });
+    await screen.findByRole('heading', { name: 'Forgot your password?' });
     expect(router.state.location.pathname).toBe('/forgot-password');
+    expect(screen.getByRole('complementary', { name: 'Account recovery' })).toBeTruthy();
+    expect(screen.queryByRole('banner')).toBeNull();
 
     type('Email', 'casey@example.test');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText(GENERIC)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Check your email' })).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'POST /auth/password/forgot')[0])).toEqual({
       email: 'casey@example.test',
     });
@@ -36,7 +39,7 @@ describe('forgot password', () => {
   it('validates the address before calling the API', async () => {
     const fetchMock = mockApi();
     renderApp('/forgot-password');
-    await screen.findByRole('heading', { name: 'Reset your password' });
+    await screen.findByRole('heading', { name: 'Forgot your password?' });
     type('Email', 'not-an-email');
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText('Enter a valid email address')).toBeTruthy();
@@ -66,6 +69,8 @@ describe('reset password', () => {
     type('Confirm new password', 'a new password 1');
     fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
     expect(await screen.findByText(/every device was signed out/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Password updated' })).toBeTruthy();
+    expect(screen.getByRole('complementary', { name: 'Account recovery' })).toBeTruthy();
     expect(bodyOf(callsTo(fetchMock, 'POST /auth/password/reset')[0])).toEqual({
       token: TOKEN,
       password: 'a new password 1',
@@ -99,6 +104,7 @@ describe('e-mail confirmation', () => {
     });
     renderApp(`/verify-email#token=${TOKEN}`);
     expect(await screen.findByText('casey@example.test is confirmed.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Email verified' })).toBeTruthy();
     expect(callsTo(fetchMock, 'POST /auth/email/verify')).toHaveLength(1);
     expect(bodyOf(callsTo(fetchMock, 'POST /auth/email/verify')[0])).toEqual({ token: TOKEN });
   });

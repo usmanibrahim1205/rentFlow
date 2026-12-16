@@ -1,179 +1,323 @@
-import { ArrowRight } from 'lucide-react';
-import Link from '../../components/ui/Link.jsx';
+import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { useId, useState } from 'react';
+import desktopBanner from '../../assets/storefront/packages-banner-desktop.webp';
+import mobileBanner from '../../assets/storefront/packages-banner-mobile.webp';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
+import SearchField from '../../components/form/SearchField.jsx';
+import CatalogueBanner from '../../components/storefront/CatalogueBanner.jsx';
+import { sfButton } from '../../components/storefront/styles.js';
+import Button from '../../components/ui/Button.jsx';
+import Dialog from '../../components/ui/Dialog.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
+import Link from '../../components/ui/Link.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
-import { linkTo, useUrlSearchParams } from '../../lib/routing.js';
+import { useUrlSearchParams } from '../../lib/routing.js';
+import { useMediaQuery } from '../../lib/useMediaQuery.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantAvatar from '../assistant/AssistantAvatar.jsx';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
-import { categoryIcon } from '../catalog/categoryIcons.js';
+import {
+  FilterGroup,
+  FilterHeading,
+  PriceRange,
+  StickyFilters,
+} from '../catalog/CatalogFilters.jsx';
 import { packageCategories } from './packageCategories.js';
 import PackageTile from './PackageTile.jsx';
 import { rentalApi } from './rental.api.js';
 
-/** "Plan with Flo" band: a real entry point into the assistant's package-building tool. */
+const GRID = 'grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3';
+const SORTS = {
+  name: { label: 'Name A–Z', compare: (a, b) => a.name.localeCompare(b.name) },
+  'price-asc': {
+    label: 'Lowest price',
+    compare: (a, b) => a.pricing.dailyRateTotal - b.pricing.dailyRateTotal,
+  },
+  'price-desc': {
+    label: 'Highest price',
+    compare: (a, b) => b.pricing.dailyRateTotal - a.pricing.dailyRateTotal,
+  },
+};
+
 function PlanWithFlo() {
   return (
-    <div className="mt-8 flex flex-col items-center gap-4 rounded-3xl bg-sf-lime-soft p-5 text-center sm:flex-row sm:gap-5 sm:p-6 sm:text-left">
+    <section className="mt-5 flex flex-col items-center gap-3 rounded-[1.25rem] bg-linear-to-br from-sf-canvas to-sf-lime-soft px-4 py-4 text-center sm:flex-row sm:gap-5 sm:px-6 sm:text-left">
       <AssistantAvatar size="lg" state="welcome" />
       <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">Not sure which package to pick?</p>
-        <p className="mt-0.5 text-sm text-ink-soft">
-          Tell Flo what you're shooting and it can put together a package from real stock.
+        <h2 className="font-manrope text-lg leading-tight font-extrabold text-ink">
+          Not sure which package suits your event?
+        </h2>
+        <p className="mt-1 text-sm text-ink-soft">
+          Tell Flo about your event and what equipment you need to build a package from real stock.
         </p>
       </div>
       <AssistantEntry
-        variant="primary"
+        variant="bare"
         context={{ intent: 'package' }}
         prompt="Help me build a rental package."
-        className="shrink-0"
+        className={sfButton()}
       >
-        Plan with Flo
+        Plan with Flo <ArrowRight aria-hidden="true" />
       </AssistantEntry>
+    </section>
+  );
+}
+
+function PackageFilters({ categories, total, facets, query, update, clearAll }) {
+  const group = useId();
+  return (
+    <>
+      <FilterHeading clearAll={clearAll} />
+      {categories.length > 0 && (
+        <FilterGroup label="Equipment included" startOpen>
+          <fieldset>
+            <legend className="sr-only">Equipment included</legend>
+            {[{ slug: '', name: 'All packages', count: total }, ...categories].map(
+              ({ slug, name, count }) => (
+                <label
+                  key={slug}
+                  className="flex min-h-8 cursor-pointer items-center gap-2.5 text-sm leading-tight text-ink max-lg:min-h-10"
+                >
+                  <input
+                    type="radio"
+                    name={group}
+                    className="size-[1.125rem] shrink-0 accent-forest"
+                    checked={query.includes === slug}
+                    onChange={() => update({ includes: slug })}
+                  />
+                  <span>
+                    {name} <span className="text-muted tabular-nums">({count})</span>
+                  </span>
+                </label>
+              ),
+            )}
+          </fieldset>
+        </FilterGroup>
+      )}
+      {facets && (
+        <FilterGroup label="Package price" note="(per day)" startOpen>
+          <PriceRange facets={facets} query={query} update={update} />
+        </FilterGroup>
+      )}
+    </>
+  );
+}
+
+function PackageSkeletons() {
+  return (
+    <div aria-busy="true" className={GRID}>
+      <p role="status" className="sr-only">
+        Loading packages…
+      </p>
+      {[0, 1, 2].map((n) => (
+        <div key={n} className="rounded-2xl border border-linen bg-sf-card p-2">
+          <Skeleton className="aspect-[16/9] w-full rounded-xl bg-sf-skeleton" />
+          <div className="space-y-2 px-2 pt-3 pb-1.5">
+            <Skeleton className="h-4 w-2/3 bg-sf-skeleton" />
+            <Skeleton className="h-3 w-full bg-sf-skeleton" />
+            <Skeleton className="mt-4 h-4 w-1/3 bg-sf-skeleton" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
-const GRID = 'grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4';
-
-/**
- * Public list of vendor-defined rental packages: `/packages`. Packages carry
- * no categories of their own, so the navigation filters by the catalogue
- * categories a package actually includes (`?includes=<category>`).
- */
 export default function PackagesPage() {
-  const [params] = useUrlSearchParams();
-  const includes = params.get('includes') ?? '';
+  const [params, setParams] = useUrlSearchParams();
+  const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const compact = useMediaQuery('(max-width: 63.999rem)');
   const packages = useResource(
     (signal) => rentalApi.packages({ signal }).then((r) => r.items),
     'packages',
   );
 
+  const query = {
+    includes: params.get('includes') ?? '',
+    minPrice: params.get('minPrice') ?? '',
+    maxPrice: params.get('maxPrice') ?? '',
+  };
+  const sort = Object.hasOwn(SORTS, params.get('sort')) ? params.get('sort') : 'name';
+  const update = (changes, options) =>
+    setParams(
+      (next) => {
+        for (const [key, value] of Object.entries(changes)) {
+          if (value && !(key === 'sort' && value === 'name')) next.set(key, value);
+          else next.delete(key);
+        }
+        return next;
+      },
+      { resetScroll: false, ...options },
+    );
+  const clearAll = () => {
+    setSearch('');
+    setParams(new URLSearchParams(), { resetScroll: false });
+  };
+
   const all = packages.data ?? [];
-  const categories = [
-    ...new Map(all.flatMap(packageCategories).map((c) => [c.slug, c])).values(),
-  ].sort((a, b) => a.name.localeCompare(b.name));
-  const shown = includes
-    ? all.filter((pkg) => packageCategories(pkg).some((c) => c.slug === includes))
-    : all;
-  const chip = (active) =>
-    `inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[0.8125rem] font-semibold transition-colors duration-200 ${
-      active
-        ? 'border-transparent bg-sf-lime-soft text-forest'
-        : 'border-linen bg-porcelain text-ink-soft hover:border-sf-line-hover hover:text-ink'
-    }`;
+  const counts = new Map();
+  const entries = all.map((pkg) => {
+    const categories = packageCategories(pkg);
+    for (const category of categories) {
+      const count = counts.get(category.slug)?.count ?? 0;
+      counts.set(category.slug, { ...category, count: count + 1 });
+    }
+    return { pkg, categories };
+  });
+  const categories = [...counts.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const rates = all.map((pkg) => pkg.pricing.dailyRateTotal);
+  const facets = rates.length
+    ? { minPrice: Math.min(...rates), maxPrice: Math.max(...rates) }
+    : null;
+  const term = search.trim().toLowerCase();
+  const min = Number(query.minPrice) || 0;
+  const max = Number(query.maxPrice) || Infinity;
+  const shown = entries
+    .filter(
+      ({ pkg, categories }) =>
+        (!query.includes || categories.some(({ slug }) => slug === query.includes)) &&
+        pkg.pricing.dailyRateTotal >= min &&
+        pkg.pricing.dailyRateTotal <= max &&
+        (!term ||
+          [
+            pkg.name,
+            pkg.description,
+            ...pkg.components.map(({ equipment }) => equipment.name),
+          ].some((value) => value?.toLowerCase().includes(term))),
+    )
+    .map(({ pkg }) => pkg)
+    .sort(SORTS[sort].compare);
+  const activeFilters = Object.values(query).filter(Boolean).length;
+  const filterProps = { categories, total: all.length, facets, query, update, clearAll };
+  const resultCount =
+    packages.data && `${shown.length} package${shown.length === 1 ? '' : 's'} found`;
 
   return (
-    <div className="pt-4 pb-4 sm:pt-6">
-      <header className="pb-4 sm:pt-2 sm:pb-5">
-        <p className="text-[0.6875rem] font-bold tracking-[0.16em] text-muted uppercase">
-          Packages
-        </p>
-        <h1 className="mt-1.5 font-manrope text-[1.75rem] leading-tight font-bold tracking-[-0.02em] text-ink sm:text-[2.125rem]">
-          Rental packages
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-sm text-ink-soft sm:text-[0.9375rem]">
-          Kits curated by our rental team to work together. Each item is reserved from real stock
-          for your dates, and the price is simply the sum of the items.{' '}
-          <Link
-            to="/equipment"
-            className="group inline-flex items-center gap-1 rounded-xs font-bold whitespace-nowrap text-ink"
-          >
-            Browse equipment
-            <ArrowRight
-              aria-hidden="true"
-              className="size-3.5 transition-transform duration-300 group-hover:translate-x-0.5"
+    <div className="mx-auto w-full max-w-[100rem] px-3.5 pb-8 sm:px-5">
+      <CatalogueBanner desktop={desktopBanner} mobile={mobileBanner}>
+        <div className="min-w-0 max-w-[76%] sm:max-w-md">
+          <p className="mb-1 text-xs font-extrabold tracking-widest text-forest uppercase">
+            Event packages
+          </p>
+          <h1 className="font-manrope text-[clamp(1.625rem,4vw,2.5rem)] leading-[1.04] font-extrabold tracking-[-0.04em] text-ink">
+            Complete setups
+            <br />
+            for <em className="text-forest">every event.</em>
+          </h1>
+          <p className="mt-2 max-w-[24rem] text-[0.8125rem] leading-snug text-ink sm:text-base">
+            Rent equipment that works together, from interview kits to lighting and sound for your
+            next event.
+          </p>
+        </div>
+      </CatalogueBanner>
+
+      <div className="mt-4 grid gap-4 sm:px-3 lg:mt-6 lg:grid-cols-[clamp(13.5rem,20vw,18.875rem)_minmax(0,1fr)] lg:gap-5 lg:px-4 xl:gap-6">
+        <StickyFilters>
+          <PackageFilters {...filterProps} />
+        </StickyFilters>
+
+        <section aria-label="Package results" className="min-w-0">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[1.125rem] border border-linen bg-porcelain/65 p-2.5 shadow-card sm:px-4">
+            <p aria-live="polite" className="text-sm font-extrabold text-ink tabular-nums">
+              {resultCount}
+            </p>
+            <SearchField
+              label="Search packages"
+              placeholder="Search packages…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onClear={() => setSearch('')}
+              className="order-first w-full min-w-0 lg:order-none lg:max-w-lg lg:flex-1 [&_input]:rounded-full [&_input]:border-transparent [&_input]:bg-porcelain"
             />
-          </Link>
-        </p>
-      </header>
-
-      {categories.length > 1 && (
-        <nav
-          aria-label="Package categories"
-          className="-mx-4 flex gap-2 overflow-x-auto border-t border-linen px-4 pt-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:flex-wrap sm:px-6 lg:mx-0 lg:px-0"
-        >
-          <Link
-            {...linkTo('/packages')}
-            aria-current={!includes ? 'page' : undefined}
-            className={chip(!includes)}
-          >
-            All packages
-          </Link>
-          {categories.map((category) => {
-            const Icon = categoryIcon(category);
-            return (
-              <Link
-                key={category.slug}
-                {...linkTo(`/packages?includes=${category.slug}`)}
-                aria-current={includes === category.slug ? 'page' : undefined}
-                className={chip(includes === category.slug)}
+            <div className="flex min-w-0 items-center gap-2 max-[400px]:w-full">
+              <Button
+                variant="secondary"
+                icon={SlidersHorizontal}
+                className="min-h-10 rounded-full border-linen bg-porcelain lg:hidden"
+                aria-haspopup="dialog"
+                onClick={() => setFiltersOpen(true)}
               >
-                <Icon aria-hidden="true" strokeWidth={1.8} className="size-3.5" />
-                With {category.name.toLowerCase()}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
-
-      <div className="pt-4">
-        {packages.status === 'error' ? (
-          <LoadError error={packages.error} onRetry={packages.reload} what="packages" />
-        ) : !packages.data ? (
-          <div aria-busy="true" className={GRID}>
-            <p role="status" className="sr-only">
-              Loading packages…
-            </p>
-            {[0, 1, 2, 3].map((n) => (
-              <div key={n} className="rounded-2xl border border-linen bg-sf-card p-2">
-                <Skeleton className="aspect-[16/9] w-full rounded-xl bg-sf-skeleton" />
-                <div className="space-y-2 px-2 pt-3 pb-1.5">
-                  <Skeleton className="h-4 w-2/3 bg-sf-skeleton" />
-                  <Skeleton className="h-3 w-full bg-sf-skeleton" />
-                  <Skeleton className="mt-4 h-4 w-1/3 bg-sf-skeleton" />
-                </div>
+                Filters{activeFilters > 0 && ` (${activeFilters})`}
+              </Button>
+              <div className="relative min-w-0 max-[400px]:flex-1">
+                <label className="sr-only" htmlFor="package-sort">
+                  Sort packages
+                </label>
+                <select
+                  id="package-sort"
+                  value={sort}
+                  onChange={(event) => update({ sort: event.target.value })}
+                  className="min-h-10 w-full appearance-none rounded-full border border-transparent bg-porcelain pr-8 pl-3 text-xs font-bold text-ink hover:border-linen sm:text-sm"
+                >
+                  {Object.entries(SORTS).map(([value, { label }]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2"
+                />
               </div>
-            ))}
+            </div>
           </div>
-        ) : all.length === 0 ? (
-          <EmptyState
-            title="No packages yet"
-            action={
-              <Link to="/equipment" className={buttonClass('secondary')}>
-                Browse equipment
-              </Link>
-            }
-          >
-            Browse individual equipment instead.
-          </EmptyState>
-        ) : shown.length === 0 ? (
-          <EmptyState
-            title="No packages include that"
-            action={
-              <Link to="/packages" className={buttonClass('secondary')}>
-                Show all packages
-              </Link>
-            }
-          >
-            Try another category, or browse all packages.
-          </EmptyState>
-        ) : (
-          <>
-            <p aria-live="polite" className="mb-3 text-sm font-medium text-ink-soft tabular-nums">
-              {shown.length} package{shown.length === 1 ? '' : 's'}
-            </p>
+
+          {packages.status === 'error' ? (
+            <LoadError error={packages.error} onRetry={packages.reload} what="packages" />
+          ) : !packages.data ? (
+            <PackageSkeletons />
+          ) : all.length === 0 ? (
+            <EmptyState
+              title="No packages yet"
+              action={
+                <Link to="/equipment" className={buttonClass('secondary')}>
+                  Browse equipment
+                </Link>
+              }
+            >
+              Browse individual equipment for your event.
+            </EmptyState>
+          ) : shown.length === 0 ? (
+            <EmptyState
+              title="No packages match your filters"
+              action={
+                <Button variant="secondary" onClick={clearAll}>
+                  Clear filters
+                </Button>
+              }
+            >
+              Try another search or adjust your filters.
+            </EmptyState>
+          ) : (
             <ul className={GRID}>
               {shown.map((pkg, index) => (
-                <PackageTile key={pkg.slug} pkg={pkg} priority={index < 4} />
+                <PackageTile key={pkg.slug} pkg={pkg} priority={index < 3} />
               ))}
             </ul>
-          </>
-        )}
+          )}
+          <PlanWithFlo />
+        </section>
       </div>
-      <PlanWithFlo />
+
+      <Dialog
+        open={compact && filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filters"
+        placement="right"
+        surfaceClassName="bg-sf-sidebar"
+        footer={
+          <Button onClick={() => setFiltersOpen(false)}>
+            {resultCount
+              ? `Show ${shown.length} package${shown.length === 1 ? '' : 's'}`
+              : 'Show packages'}
+          </Button>
+        }
+      >
+        {compact && filtersOpen && <PackageFilters {...filterProps} />}
+      </Dialog>
     </div>
   );
 }

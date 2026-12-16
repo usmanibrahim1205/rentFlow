@@ -177,18 +177,24 @@ describe('storefront homepage (Phase C1)', () => {
     mockApi({ ...homeApi(), ...asCustomer });
     renderApp('/');
 
-    const band = (await screen.findByRole('heading', { name: /Your vision\./ })).closest('section');
+    const band = (
+      await screen.findByRole('heading', { name: /Meet Flo, your event rental assistant/ })
+    ).closest('section');
     const entries = ['Help me choose equipment', 'Build a rental package', 'Get rental support'];
     for (const name of entries) {
       expect((await within(band).findByRole('link', { name })).getAttribute('href')).toBe(
         '/assistant',
       );
     }
-    expect(within(band).getByRole('link', { name: 'Ask RentFlow' }).getAttribute('href')).toBe(
+    expect(within(band).getByRole('link', { name: 'Ask Flo' }).getAttribute('href')).toBe(
       '/assistant',
     );
     expect(within(band).queryByRole('textbox')).toBeNull();
-    expect(within(band).getByText(/It never reserves anything for you/)).toBeTruthy();
+    expect(
+      within(band)
+        .getByRole('img', { name: /Flo with a laptop/ })
+        .getAttribute('src'),
+    ).toMatch(/meet-flo/);
   });
 
   it('groups footer destinations by visitor state, with PKT and staff sign-in', async () => {

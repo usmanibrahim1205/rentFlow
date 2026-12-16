@@ -101,7 +101,7 @@ function QuickInfo({ item }) {
   return (
     <section
       aria-labelledby="quick-info-heading"
-      className="rounded-lg border border-linen bg-porcelain px-4 pt-3.5 pb-1.5"
+      className="rounded-lg border border-linen bg-sf-sidebar px-4 pt-3.5 pb-1.5"
     >
       <h2 id="quick-info-heading" className="text-[0.9375rem] font-bold text-ink">
         Quick info

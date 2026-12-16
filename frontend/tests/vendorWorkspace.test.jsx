@@ -112,6 +112,7 @@ describe('vendor shell', () => {
       'Reviews',
       'Maintenance',
       'Support',
+      'Flo for Business',
       'Analytics',
       'Automation',
       'Settings',

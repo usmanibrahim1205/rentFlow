@@ -8,14 +8,20 @@
  */
 export default function StockIndicator({ availability, size = 'sm', variant = 'plain' }) {
   const { inStock, availableUnits } = availability;
-  const text = inStock
+  const badge = variant === 'badge';
+  const stockText = inStock
     ? `In stock · ${availableUnits} unit${availableUnits === 1 ? '' : 's'}`
     : 'Currently unavailable';
-  const pill = variant === 'pill';
+  const text = badge ? (inStock ? 'Available' : 'Unavailable') : stockText;
+  const pill = variant === 'pill' || badge;
 
   return (
     <span
-      title="Units in service — check your dates for availability"
+      title={
+        badge
+          ? `${stockText}. Check your dates for availability.`
+          : 'Units in service — check your dates for availability'
+      }
       className={`inline-flex items-center gap-1.5 ${
         pill ? 'max-w-full rounded-xl text-balance' : 'whitespace-nowrap'
       } ${
@@ -27,7 +33,9 @@ export default function StockIndicator({ availability, size = 'sm', variant = 'p
       <span
         aria-hidden="true"
         className={`size-1.5 shrink-0 rounded-full ${
-          inStock ? 'bg-success ring-[3px] ring-success/15' : 'border border-muted'
+          inStock
+            ? `bg-success ${badge ? '' : 'ring-[3px] ring-success/15'}`
+            : 'border border-muted'
         }`}
       />
       {text}

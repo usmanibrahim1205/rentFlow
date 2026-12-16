@@ -38,24 +38,24 @@ export default function HomeHero() {
       <div
         className={`${CONTAINER} relative z-10 pt-9 sm:pt-16 lg:flex lg:flex-1 lg:items-center lg:pt-(--hero-pad-top) lg:pb-(--hero-pad-bottom)`}
       >
-        <div className="max-w-[30rem] xl:max-w-[33rem]">
+        <div className="@container w-full max-w-[30rem] xl:max-w-[33rem]">
           <p
             className="sf-rise sf-eyebrow flex items-center gap-4 text-sf-sage-on-dark"
             style={{ '--d': '80ms' }}
           >
-            Professional equipment rental
+            EQUIPMENT RENTAL, REIMAGINED
             <span aria-hidden="true" className="h-px w-12 bg-ivory/35" />
           </p>
           <h1
             id="hero-title"
-            className="mt-4 sf-display text-ivory sm:mt-6 lg:mt-(--hero-gap) lg:text-(length:--hero-display)"
+            className="mt-4 sf-display text-[length:min(var(--sf-display-size),13.9cqi)] text-ivory sm:mt-6 lg:mt-(--hero-gap) lg:text-[length:min(var(--hero-display),13.9cqi)]"
           >
             <span className="sf-line">
-              <span style={{ '--d': '180ms' }}>Create more.</span>
+              <span style={{ '--d': '180ms' }}>Big moments.</span>
             </span>{' '}
             <span className="sf-line">
-              <span style={{ '--d': '320ms' }} className="text-sf-ivory-dim italic">
-                Own less.
+              <span style={{ '--d': '320ms' }}>
+                <em className="text-sf-ivory-dim italic">Less ownership.</em>
               </span>
             </span>
           </h1>
@@ -63,8 +63,8 @@ export default function HomeHero() {
             className="sf-rise mt-4 max-w-[27rem] sf-lead text-sf-on-dark sm:mt-6 lg:mt-(--hero-gap)"
             style={{ '--d': '520ms' }}
           >
-            Cinema cameras, lenses, lighting and audio — hired by the hour or the day, with rental
-            charges and refundable deposits shown before you reserve.
+            From intimate gatherings to grand celebrations, rent everything you need to bring your
+            event to life.
           </p>
           <div
             className="sf-rise mt-6 grid gap-2.5 min-[420px]:flex min-[420px]:flex-wrap min-[420px]:gap-3 sm:mt-8 lg:mt-(--hero-gap-lg)"

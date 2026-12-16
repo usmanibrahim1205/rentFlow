@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Redirect } from '../../lib/routing.js';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
@@ -55,7 +56,8 @@ export default function RegisterPage() {
   return (
     <CustomerAuthLayout
       title="Create your account"
-      description="Reserve equipment, follow your rentals and get help with them."
+      description="Join RentFlow and start renting for your events."
+      embedded
       switchTo={{
         prompt: 'Already have an account?',
         label: 'Sign in',
@@ -63,10 +65,11 @@ export default function RegisterPage() {
         state: location.state,
       }}
     >
-      <form noValidate onSubmit={handleSubmit} className="space-y-5">
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <FormMessage>{message}</FormMessage>
         <TextField
           label="Full name"
+          icon={UserRound}
           name="fullName"
           autoComplete="name"
           value={values.fullName}
@@ -76,6 +79,7 @@ export default function RegisterPage() {
         />
         <TextField
           label="Email"
+          icon={Mail}
           type="email"
           name="email"
           autoComplete="email"
@@ -85,6 +89,7 @@ export default function RegisterPage() {
           required
         />
         <PasswordField
+          icon={LockKeyhole}
           name="password"
           autoComplete="new-password"
           hint="At least 8 characters."
@@ -97,12 +102,10 @@ export default function RegisterPage() {
           Create account
         </SubmitButton>
       </form>
-      <div className="mt-6">
-        <GoogleButton
-          label="Sign up with Google"
-          returnTo={safeRedirectPath(location.state?.from) ?? undefined}
-        />
-      </div>
+      <GoogleButton
+        label="Sign up with Google"
+        returnTo={safeRedirectPath(location.state?.from) ?? undefined}
+      />
     </CustomerAuthLayout>
   );
 }

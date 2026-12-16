@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Mail } from 'lucide-react';
 import { useSearch } from '@tanstack/react-router';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
@@ -42,9 +43,14 @@ export default function ForgotPasswordPage() {
 
   return (
     <CustomerAuthLayout
-      overline={staff ? 'Staff account' : 'Account recovery'}
-      title="Reset your password"
-      description="Enter the email address of your account. We will send a link to choose a new password."
+      title={sent ? 'Check your email' : 'Forgot your password?'}
+      description={
+        !sent
+          ? 'Enter the email address on your account and we’ll send you a password reset link.'
+          : undefined
+      }
+      reaction={sent ? 'mail' : 'thinking'}
+      backTo={staff ? '/vendor/login' : '/login'}
       switchTo={{
         prompt: 'Remembered it?',
         label: 'Sign in',
@@ -61,6 +67,7 @@ export default function ForgotPasswordPage() {
         ) : null}
         <TextField
           label="Email"
+          icon={Mail}
           type="email"
           name="email"
           autoComplete="email"

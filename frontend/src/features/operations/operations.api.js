@@ -18,6 +18,8 @@ export const operationsApi = {
 
   startPreparation: (id) => api.post(`${r(id)}/preparation/start`, {}),
   prepareUnit: (id, unitId, body) => api.post(`${r(id)}/units/${unitId}/prepare`, body),
+  /** One atomic operation: every eligible assigned unit → prepared (already prepared unchanged). */
+  prepareAll: (id) => api.post(`${r(id)}/preparation/prepare-all`, {}),
   markReady: (id) => api.post(`${r(id)}/preparation/ready`, {}),
   checkout: (id, body, key) => api.post(`${r(id)}/checkout`, body, withKey(key)),
   recordReturn: (id, body, key) => api.post(`${r(id)}/returns`, body, withKey(key)),

@@ -14,6 +14,7 @@ const summary = (overrides = {}) => ({
   pricing: { currency: 'PKR', dailyRate: 6500, hourlyRate: 1200, securityDeposit: 50000 },
   primaryImage: { url: '/uploads/equipment/a.png' },
   availability: { inStock: true, availableUnits: 2 },
+  rating: { average: 4.8, count: 12 },
   ...overrides,
 });
 
@@ -32,6 +33,12 @@ const categories = {
       { name: 'Cameras', slug: 'cameras', description: '', equipmentCount: 2 },
       { name: 'Lighting', slug: 'lighting', description: '', equipmentCount: 1 },
     ],
+    facets: {
+      minPrice: 3500,
+      maxPrice: 9000,
+      availableCount: 2,
+      brands: [{ name: 'Sony', count: 2 }],
+    },
   },
 };
 
@@ -51,23 +58,30 @@ describe('public catalogue', () => {
     });
     renderApp('/equipment');
 
-    // Phase 9B tile: the name is the link (stretched over the tile); the tile is the list item.
     const sony = (await screen.findByRole('heading', { name: 'Sony A7 IV' })).closest('li');
-    expect(within(sony).getByRole('link', { name: 'Sony A7 IV' }).getAttribute('href')).toBe(
-      '/equipment/sony-a7-iv',
-    );
+    expect(screen.queryByRole('navigation', { name: 'Category shortcuts' })).toBeNull();
+    expect(screen.queryByLabelText('Search equipment')).toBeNull();
+    expect(screen.getByLabelText('Filter equipment')).toBeTruthy();
+    expect(
+      within(sony).getByRole('link', { name: 'View Equipment: Sony A7 IV' }).getAttribute('href'),
+    ).toBe('/equipment/sony-a7-iv');
     expect(within(sony).getByText(/6,500/)).toBeTruthy();
-    expect(within(sony).getByText('In stock · 2 units')).toBeTruthy();
+    expect(within(sony).getByText('Available')).toBeTruthy();
+    expect(within(sony).getByText('4.8')).toBeTruthy();
+    expect(within(sony).getByText('(12)')).toBeTruthy();
+    expect(
+      within(sony).getByRole('button', { name: 'Save Sony A7 IV to your wishlist' }),
+    ).toBeTruthy();
     expect(within(sony).getByRole('img').getAttribute('src')).toMatch(
       /^http:\/\/localhost:5000\/uploads\/equipment\/a\.png$/,
     );
 
     const godox = screen.getByRole('heading', { name: 'Godox SL60' }).closest('li');
-    expect(within(godox).getByText('Currently unavailable')).toBeTruthy();
+    expect(within(godox).getByText('Unavailable')).toBeTruthy();
     expect(within(godox).getByText('No photo')).toBeTruthy();
   });
 
-  it('filters by category, search, stock and sort through the API', async () => {
+  it('combines filters across the API and preserves the list view when cleared', async () => {
     const fetchMock = mockApi({
       'GET /catalog/categories': categories,
       'GET /catalog/equipment': listResponse([summary()]),
@@ -76,21 +90,51 @@ describe('public catalogue', () => {
     await screen.findByRole('heading', { name: 'Sony A7 IV' });
     const last = () => queryOf(callsTo(fetchMock, 'GET /catalog/equipment').at(-1));
 
-    // Categories are links in the filter sidebar (Phase 9B).
-    fireEvent.click(await screen.findByRole('link', { name: /^Lighting/ }));
+    const filters = within(screen.getByRole('complementary', { name: 'Filters' }));
+    fireEvent.click(await filters.findByRole('checkbox', { name: /^Lighting/ }));
     await waitFor(() => expect(last().category).toBe('lighting'));
 
-    fireEvent.click(screen.getByLabelText('In stock only'));
+    fireEvent.click(filters.getByRole('checkbox', { name: /^Cameras/ }));
+    await waitFor(() => expect(last().category).toBe('lighting,cameras'));
+    fireEvent.click(filters.getByRole('checkbox', { name: /^Available now/ }));
     await waitFor(() => expect(last().stock).toBe('available'));
 
     fireEvent.change(screen.getByLabelText('Filter equipment'), { target: { value: 'godox' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() =>
-      expect(last()).toMatchObject({ category: 'lighting', stock: 'available', search: 'godox' }),
+      expect(last()).toMatchObject({
+        category: 'lighting,cameras',
+        stock: 'available',
+        search: 'godox',
+      }),
     );
+
+    fireEvent.click(filters.getByText('Brand', { selector: 'summary span' }));
+    fireEvent.change(filters.getByLabelText('Brand'), { target: { value: 'Sony' } });
+    await waitFor(() => expect(last().brand).toBe('Sony'));
+    const minPrice = filters.getByLabelText('Minimum rental price');
+    fireEvent.change(minPrice, { target: { value: '4500' } });
+    fireEvent.blur(minPrice);
+    await waitFor(() => expect(last().minPrice).toBe('4500'));
+    const [priceSlider] = filters.getAllByRole('slider');
+    expect(filters.getAllByRole('slider')).toHaveLength(1);
+    fireEvent.change(priceSlider, { target: { value: '7000' } });
+    await waitFor(() => expect(last().maxPrice).toBe('7000'));
 
     fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'price-asc' } });
     await waitFor(() => expect(last().sort).toBe('price-asc'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      ),
+    );
+    fireEvent.click(filters.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() => expect(filters.getByLabelText('Brand').value).toBe(''));
+    expect(screen.getByRole('button', { name: 'List view' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
   });
 
   it('shows the category name when browsing a category, and an empty state', async () => {
