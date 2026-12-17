@@ -233,12 +233,10 @@ export function createWhatsappService({ env, assistant, chatwoot = DISABLED_CHAT
   }
 
   /**
-   * The administrator's handoff alert, through the same conversational sender (n8n → WAHA):
+   * One staff handoff alert per recipient through the conversational sender (n8n → WAHA):
    * replies are never held by proactive quiet hours, so alerts go out around the clock.
    */
-  async function sendStaffAlert(text, { key }, now = new Date()) {
-    const to = env.SUPPORT_ALERT_WHATSAPP;
-    if (!to) return null;
+  async function sendStaffAlert(to, text, { key }, now = new Date()) {
     const hash = phoneHash(env, to);
     const contact = await WhatsappContact.findOneAndUpdate(
       { phoneHash: hash },
@@ -253,7 +251,7 @@ export function createWhatsappService({ env, assistant, chatwoot = DISABLED_CHAT
       },
       { upsert: true, returnDocument: 'after', projection: { phone: 0 } },
     ).lean();
-    const jobKey = `alert:${key}`;
+    const jobKey = `alert:${key}:${contact._id}`;
     try {
       return await NotificationJob.create({
         jobKey,
@@ -267,7 +265,7 @@ export function createWhatsappService({ env, assistant, chatwoot = DISABLED_CHAT
         notBefore: now,
         nextAttemptAt: now,
         maxAttempts: 3,
-        idempotencyKey: `alert-${key}`.slice(0, 120),
+        idempotencyKey: jobKey,
         vars: {},
         conversation: {
           contact: contact._id,
