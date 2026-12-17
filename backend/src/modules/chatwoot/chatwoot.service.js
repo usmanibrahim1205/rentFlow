@@ -44,7 +44,9 @@ export function createChatwootService({
   const enabled = bridge.enabled;
   const client = bridge.client;
   const handlers = {}; // kind → { agentReply, resolved }
-  let alertSender = null; // (text) => Promise<{jobId}|null>
+  let alertSender = null; // (to, text, { key }) => Promise<NotificationJob|null>
+  const alertNumbers =
+    env.SUPPORT_ALERT_WHATSAPP_NUMBERS ?? [env.SUPPORT_ALERT_WHATSAPP].filter(Boolean);
 
   const register = (kind, handler) => {
     handlers[kind] = handler;
@@ -166,32 +168,42 @@ export function createChatwootService({
       return { ok: false, reason: 'CHATWOOT_UNAVAILABLE' };
     }
 
-    // The administrator's WhatsApp alert (24/7: never held by proactive quiet hours).
+    // Each staff recipient gets a separate WhatsApp job, independent of the Chatwoot assignee.
     let alertState = 'not_configured';
-    let alertJob = null;
-    if (env.SUPPORT_ALERT_WHATSAPP && alertSender) {
-      try {
-        const lines = [
-          '🔔 Human support requested',
-          `Customer: ${alert?.customerName || 'Unknown (not signed in / not linked)'}`,
-          `Contact: ${alert?.contact || 'not available'}`,
-          `Channel: ${channel === 'whatsapp' ? 'WhatsApp' : 'Website (Flo)'}`,
-          `Reason: ${reason}`,
-          `Requested: ${karachiTime(now)}`,
-          `Flo paused until: ${karachiTime(until)}`,
-          `Open: ${client.conversationUrl(cid)}`,
-        ];
-        const job = await alertSender(lines.join('\n'), { key: `handoff:${handoff._id}` });
-        alertState = job ? 'queued' : 'failed';
-        alertJob = job?._id ?? null;
-      } catch (error) {
-        alertState = 'failed';
-        log.warn?.(
-          `[chatwoot] handoff alert could not be queued: ${error?.code ?? error?.message}`,
-        );
+    const alertJobs = [];
+    if (alertNumbers.length && alertSender) {
+      const text = [
+        '🔔 Human support requested',
+        `Customer: ${alert?.customerName || 'Unknown (not signed in / not linked)'}`,
+        `Contact: ${alert?.contact || 'not available'}`,
+        `Channel: ${channel === 'whatsapp' ? 'WhatsApp' : 'Website (Flo)'}`,
+        `Reason: ${reason}`,
+        `Requested: ${karachiTime(now)}`,
+        `Flo paused until: ${karachiTime(until)}`,
+        `Open: ${client.conversationUrl(cid)}`,
+      ].join('\n');
+      const results = await Promise.allSettled(
+        alertNumbers.map((to) => alertSender(to, text, { key: `handoff:${handoff._id}` }, now)),
+      );
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value?._id) {
+          alertJobs.push(result.value._id);
+        } else {
+          log.warn?.(`[chatwoot] handoff ${handoff._id}: could not queue a staff alert`);
+        }
       }
+      alertState =
+        alertJobs.length === alertNumbers.length
+          ? 'queued'
+          : alertJobs.length
+            ? 'partial'
+            : 'failed';
     }
-    await store.setAlert(handoff._id, { state: alertState, job: alertJob });
+    await store.setAlert(handoff._id, {
+      state: alertState,
+      job: alertJobs[0] ?? null,
+      jobs: alertJobs,
+    });
     return {
       ok: true,
       handoff: { ...handoff, alert: { state: alertState } },

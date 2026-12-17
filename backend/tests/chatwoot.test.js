@@ -28,6 +28,7 @@ import { detectLanguage, isHumanRequest } from '../src/modules/chatwoot/handoff.
 import { Conversation, Message } from '../src/modules/messaging/messaging.models.js';
 import { phoneHash } from '../src/modules/whatsapp/secrets.js';
 import { WhatsappContact, WhatsappInbound } from '../src/modules/whatsapp/whatsapp.models.js';
+import { op } from '../src/utils/query.js';
 import { connectTestDatabase, dropTestDatabase, testEnv } from './helpers.js';
 import { expectStatus } from './inventoryHelpers.js';
 import { seedCatalog, signInAs, switchableProvider } from './aiHelpers.js';
@@ -48,6 +49,7 @@ const SECRETS = {
   support: 'cw-secret-support-0123456789abcdef',
 };
 const ADMIN_PHONE = '+923001112233';
+const SECOND_ADMIN_PHONE = '+923001112244';
 
 // Warnings are expected (Chatwoot outage test); storage errors must still be visible.
 const quiet = { warn() {}, info() {}, error: (m) => console.error(m) };
@@ -171,7 +173,7 @@ beforeAll(async () => {
     CHATWOOT_WEBHOOK_SECRET_WHATSAPP: SECRETS.whatsapp,
     CHATWOOT_WEBHOOK_SECRET_WEB: SECRETS.web,
     CHATWOOT_WEBHOOK_SECRET_SUPPORT: SECRETS.support,
-    SUPPORT_ALERT_WHATSAPP: ADMIN_PHONE,
+    SUPPORT_ALERT_WHATSAPP_NUMBERS: `${ADMIN_PHONE}, ${SECOND_ADMIN_PHONE}, ${ADMIN_PHONE}`,
   });
   fake = fakeChatwoot();
   chatwoot = createChatwootService({
@@ -382,7 +384,7 @@ describe('WhatsApp inbox', () => {
     expect(job.conversation.chatwootMessageId).toBe(msgs[1].id);
   });
 
-  it('hands over on a Roman Urdu request, alerts the admin and pauses Flo', async () => {
+  it('hands over on a Roman Urdu request, alerts both admins and pauses Flo', async () => {
     const phone = newPhone();
     await whatsapp(phone, 'Hi');
     const { reply, processed } = await whatsapp(phone, 'Mujhe kisi insan se baat karni hai');
@@ -406,13 +408,22 @@ describe('WhatsApp inbox', () => {
     }).lean();
     expect(handoff.trigger).toBe('customer_request');
     expect(handoff.alert.state).toBe('queued');
-    const alert = await NotificationJob.findById(handoff.alert.job).select('+secret').lean();
-    expect(alert.conversation.kind).toBe('staff_alert');
-    const alertBody = openPayload(env, alert.secret);
-    expect(alertBody.to).toBe(ADMIN_PHONE);
-    expect(alertBody.text).toMatch(/Human support requested/);
-    expect(alertBody.text).toContain(phone);
-    expect(alertBody.text).toContain(`/conversations/${thread.conversationId}`);
+    expect(handoff.alert.jobs).toHaveLength(2);
+    expect(handoff.alert.job).toEqual(handoff.alert.jobs[0]);
+    const alerts = await NotificationJob.find({ _id: op({ $in: handoff.alert.jobs }) })
+      .select('+secret')
+      .lean();
+    expect(alerts).toHaveLength(2);
+    expect(new Set(alerts.map((alert) => alert.idempotencyKey)).size).toBe(2);
+    const recipients = alerts.map((alert) => {
+      expect(alert.conversation.kind).toBe('staff_alert');
+      const alertBody = openPayload(env, alert.secret);
+      expect(alertBody.text).toMatch(/Human support requested/);
+      expect(alertBody.text).toContain(phone);
+      expect(alertBody.text).toContain(`/conversations/${thread.conversationId}`);
+      return alertBody.to;
+    });
+    expect(recipients.sort()).toEqual([ADMIN_PHONE, SECOND_ADMIN_PHONE]);
 
     // Paused: no AI call, nothing sent, but the message still reaches Chatwoot.
     ai.use({
