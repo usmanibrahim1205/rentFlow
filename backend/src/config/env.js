@@ -441,12 +441,20 @@ const envSchema = z
     // resolved or handed back in Chatwoot).
     FLO_HANDOFF_PAUSE_MINUTES: z.coerce.number().int().min(5).max(1440).default(60),
     FLO_HANDOFF_HUMAN_WINDOW_MINUTES: z.coerce.number().int().min(5).max(10_080).default(720),
-    // The administrator's personal WhatsApp number for handoff alerts (E.164, server-side only).
+    // Legacy single-recipient configuration for handoff alerts.
     SUPPORT_ALERT_WHATSAPP: optional(
       z
         .string()
         .trim()
         .regex(/^\+[1-9]\d{7,14}$/, 'Use E.164, e.g. +923001234567'),
+    ),
+    // Staff WhatsApp numbers for handoff alerts (comma-separated E.164, server-side only).
+    SUPPORT_ALERT_WHATSAPP_NUMBERS: optional(
+      z
+        .string()
+        .trim()
+        .transform((value) => [...new Set(value.split(',').map((v) => v.trim()))])
+        .pipe(z.array(z.string().regex(/^\+[1-9]\d{7,14}$/, 'Use E.164, e.g. +923001234567'))),
     ),
   })
   .superRefine((env, ctx) => {

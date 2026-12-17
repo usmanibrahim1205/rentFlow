@@ -118,8 +118,9 @@ const handoffSchema = new mongoose.Schema(
     lastHumanReplyAt: { type: Date, default: null },
     conversationId: { type: Number, default: null },
     alert: {
-      state: { type: String, default: 'none' }, // none | queued | not_configured | failed
+      state: { type: String, default: 'none' }, // none | queued | not_configured | partial | failed
       job: { type: ObjectId, default: null },
+      jobs: { type: [ObjectId], default: undefined },
     },
     // "Your request is already with the team" is said at most once per handoff.
     reminderAt: { type: Date, default: null },

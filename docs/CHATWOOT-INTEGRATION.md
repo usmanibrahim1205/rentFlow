@@ -78,10 +78,11 @@ Messages RentFlow writes are never echoed back. A reply stored from Chatwoot is 
    - writes a private note with the reason.
 3. **Flo pauses** for `FLO_HANDOFF_PAUSE_MINUTES` (60). The pause is stored in MongoDB, so it survives restarts.
 4. **Customer message:** the customer gets the confirmation in their language. It is sent only once the handoff actually succeeded; otherwise the customer is told support could not be reached.
-5. **Admin alert:** a WhatsApp alert goes to `SUPPORT_ALERT_WHATSAPP`, if it is set.
-   - It is sent through n8n as a `staff_alert` job.
+5. **Admin alerts:** WhatsApp alerts go to each distinct number in `SUPPORT_ALERT_WHATSAPP_NUMBERS`. If the list is unset, `SUPPORT_ALERT_WHATSAPP` supplies the legacy single recipient.
+   - Each recipient gets their own n8n `staff_alert` job.
    - It is not subject to quiet hours, superseding or opt-out.
    - It includes customer, contact, channel, reason, time, pause end and conversation link.
+   - For email, create a Chatwoot team with the intended admins and set up a **Message created** automation. Match **Private note** and content containing `Human support requested (`. Use **Send an email to team** with that team. Chatwoot uses the team members' account emails and its configured SMTP relay. Add an inbox condition if the rule should cover only WhatsApp.
 6. **During the pause:** customer messages are still recorded and mirrored, and Flo does not answer. A repeated request gets one reminder and no second handoff.
 7. **Agent replies** reach the customer:
    - WhatsApp: as an `agent` job sent by n8n.
@@ -131,7 +132,7 @@ CHATWOOT_INBOX_WHATSAPP=1 CHATWOOT_INBOX_WEB=2 CHATWOOT_INBOX_SUPPORT=3
 CHATWOOT_WEBHOOK_SECRET_WHATSAPP/WEB/SUPPORT=…
 CHATWOOT_VENDOR_MESSAGES=false
 # optional
-SUPPORT_ALERT_WHATSAPP=+92…            # admin's personal WhatsApp (E.164), server-side only
+SUPPORT_ALERT_WHATSAPP_NUMBERS=+92…,+92…  # comma-separated E.164 numbers, server-side only
 FLO_HANDOFF_PAUSE_MINUTES=60  FLO_HANDOFF_HUMAN_WINDOW_MINUTES=720
 ```
 
