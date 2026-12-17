@@ -1,0 +1,55 @@
+listCategories: 12 categories
+
+## seminar
+  requirements (EN): type=conference guests=null venue=indoor needs=audio,projector
+  requirements (Roman Urdu): type=conference guests=null venue=unknown needs=audio,projector
+  searchEquipment "projector": Epson EB-450Wi Short-Throw Interactive Projector | Epson EB-U04 Full HD Projector | Tripod Projector Screen, 2.1 m
+  searchEquipment "lectern": Wooden Lectern Podium | ETC Source Four Ellipsoidal Spotlight | Sennheiser evolution wireless Handheld Microphone
+  searchEquipment "wireless microphone": Sennheiser evolution wireless Handheld Microphone | Shure PG Wireless Handheld Microphone (PG2 / PG58) | Rode Wireless GO II Dual-Channel Wireless Mic
+  searchEquipment raw Roman Urdu: Epson EB-U04 Full HD Projector | Cushioned Banquet Chair with Satin Cover | Epson EB-450Wi Short-Throw Interactive Projector
+  searchPackages "seminar": University Seminar
+
+## birthday
+  requirements (EN): type=birthday guests=30 venue=unknown needs=lighting,audio
+  requirements (Roman Urdu): type=birthday guests=30 venue=unknown needs=lighting,audio
+  searchEquipment "bouncy castle": Inflatable Bouncy Castle, 4 × 4 m
+  searchEquipment "popcorn": Popcorn Machine on Cart
+  searchEquipment "speaker": Behringer Eurolive B212D Powered Speaker | Adjustable Bar Stool | ETC Source Four Ellipsoidal Spotlight
+  searchEquipment raw Roman Urdu: Behringer Eurolive B212D Powered Speaker | Cushioned Banquet Chair with Satin Cover | Gold Chiavari Chair with Seat Cushion
+  searchPackages "birthday": Birthday Essentials | Premium Birthday Celebration
+
+## wedding
+  requirements (EN): type=wedding guests=300 venue=indoor needs=audio
+  requirements (Roman Urdu): type=wedding guests=300 venue=indoor needs=audio
+  searchEquipment "chiavari chair": Gold Chiavari Chair with Seat Cushion | Cushioned Banquet Chair with Satin Cover | White Folding Garden Chair
+  searchEquipment "stage sofa": Carved Gold Bridal Stage Sofa | Draped Wedding Stage Backdrop, 6 × 3 m | White Lounge Sofa, Three-Seater
+  searchEquipment "chafing dish": Round Roll-Top Chafing Dish, 6 L | Stainless Steel Chafing Dish, 9 L | Skirted Buffet Station, 2.4 m with Sneeze Guard
+  searchEquipment raw Roman Urdu: Epson EB-U04 Full HD Projector | Gold Chiavari Chair with Seat Cushion | Draped Wedding Stage Backdrop, 6 × 3 m
+  searchPackages "wedding": Cinematic Videography Kit | Intimate Nikah Setup | Mehndi Night | Premium Wedding Setup | Professional Photography Kit | Wedding Essentials
+
+## conference
+  requirements (EN): type=conference guests=null venue=unknown needs=audio
+  requirements (Roman Urdu): type=conference guests=null venue=unknown needs=audio,camera,tripod
+  searchEquipment "led video wall": Indoor LED Video Wall (per m²) | RGB LED Wall Wash Bar, 84 W | LED Neon Sign, "Better Together"
+  searchEquipment "generator": Open-Frame Petrol Generator, 2 kVA | Silent Diesel Generator, 20 kVA | APC Tower UPS, 1.5 kVA
+  searchEquipment "ups": APC Tower UPS, 1.5 kVA | Brass Moroccan Lantern with LED Candle | Carved Gold Bridal Stage Sofa
+  searchEquipment raw Roman Urdu: Indoor LED Video Wall (per m²) | Cushioned Banquet Chair with Satin Cover | LED Neon Sign, "Better Together"
+  searchPackages "conference": Corporate Conference
+
+## photography session
+  requirements (EN): type=corporate event guests=null venue=unknown needs=camera
+  requirements (Roman Urdu): type=shoot guests=null venue=unknown needs=camera
+  searchEquipment "sony mirrorless camera": Sony Alpha a7 III Mirrorless Camera | Sony Alpha a7 IV Mirrorless Camera | Sony Alpha a7R V Mirrorless Camera
+  searchEquipment "85mm": Sony FE 85mm f/1.4 GM Lens | Sigma 24-70mm f/2.8 DG DN Art Lens (Sony E)
+  searchEquipment "flash": Godox AD200Pro Pocket Flash
+  searchEquipment raw Roman Urdu: Godox AD200Pro Pocket Flash | Canon EOS R6 Mark II Mirrorless Camera | Jackery Explorer 1000 Portable Power Station
+  searchPackages "photography session": Corporate Meeting | Professional Photography Kit
+
+## outdoor gathering
+  requirements (EN): type=party guests=null venue=outdoor needs=lighting,audio
+  requirements (Roman Urdu): type=party guests=null venue=outdoor needs=lighting,audio
+  searchEquipment "canopy": Pop-up Canopy Tent, 3 × 3 m | Market Umbrella, 2.7 m with Weighted Base | Silent Diesel Generator, 20 kVA
+  searchEquipment "misting fan": Outdoor Misting Fan, 26 inch | Industrial Pedestal Fan, 24 inch | Epson EB-U04 Full HD Projector
+  searchEquipment "folding chair": White Folding Garden Chair | Cushioned Banquet Chair with Satin Cover | Gold Chiavari Chair with Seat Cushion
+  searchEquipment raw Roman Urdu: Cushioned Banquet Chair with Satin Cover | Gold Chiavari Chair with Seat Cushion | Pagoda Tent, 5 × 5 m
+  searchPackages "outdoor gathering": Outdoor Gathering
