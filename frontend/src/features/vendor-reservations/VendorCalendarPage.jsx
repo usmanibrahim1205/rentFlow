@@ -114,6 +114,67 @@ function Legend() {
   );
 }
 
+function UnitAgenda({ units }) {
+  return (
+    <ul aria-label="Unit booking agenda" className="divide-y divide-line lg:hidden">
+      {units.map((unit) => (
+        <li key={unit.id} className="min-w-0 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <Link
+              to={`/vendor/units/${unit.id}`}
+              className="min-w-0 max-w-full py-1 font-mono text-sm font-semibold text-forest underline-offset-4 wrap-anywhere hover:underline"
+            >
+              {unit.assetCode}
+            </Link>
+            <span className="text-xs font-medium text-ink-soft">
+              {UNIT_STATUS_LABELS[unit.status]}
+            </span>
+          </div>
+          {unit.bookings.length ? (
+            <ul className="mt-2 space-y-2">
+              {unit.bookings.map((booking) => {
+                const kind = kindOf(booking.status);
+                const Icon = kind.icon;
+                return (
+                  <li key={booking.reservationId}>
+                    <Link
+                      to={`/vendor/reservations/${booking.reservationId}`}
+                      className="block min-h-11 rounded-lg border border-line bg-sunken/40 px-3 py-2.5 hover:bg-brand-soft"
+                    >
+                      <span className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-semibold text-forest">
+                          {booking.reference}
+                        </span>{' '}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+                          <Icon aria-hidden="true" className="size-3.5" />
+                          {kind.label}
+                        </span>
+                      </span>
+                      {booking.customerName && (
+                        <>
+                          {' '}
+                          <span className="mt-1 block text-sm wrap-anywhere">
+                            {booking.customerName}
+                          </span>
+                        </>
+                      )}{' '}
+                      <span className="mt-1 block text-xs leading-5 text-muted tabular-nums">
+                        {formatDateTime(booking.startAt)} → {formatDateTime(booking.endAt)}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-muted">No bookings in this period.</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * `/vendor/calendar` (Phase R3 design): unit-by-unit schedule of the bookings
  * that hold each physical unit, 14 days at a time in PKT. Read-only — a bar
@@ -197,29 +258,32 @@ export default function VendorCalendarPage() {
           }))}
           className="w-full sm:w-72"
         />
-        <div className="flex min-w-0 items-center gap-1 rounded-md border border-line-strong bg-surface p-0.5">
+        <div className="flex w-full min-w-0 items-center justify-between gap-1 rounded-md border border-line-strong bg-surface p-0.5 sm:w-auto">
           <button
             type="button"
             aria-label="Previous week"
-            className={`${iconButtonClass('sm')} rounded-sm`}
+            className={`${iconButtonClass('sm')} shrink-0 rounded-sm max-sm:size-11`}
             onClick={() => setFrom(addDays(from, -7))}
           >
             <ChevronLeft aria-hidden="true" />
           </button>
           <p
-            className="flex min-w-0 items-center gap-2 px-1.5 text-sm font-medium whitespace-nowrap text-ink tabular-nums"
+            className="flex min-w-0 items-center gap-2 px-1.5 text-center text-sm font-medium text-ink tabular-nums sm:whitespace-nowrap"
             aria-live="polite"
             data-testid="calendar-range"
           >
-            <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-ink-soft" />
-            <span className="truncate">
+            <CalendarDays
+              aria-hidden="true"
+              className="hidden size-4 shrink-0 text-ink-soft sm:block"
+            />
+            <span>
               {rangeFormat.format(utc(days[0]))} – {rangeFormat.format(utc(days[DAYS - 1]))}
             </span>
           </p>
           <button
             type="button"
             aria-label="Next week"
-            className={`${iconButtonClass('sm')} rounded-sm`}
+            className={`${iconButtonClass('sm')} shrink-0 rounded-sm max-sm:size-11`}
             onClick={() => setFrom(addDays(from, 7))}
           >
             <ChevronRight aria-hidden="true" />
@@ -233,7 +297,7 @@ export default function VendorCalendarPage() {
         >
           Today
         </Button>
-        <div className="w-full xl:ml-auto xl:w-auto">
+        <div className="hidden w-full lg:block xl:ml-auto xl:w-auto">
           <Legend />
         </div>
       </div>
@@ -269,13 +333,14 @@ export default function VendorCalendarPage() {
             {equipmentName} units, {rangeFormat.format(utc(days[0]))} to{' '}
             {rangeFormat.format(utc(days[DAYS - 1]))}
           </h2>
+          <UnitAgenda units={calendar.data.units} />
           {/* Controlled scrolling: the grid scrolls inside the card, never the page. */}
           <div
             role="region"
             aria-label="Unit timeline"
             tabIndex={0}
             aria-busy={calendar.status === 'loading'}
-            className="scrollbar-subtle max-h-[70vh] overflow-auto focus-visible:outline-offset-[-2px]"
+            className="scrollbar-subtle hidden max-h-[70vh] overflow-auto focus-visible:outline-offset-[-2px] lg:block"
           >
             <div className="min-w-[68rem]">
               {/* Date header (sticky on vertical scroll) */}
@@ -406,11 +471,16 @@ export default function VendorCalendarPage() {
             </div>
           </div>
           <p className="border-t border-line px-4 py-2.5 text-xs text-muted">
-            {noBookings
-              ? 'No bookings hold these units in this fortnight. '
-              : 'Bars show each booking’s exact pickup and return times. '}
-            An empty cell is not a guarantee: availability for a new booking also depends on
-            turnaround buffers and unit status, and is checked when it is made.
+            {noBookings ? (
+              'No bookings hold these units in this fortnight. '
+            ) : (
+              <span className="hidden lg:inline">
+                Bars show each booking’s exact pickup and return times.{' '}
+              </span>
+            )}
+            <span className="hidden lg:inline">An empty cell is not a guarantee. </span>
+            Availability for a new booking also depends on turnaround buffers and unit status, and
+            is checked when it is made.
           </p>
         </Card>
       )}

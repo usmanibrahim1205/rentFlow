@@ -32,6 +32,7 @@ import { linkTo } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
 import NotificationBell from '../../../features/notifications/NotificationBell.jsx';
 import { useUnreadMessages } from '../../../features/messaging/useMessaging.js';
+import { useVisualViewport } from '../../../lib/useVisualViewport.js';
 import Wordmark from '../../brand/Wordmark.jsx';
 import ApiStatus from '../../status/ApiStatus.jsx';
 import Dialog from '../../ui/Dialog.jsx';
@@ -159,7 +160,7 @@ function NavList({ pathname, rail = false, onNavigate }) {
                       onClick={onNavigate}
                       aria-current={active ? 'page' : undefined}
                       className={`flex min-h-9 items-center gap-3 overflow-hidden rounded-md text-sm transition-colors duration-(--duration-fast) ease-standard ${
-                        rail ? 'pr-3 pl-[0.9375rem]' : 'px-3'
+                        rail ? 'pr-3 pl-[0.9375rem]' : 'min-h-11 px-3'
                       } ${tone}`}
                     >
                       <span className="relative shrink-0">
@@ -357,10 +358,14 @@ export default function VendorShell() {
   const context = contextFor(pathname);
   const railRef = useRef(null);
   const railNavRef = useRef(null);
+  const frame = useRef(null);
+  const chatRoute = isBusinessWorkspace(pathname) || isActive({ to: '/vendor/messages' }, pathname);
   useRailScroll(railRef, railNavRef);
+  useVisualViewport(frame, chatRoute, '(max-width: 1023px)');
 
   return (
     <div
+      ref={frame}
       data-portal="vendor"
       className="min-h-dvh bg-canvas text-ink lg:grid lg:grid-cols-[4.5rem_minmax(0,1fr)]"
     >
@@ -419,18 +424,23 @@ export default function VendorShell() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 border-b border-line bg-surface">
-          <div className="flex h-15 items-center gap-3 px-4 sm:px-6 lg:px-8">
+      <div data-vendor-content className="flex min-w-0 flex-col">
+        <header className="sticky top-0 z-30 shrink-0 border-b border-line bg-surface">
+          <div className="flex h-15 items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8">
             <div className="-ml-2 lg:hidden">
               <IconButton
                 icon={Menu}
                 label="Open navigation"
                 aria-expanded={drawer}
                 onClick={() => setDrawer(true)}
+                className="max-lg:size-11"
               />
             </div>
-            <Link to="/vendor" aria-label="rentflow vendor portal home" className="lg:hidden">
+            <Link
+              to="/vendor"
+              aria-label="rentflow vendor portal home"
+              className="min-w-0 lg:hidden"
+            >
               <Wordmark className="text-lg" />
             </Link>
             <nav aria-label="Breadcrumb" className="hidden min-w-0 sm:block">
@@ -448,7 +458,7 @@ export default function VendorShell() {
                 )}
               </ol>
             </nav>
-            <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
               <NotificationBell />
               <span aria-hidden="true" className="hidden h-6 w-px bg-line sm:block" />
               <AccountMenu />
@@ -465,7 +475,7 @@ export default function VendorShell() {
           tabIndex={-1}
           className={`w-full min-w-0 flex-1 px-4 outline-none sm:px-6 lg:px-8 ${isBusinessWorkspace(pathname) ? 'pb-12' : 'pb-24'}`}
         >
-          <div className="mx-auto w-full max-w-wide">
+          <div data-vendor-page className="mx-auto w-full max-w-wide">
             <VendorFloSelectionProvider key={user?.id}>
               <Outlet />
               <BusinessAssistantPage />

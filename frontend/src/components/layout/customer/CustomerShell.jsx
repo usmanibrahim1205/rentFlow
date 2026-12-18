@@ -14,7 +14,7 @@ import MobileNav from './MobileNav.jsx';
 import { useDocumentTitle } from '../../../lib/documentTitle.js';
 import AssistantChat from '../../../features/assistant/chat/AssistantChat.jsx';
 import AssistantChatProvider from '../../../features/assistant/chat/AssistantChatProvider.jsx';
-import { useChatVisualViewport } from '../../../features/assistant/chat/useChatVisualViewport.js';
+import { useVisualViewport } from '../../../lib/useVisualViewport.js';
 import BrowsingSync from '../../../features/browsing/BrowsingSync.jsx';
 
 const RECOVERY_ROUTES = new Set(['/forgot-password', '/reset-password', '/verify-email']);
@@ -138,7 +138,7 @@ function ShellFrame({ inbox }) {
     select: (matches) => matches.some((m) => m.staticData?.fullBleed),
   });
   const frame = useRef(null);
-  useChatVisualViewport(frame, inbox, 'all');
+  useVisualViewport(frame, inbox, 'all');
 
   const signInLayout = pathname === '/login' || pathname === '/register';
   if (signInLayout || RECOVERY_ROUTES.has(pathname)) {

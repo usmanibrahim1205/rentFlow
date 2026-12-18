@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import IconButton from './IconButton.jsx';
+import { useVisualViewport } from '../../lib/useVisualViewport.js';
 
 /**
  * Modal dialog on the native <dialog> element: showModal() gives a real focus
@@ -30,6 +31,7 @@ export default function Dialog({
   const returnTo = useRef(null);
   const titleId = useId();
   const descId = useId();
+  useVisualViewport(ref, open, '(max-width: 1023px)');
 
   useEffect(() => {
     const dialog = ref.current;

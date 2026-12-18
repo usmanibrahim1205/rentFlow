@@ -366,6 +366,142 @@ test('2. responsive: every route at 320–1920 px has no page-level overflow', a
   expect(failures).toEqual([]);
 });
 
+test('vendor mobile: routes, operational controls and chat fit phone and tablet viewports', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const started = await ok(
+    await apiPost(customer, '/customer/conversations', {
+      context: { kind: 'rental', reference },
+      message: {
+        body: `When will my security deposit be returned? ${URDU}`,
+        clientId: randomUUID(),
+      },
+    }),
+  );
+  const threadUrl = `/vendor/messages/${started.conversation.id}`;
+  const widths = [360, 390, 430, 768, 820, 1024];
+  const failures = [];
+  const mobileRoutes = [
+    ...routes().vendor.filter(
+      (url) => url.startsWith('/vendor') && !url.includes('not-a-real-page'),
+    ),
+    '/vendor/moderation',
+    '/vendor/reviews',
+    '/vendor/messages',
+    threadUrl,
+    '/vendor/inventory?view=list',
+    ...['units', 'pricing', 'media'].map((tab) => `/vendor/inventory/${equipmentId}?tab=${tab}`),
+    ...['operations', 'charges', 'activity'].map(
+      (tab) => `/vendor/reservations/${reservationId}?tab=${tab}`,
+    ),
+    ...['rentals', 'demand', 'maintenance'].map((tab) => `/vendor/analytics?tab=${tab}`),
+    ...['health', 'suppressed', 'audit', 'waitlist', 'missed'].map(
+      (tab) => `/vendor/automation?tab=${tab}`,
+    ),
+  ];
+  const anon = await browser.newPage();
+  for (const [page, urls] of [
+    [vendor, mobileRoutes],
+    [anon, ['/vendor/login']],
+  ]) {
+    for (const url of urls) {
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeAttached();
+      await page.waitForFunction(
+        () =>
+          !Array.from(document.querySelectorAll('main [aria-busy="true"]')).some(
+            (node) => node.getClientRects().length > 0,
+          ),
+      );
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 760 });
+        const layout = await page.evaluate(async () => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const root = document.documentElement;
+          return { width: root.clientWidth, scroll: root.scrollWidth };
+        });
+        if (layout.scroll > layout.width + 1) failures.push(`${url} @${width}: ${layout.scroll}px`);
+      }
+    }
+  }
+  await anon.close();
+  expect(failures).toEqual([]);
+
+  await vendor.setViewportSize({ width: 390, height: 600 });
+  await vendor.goto('/vendor/reservations?status=all');
+  const reservations = vendor.getByRole('table', { name: 'Reservations', exact: true });
+  await expect(reservations).toHaveCSS('display', 'block');
+  await expect(reservations.getByRole('link', { name: reference, exact: true })).toBeVisible();
+  await vendor.setViewportSize({ width: 1200, height: 760 });
+  await expect(reservations).toHaveCSS('display', 'table');
+
+  await vendor.setViewportSize({ width: 390, height: 600 });
+  await vendor.goto('/vendor/calendar');
+  await expect(vendor.getByRole('list', { name: 'Unit booking agenda' })).toBeVisible();
+  await expect(vendor.getByRole('region', { name: 'Unit timeline' })).toBeHidden();
+  await vendor.getByRole('button', { name: 'Next week' }).click();
+  await expect(vendor).toHaveURL(/[?&]from=/);
+
+  await vendor.goto(`/vendor/reservations/${reservationId}?tab=charges`);
+  await expect(vendor.getByRole('list', { name: 'Ledger entries' })).toBeVisible();
+  await expect(vendor.getByRole('list', { name: 'Documents' })).toBeVisible();
+
+  await vendor.goto('/vendor/packages');
+  await vendor.getByRole('button', { name: 'New package' }).click();
+  const dialog = vendor.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  expect((await dialog.boundingBox()).height).toBeLessThanOrEqual(600);
+  await vendor.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  await vendor.addInitScript(() => {
+    const viewport = new EventTarget();
+    viewport.height = window.innerHeight;
+    viewport.offsetTop = 0;
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  });
+  await vendor.goto('/vendor/packages');
+  await vendor.getByRole('button', { name: 'New package' }).click();
+  await dialog.getByRole('textbox', { name: /name/i }).first().focus();
+  await vendor.evaluate(() => {
+    window.visualViewport.height = 340;
+    window.visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await expect
+    .poll(async () => {
+      const box = await dialog.boundingBox();
+      return box ? box.y + box.height : Infinity;
+    })
+    .toBeLessThanOrEqual(340);
+  await vendor.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+
+  for (const [url, label] of [
+    [threadUrl, 'Message'],
+    ['/vendor/flo', 'Ask Flo about your business'],
+  ]) {
+    await vendor.goto(url, { waitUntil: 'domcontentloaded' });
+    const composer = vendor.getByRole('textbox', { name: label, exact: true });
+    await composer.focus();
+    await vendor.evaluate(() => {
+      window.visualViewport.height = 340;
+      window.visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await expect
+      .poll(async () => {
+        const box = await composer.boundingBox();
+        return box ? box.y + box.height : Infinity;
+      })
+      .toBeLessThanOrEqual(340);
+    expect(await vendor.evaluate(() => document.scrollingElement.scrollHeight)).toBeLessThanOrEqual(
+      600,
+    );
+  }
+});
+
 // ---- 3. keyboard-only journeys ------------------------------------------------------------
 
 /** Presses Tab until the focused element is named `name` (exact, or `/regex/`); asserts a visible focus ring. */

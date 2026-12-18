@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 /** Match the visible screen when the browser pans or resizes around the keyboard. */
-export function useChatVisualViewport(panelRef, active, media = '(max-width: 639px)') {
+export function useVisualViewport(panelRef, active, media = '(max-width: 639px)') {
   useEffect(() => {
     const el = panelRef.current;
     const vv = window.visualViewport;

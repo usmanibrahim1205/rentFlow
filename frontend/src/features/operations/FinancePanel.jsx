@@ -315,6 +315,26 @@ function Category({ icon, tone, title, note, children }) {
   );
 }
 
+function LedgerEntryDescription({ entry }) {
+  return (
+    <>
+      {LEDGER_TYPE_LABELS[entry.type]}
+      {entry.method && <span className="text-muted"> · {PAYMENT_METHOD_LABELS[entry.method]}</span>}
+      {entry.reason && (
+        <span className="block text-xs text-ink-soft">{formatTimestampsIn(entry.reason)}</span>
+      )}
+    </>
+  );
+}
+
+function LedgerKind({ type }) {
+  return (
+    <StatusBadge tone={ENTRY_KIND[type]?.[1]} marker={false}>
+      {ENTRY_KIND[type]?.[0] ?? type}
+    </StatusBadge>
+  );
+}
+
 function Ledger({ entries }) {
   if (entries.length === 0) {
     return (
@@ -330,7 +350,28 @@ function Ledger({ entries }) {
       tabIndex={0}
       className="-mx-4 overflow-x-auto sm:-mx-5"
     >
-      <table className="w-full min-w-[34rem] text-left text-table">
+      <ol
+        aria-label="Ledger entries"
+        className="divide-y divide-line border-y border-line sm:hidden"
+      >
+        {entries.map((entry) => (
+          <li key={entry.id} className="px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <LedgerKind type={entry.type} />
+              <span className="font-semibold text-forest tabular-nums">
+                {formatPKR(entry.amount)}
+              </span>
+            </div>
+            <p className="mt-1.5 text-sm wrap-anywhere">
+              <LedgerEntryDescription entry={entry} />
+            </p>
+            <time dateTime={entry.at} className="mt-1 block text-xs text-muted tabular-nums">
+              {formatDateTime(entry.at)}
+            </time>
+          </li>
+        ))}
+      </ol>
+      <table className="hidden w-full min-w-[34rem] text-left text-table sm:table">
         <caption className="sr-only">Ledger</caption>
         <thead className="border-y border-line bg-sunken/60 text-xs text-ink-soft uppercase">
           <tr>
@@ -347,20 +388,10 @@ function Ledger({ entries }) {
                 {formatDateTime(e.at)}
               </td>
               <td className="py-2 pr-3">
-                <StatusBadge tone={ENTRY_KIND[e.type]?.[1]} marker={false}>
-                  {ENTRY_KIND[e.type]?.[0] ?? e.type}
-                </StatusBadge>
+                <LedgerKind type={e.type} />
               </td>
               <td className="py-2 pr-3">
-                {LEDGER_TYPE_LABELS[e.type]}
-                {e.method && (
-                  <span className="text-muted"> · {PAYMENT_METHOD_LABELS[e.method]}</span>
-                )}
-                {e.reason && (
-                  <span className="block text-xs text-ink-soft">
-                    {formatTimestampsIn(e.reason)}
-                  </span>
-                )}
+                <LedgerEntryDescription entry={e} />
               </td>
               <td className="py-2 pr-4 text-right font-medium tabular-nums sm:pr-5">
                 {formatPKR(e.amount)}

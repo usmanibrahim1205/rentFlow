@@ -482,7 +482,7 @@ function DeliveryTab() {
           items={STATUS_TABS}
           value={status}
           onChange={(v) => update({ status: v })}
-          className="min-w-0"
+          className="min-w-0 max-sm:hidden"
         />
         <div className="grid w-full grid-cols-1 gap-2 py-2 sm:flex sm:w-auto">
           <InlineSelect
@@ -974,6 +974,7 @@ function WaitlistTab() {
               variant="card"
               density="comfortable"
               minWidth="52rem"
+              stackBelow="lg"
               rows={list.data.items}
               empty="Nobody is waiting."
               columns={[
@@ -1070,6 +1071,7 @@ function MissedTab() {
           variant="card"
           density="comfortable"
           minWidth="44rem"
+          stackBelow="lg"
           rows={list.data.items}
           empty="No missed pickups."
           columns={[

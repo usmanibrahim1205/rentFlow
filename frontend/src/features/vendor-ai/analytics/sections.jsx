@@ -144,7 +144,7 @@ function FigureGroup({
         as={as}
         className="mb-4"
       />
-      <dl className={`grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 ${cols}`}>{children}</dl>
+      <dl className={`grid grid-cols-2 gap-2.5 sm:gap-3 ${cols}`}>{children}</dl>
     </Card>
   );
 }
@@ -626,6 +626,7 @@ export function Utilization({ u }) {
           caption="Equipment performance"
           variant="card"
           minWidth="44rem"
+          stackBelow="lg"
           getRowKey={(e) => e.equipment.id}
           rows={u.byEquipment}
           empty="No units were in service in this period."
@@ -724,6 +725,7 @@ export function Demand({ d }) {
             caption="Waitlist demand by equipment"
             variant="card"
             minWidth="32rem"
+            stackBelow="lg"
             getRowKey={(e) => e.equipment.id}
             rows={w.byEquipment}
             empty="No waitlist demand in this period."

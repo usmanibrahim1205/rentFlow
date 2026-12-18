@@ -32,7 +32,7 @@ export default function SearchField({
           type="search"
           value={value}
           onChange={onChange}
-          className={`block min-h-10 w-full pr-10 pl-9 ${controlStyles} [&::-webkit-search-cancel-button]:hidden`}
+          className={`block min-h-10 w-full pr-10 pl-9 ${controlStyles} [&::-webkit-search-cancel-button]:hidden [[data-portal=vendor]_&]:max-sm:min-h-11 [[data-portal=vendor]_&]:max-sm:pr-12`}
           {...props}
         />
         {value && onClear && (
@@ -40,7 +40,7 @@ export default function SearchField({
             type="button"
             onClick={onClear}
             aria-label={`Clear ${label.toLowerCase()}`}
-            className="absolute top-1/2 right-1 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink"
+            className="absolute top-1/2 right-1 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted hover:bg-hover hover:text-ink [[data-portal=vendor]_&]:max-sm:right-0 [[data-portal=vendor]_&]:max-sm:size-11"
           >
             <X aria-hidden="true" className="size-4" />
           </button>

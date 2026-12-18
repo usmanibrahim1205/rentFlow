@@ -444,7 +444,7 @@ function KpiRow({ refreshKey }) {
   const reviews = dashboard.data?.counts?.highPriorityMaintenanceReviews;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
       <KpiCard
         icon={CircleDot}
         iconTone={open.data?.pagination?.total > 0 ? 'warning' : 'neutral'}
@@ -624,9 +624,9 @@ function Records({ refreshKey }) {
           items={STATUS_TABS}
           value={status}
           onChange={setStatus}
-          className="min-w-0"
+          className="min-w-0 max-sm:hidden"
         />
-        <div className="flex items-center gap-3 py-2">
+        <div className="flex w-full items-center gap-3 py-2 sm:w-auto">
           <p
             className="hidden text-[0.8125rem] text-muted tabular-nums md:block"
             aria-live="polite"
@@ -673,6 +673,7 @@ function Records({ refreshKey }) {
             columns={columns}
             rows={items}
             minWidth="56rem"
+            stackBelow="lg"
             density="comfortable"
             variant="card"
           />

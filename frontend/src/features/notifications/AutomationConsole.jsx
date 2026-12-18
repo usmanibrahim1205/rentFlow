@@ -213,6 +213,7 @@ export function HealthTab() {
           caption="Provider and workflow reports"
           variant="card"
           minWidth="40rem"
+          stackBelow="lg"
           rows={snapshots.map((s) => ({ id: `${s.kind}:${s.name}`, ...s }))}
           empty="Nothing has reported yet. Reports come from n8n (providers and its workflows)."
           columns={[
@@ -277,6 +278,7 @@ export function SuppressedTab() {
           caption="Suppressed addresses"
           variant="card"
           minWidth="36rem"
+          stackBelow="lg"
           rows={list.data.items}
           empty="No suppressed addresses."
           columns={[
@@ -360,6 +362,7 @@ export function AuditTab() {
           caption="Delivery control changes"
           variant="card"
           minWidth="36rem"
+          stackBelow="lg"
           rows={list.data.items.map((h) => ({ id: String(h.version), ...h }))}
           empty="No changes recorded."
           columns={[
@@ -373,6 +376,7 @@ export function AuditTab() {
           caption="Account security activity"
           variant="card"
           minWidth="40rem"
+          stackBelow="lg"
           rows={list.data.items}
           empty="No account security activity yet."
           columns={[

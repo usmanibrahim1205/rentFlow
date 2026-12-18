@@ -364,6 +364,58 @@
 }
 
 /* Restrained scrollbar for the dark sidebar: thin, no arrows, still scrollable. */
+@utility stack-table {
+  & > table,
+  & > table > tbody {
+    display: block;
+    min-width: 0;
+  }
+  & > table > thead {
+    @apply sr-only;
+  }
+  & > table > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.375rem 1rem;
+  }
+  & > table > tbody > tr > :is(td, th) {
+    display: block;
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: 0.375rem 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  & > table > tbody > tr > td:has(> .table-stack-label) {
+    display: grid;
+    grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  & .table-stack-label {
+    display: block;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+  }
+  & .table-stack-value {
+    display: block;
+    min-width: 0;
+  }
+  & td :where(.truncate, .whitespace-nowrap) {
+    white-space: normal;
+  }
+  @media (width >= 48rem) {
+    & > table > tbody > tr {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.5rem;
+    }
+    & > table > tbody > tr > td:has(> .table-stack-label) {
+      grid-column: auto;
+    }
+  }
+}
+
 @utility scrollbar-subtle {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.16) transparent;
@@ -376,6 +428,84 @@
   &::-webkit-scrollbar-thumb {
     background: rgb(255 255 255 / 0.16);
     border-radius: 999px;
+  }
+}
+
+@media (width < 64rem) {
+  :root:has([data-portal='vendor'] :is(dialog:modal, [data-vendor-chat])) {
+    overflow: hidden;
+  }
+
+  [data-portal='vendor']:has([data-vendor-chat]) {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--rf-vv-top, 0px);
+    height: var(--rf-vv-h, 100dvh);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  [data-portal='vendor']:has([data-vendor-chat])
+    :is([data-vendor-content], #vendor-main, [data-vendor-page]) {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  [data-portal='vendor']:has([data-vendor-chat]) #vendor-main {
+    padding: 0;
+  }
+
+  [data-portal='vendor']:has([data-vendor-chat='messages']) [data-flo-mini] {
+    display: none;
+  }
+
+  [data-portal='vendor'] .rf-dialog[data-placement='center'] {
+    top: calc(var(--rf-vv-top, 0px) + var(--rf-vv-h, 100dvh) / 2);
+    bottom: auto;
+    max-height: calc(var(--rf-vv-h, 100dvh) - 1rem);
+    margin-block: 0;
+    translate: 0 -50%;
+  }
+
+  [data-portal='vendor'] .rf-dialog[data-placement='right'] {
+    top: var(--rf-vv-top, 0px);
+    bottom: auto;
+    height: var(--rf-vv-h, 100dvh);
+  }
+
+  [data-portal='vendor'] .rf-dialog > :is(header, footer) {
+    flex-shrink: 0;
+  }
+
+  [data-portal='vendor'] .rf-dialog > footer {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+@media (width < 48rem) {
+  [data-portal='vendor']
+    :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+    font-size: 1rem;
+  }
+
+  [data-portal='vendor'] .rf-dialog > :is(header, div, footer) {
+    padding-inline: 1rem;
+  }
+
+  [data-portal='vendor'] .rf-dialog [data-dialog-close] {
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+  }
+}
+
+@media (width < 40rem) {
+  :root:has([data-portal='vendor'] [data-flo-mini='open']) {
+    overflow: hidden;
   }
 }
 

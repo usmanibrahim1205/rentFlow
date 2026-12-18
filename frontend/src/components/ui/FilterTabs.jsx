@@ -13,7 +13,7 @@ export default function FilterTabs({ items, value, onChange, label, className = 
     <div
       role="group"
       aria-label={label}
-      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden ${className}`}
+      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden [[data-portal=vendor]_&]:max-sm:flex-wrap ${className}`}
     >
       {items.map((item) => {
         const active = item.value === value;
@@ -23,7 +23,7 @@ export default function FilterTabs({ items, value, onChange, label, className = 
             type="button"
             aria-pressed={active}
             onClick={() => onChange(item.value)}
-            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast) ${
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-(--duration-fast) [[data-portal=vendor]_&]:max-sm:min-h-11 ${
               active
                 ? 'border-primary bg-primary text-on-primary'
                 : 'border-line-strong text-ink-soft hover:border-ink-soft hover:text-ink'

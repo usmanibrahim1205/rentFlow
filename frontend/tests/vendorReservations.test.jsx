@@ -219,14 +219,19 @@ describe('vendor calendar', () => {
     });
     renderApp('/vendor/calendar?from=2099-01-01');
 
-    const confirmed = await screen.findByRole('link', { name: /^RF-ABC234\b/ });
+    const timeline = within(await screen.findByRole('region', { name: 'Unit timeline' }));
+    const confirmed = timeline.getByRole('link', { name: /^RF-ABC234\b/ });
     expect(confirmed.getAttribute('href')).toBe(`/vendor/reservations/${RID}`);
     expect(confirmed.className).toMatch(/bg-ink/);
-    expect(screen.getByRole('link', { name: /^RF-PEND22\b/ }).className).toMatch(/border-dashed/);
+    expect(timeline.getByRole('link', { name: /^RF-PEND22\b/ }).className).toMatch(/border-dashed/);
     // Starts one day into a 14-day range, lasts two days.
     expect(parseFloat(confirmed.style.left)).toBeCloseTo(100 / 14, 3);
     expect(parseFloat(confirmed.style.width)).toBeCloseTo(200 / 14, 3);
-    expect(screen.getByText('In maintenance')).toBeTruthy();
+    const agenda = within(screen.getByRole('list', { name: 'Unit booking agenda' }));
+    expect(agenda.getByRole('link', { name: /^RF-ABC234\b/ }).getAttribute('href')).toBe(
+      `/vendor/reservations/${RID}`,
+    );
+    expect(agenda.getByText('In maintenance')).toBeTruthy();
   });
 });
 
