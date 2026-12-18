@@ -13,7 +13,7 @@ export function messagingApi(portal) {
     messages: (id, query, options) =>
       api.get(`${base}/conversations/${id}/messages`, { ...options, query }),
     send: (id, message) => api.post(`${base}/conversations/${id}/messages`, message),
-    start: (body, options) => api.post(`${base}/conversations`, body, options),
+    start: (body) => api.post(`${base}/conversations`, body),
     read: (id, upToSeq) => api.post(`${base}/conversations/${id}/read`, { upToSeq }),
     report: (id, body) => api.post(`${base}/conversations/${id}/report`, body),
     unread: (options) => api.get(`${base}/messages/unread`, options),

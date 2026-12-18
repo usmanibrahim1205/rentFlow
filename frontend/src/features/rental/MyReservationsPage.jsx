@@ -2,8 +2,8 @@ import { CalendarRange, ChevronRight, Package } from 'lucide-react';
 import Link from '../../components/ui/Link.jsx';
 import { useUrlSearchParams } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
+import SelectField from '../../components/form/SelectField.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
-import FilterTabs from '../../components/ui/FilterTabs.jsx';
 import IconTile from '../../components/ui/IconTile.jsx';
 import LoadError from '../../components/ui/LoadError.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
@@ -52,13 +52,16 @@ export default function MyReservationsPage() {
         description="Every reservation request and rental, newest first."
       />
 
-      <FilterTabs
-        items={FILTERS}
+      <SelectField
+        name="status"
+        options={FILTERS}
         value={status}
-        onChange={(next) => setParams(next === 'all' ? {} : { status: next })}
+        onChange={(event) => {
+          const next = event.target.value;
+          setParams(next === 'all' ? {} : { status: next });
+        }}
         label="Filter by status"
-        wrap
-        className="mt-5"
+        className="mt-5 max-w-64 [&_select]:min-h-11 [&_select]:bg-sf-sidebar [&_select]:text-forest"
       />
 
       <div className="pt-5">

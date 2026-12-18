@@ -669,33 +669,36 @@ describe('Web AI inbox', () => {
 // ---- customer ↔ shop messages ---------------------------------------------------------------------------
 
 describe('Customer Support inbox', () => {
-  it('reuses one general support chat across concurrent starts and delivers replies through Chatwoot', async () => {
+  it('rejects new general support chats and continues delivering replies for existing ones', async () => {
     const customer = await signInAs(app, 'customer', 'General Support Customer');
     const other = await signInAs(app, 'customer', 'Other Support Customer');
     await signInAs(app, 'vendor', 'Support Agent');
+    const context = {
+      kind: 'support',
+      label: 'RentFlow Support — General support',
+      id: customer.user._id,
+    };
     const payload = { context: { kind: 'support' } };
-    const starts = await Promise.all([
-      customer.api.post('/customer/conversations', payload),
-      customer.api.post('/customer/conversations', payload),
-    ]);
-    expect(starts.map(({ status }) => status).sort()).toEqual([200, 201]);
-    const conversation = starts[0].body.conversation;
-    const url = `/customer/conversations/${conversation.id}`;
-    expect(starts[1].body.conversation.id).toBe(conversation.id);
-    expect(conversation).toMatchObject({
-      context: { kind: 'support', label: 'RentFlow Support — General support' },
-      status: 'open',
-      lastSeq: 0,
-      unread: 0,
+    await expectStatus(customer.api.post('/customer/conversations', payload), 422);
+    const conversation = await Conversation.create({
+      customer: customer.user._id,
+      customerName: customer.user.fullName,
+      context,
+      contextKey: `support:${customer.user._id}`,
+      startedBy: 'customer',
+      lastMessageAt: new Date(),
     });
+    const url = `/customer/conversations/${conversation.id}`;
     await expectStatus(other.api.get(url), 404);
-    const list = await expectStatus(customer.api.get('/customer/conversations?kind=support'), 200);
-    expect(list.body.items.map(({ id }) => id)).toEqual([conversation.id]);
+    const empty = await expectStatus(customer.api.get('/customer/conversations'), 200);
+    expect(empty.body.items).toEqual([]);
 
     await expectStatus(
       customer.api.post(`${url}/messages`, { body: 'Can you help me?', clientId: randomUUID() }),
       201,
     );
+    const list = await expectStatus(customer.api.get('/customer/conversations'), 200);
+    expect(list.body.items.map(({ id }) => id)).toEqual([conversation.id]);
     await drain();
     const thread = await threadOf(`msg:${conversation.id}`);
     const remote = fake.state.conversations.get(thread.conversationId);
