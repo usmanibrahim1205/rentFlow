@@ -5,7 +5,7 @@ import { SHOP_KEY } from '../reviews/review.model.js';
  * Batch C: customer ↔ shop messaging. MongoDB is the only message store.
  *
  * A Conversation has exactly one customer, the shop (`shop`, see SHOP_KEY) and one
- * authorized context: an equipment or package inquiry, or one of the customer's rentals.
+ * authorized context: a listing inquiry, one of the customer's rentals, or general support.
  * `{customer, contextKey}` is unique, so the same customer and context always reuse one
  * conversation, even under concurrent starts.
  *
@@ -15,7 +15,8 @@ import { SHOP_KEY } from '../reviews/review.model.js';
  * Messages are never embedded in the conversation (no unbounded arrays).
  */
 
-export const CONTEXT_KINDS = Object.freeze(['equipment', 'package', 'rental']);
+export const CONTEXT_KINDS = Object.freeze(['equipment', 'package', 'rental', 'support']);
+export const GENERAL_SUPPORT_LABEL = 'RentFlow Support — General support';
 export const CONVERSATION_STATUSES = Object.freeze(['open', 'locked']);
 export const MESSAGE_BODY_MAX = 2000;
 export const PREVIEW_MAX = 140;
@@ -30,7 +31,7 @@ const conversationSchema = new mongoose.Schema(
     customerName: { type: String, default: '' },
     context: {
       kind: { type: String, enum: CONTEXT_KINDS, required: true },
-      id: { type: ObjectId, required: true }, // Equipment, RentalPackage or Reservation
+      id: { type: ObjectId, required: true }, // Listing, reservation, or customer for general support
       label: { type: String, default: '' }, // listing name / rental reference
       slug: { type: String, default: null }, // listings
       reference: { type: String, default: null }, // rentals

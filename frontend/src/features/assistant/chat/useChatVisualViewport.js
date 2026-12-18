@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 
-export function useChatVisualViewport(panelRef, active) {
+/** Match the visible screen when the browser pans or resizes around the keyboard. */
+export function useChatVisualViewport(panelRef, active, media = '(max-width: 639px)') {
   useEffect(() => {
     const el = panelRef.current;
     const vv = window.visualViewport;
-    const phone = window.matchMedia?.('(max-width: 639px)');
-    if (!active || !el || !vv || !phone) return undefined;
+    const screen = window.matchMedia?.(media);
+    if (!active || !el || !vv || !screen) return undefined;
     const sync = () => {
-      if (phone.matches) {
+      if (screen.matches) {
         el.style.setProperty('--rf-vv-h', `${Math.round(vv.height)}px`);
         el.style.setProperty('--rf-vv-top', `${Math.round(vv.offsetTop)}px`);
       } else {
@@ -18,13 +19,13 @@ export function useChatVisualViewport(panelRef, active) {
     sync();
     vv.addEventListener('resize', sync);
     vv.addEventListener('scroll', sync);
-    phone.addEventListener?.('change', sync);
+    screen.addEventListener?.('change', sync);
     return () => {
       vv.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', sync);
-      phone.removeEventListener?.('change', sync);
+      screen.removeEventListener?.('change', sync);
       el.style.removeProperty('--rf-vv-h');
       el.style.removeProperty('--rf-vv-top');
     };
-  }, [active, panelRef]);
+  }, [active, media, panelRef]);
 }

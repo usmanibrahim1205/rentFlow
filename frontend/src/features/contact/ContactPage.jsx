@@ -272,6 +272,32 @@ export default function ContactPage() {
               Other ways to reach us
             </h2>
             <ul className="mt-4 space-y-1">
+              {!vendor && (
+                <li>
+                  <Link
+                    {...(status === 'unauthenticated'
+                      ? {
+                          to: '/login',
+                          state: {
+                            from: { pathname: '/account/messages', search: '?start=support' },
+                          },
+                        }
+                      : { to: '/account/messages', search: { start: 'support' } })}
+                    className="group -mx-2 flex items-center gap-4 rounded-xl px-2 py-2.5 transition-colors duration-200 hover:bg-sf-hover"
+                  >
+                    <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-sf-sidebar text-forest">
+                      <MessageCircle aria-hidden="true" strokeWidth={1.75} className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">
+                        Chat with support
+                      </span>
+                      <span className="block text-sm text-ink-soft">Message the RentFlow team</span>
+                    </span>
+                    <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-forest" />
+                  </Link>
+                </li>
+              )}
               {CHANNELS.map(({ icon: Icon, label, badge, value, href, action, external }) => (
                 <li key={label}>
                   <a

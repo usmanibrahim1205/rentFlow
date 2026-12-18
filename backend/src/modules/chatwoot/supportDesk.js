@@ -20,6 +20,7 @@ const CONTEXT_LABEL = {
   equipment: 'rental-inquiry',
   package: 'rental-inquiry',
   rental: 'account-support',
+  support: 'account-support',
 };
 
 export function createSupportDesk({ env, chatwoot, messaging, log = console }) {
@@ -46,7 +47,10 @@ export function createSupportDesk({ env, chatwoot, messaging, log = console }) {
         rentflow_customer: customer?.fullName ?? conversation.customerName ?? '',
       },
       conversationAttributes: {
-        topic: `${context.kind ?? 'message'}: ${context.label ?? ''}`.trim(),
+        topic:
+          context.kind === 'support'
+            ? context.label
+            : `${context.kind ?? 'message'}: ${context.label ?? ''}`.trim(),
         ...(context.reference && { rental: context.reference }),
         ...(context.slug && {
           listing: `${env.APP_BASE_URL}/${context.kind === 'package' ? 'packages' : 'equipment'}/${context.slug}`,
@@ -76,6 +80,14 @@ export function createSupportDesk({ env, chatwoot, messaging, log = console }) {
       text: hidden ? '[Message hidden by moderation]' : message.body,
       subject: msgSubject(conversation, customer),
     });
+    if (fromCustomer && conversation.context.kind === 'support' && message.seq > 1) {
+      await bridge.enqueue({
+        key: `msg-open:${message._id}`,
+        stream: `msg:${conversation._id}`,
+        op: 'status',
+        data: { status: 'open' },
+      });
+    }
   }
 
   async function vendorFor(agent) {

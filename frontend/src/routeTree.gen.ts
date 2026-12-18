@@ -49,6 +49,7 @@ import { Route as VendorStaffPackagesRouteImport } from './routes/vendor/_staff/
 import { Route as VendorStaffReviewsRouteImport } from './routes/vendor/_staff/reviews';
 import { Route as VendorStaffSettingsRouteImport } from './routes/vendor/_staff/settings';
 import { Route as CustomerSignedInAccountIndexRouteImport } from './routes/_customer/_signedIn/account/index';
+import { Route as CustomerSignedInAccountMessagesRouteImport } from './routes/_customer/_signedIn/account/messages';
 import { Route as CustomerSignedInAccountNotificationsRouteImport } from './routes/_customer/_signedIn/account/notifications';
 import { Route as CustomerSignedInAccountReviewsRouteImport } from './routes/_customer/_signedIn/account/reviews';
 import { Route as CustomerSignedInAccountWaitlistRouteImport } from './routes/_customer/_signedIn/account/waitlist';
@@ -274,6 +275,12 @@ const CustomerSignedInAccountIndexRoute =
     path: '/',
     getParentRoute: () => CustomerSignedInAccountRoute,
   } as any);
+const CustomerSignedInAccountMessagesRoute =
+  CustomerSignedInAccountMessagesRouteImport.update({
+    id: '/messages',
+    path: '/messages',
+    getParentRoute: () => CustomerSignedInAccountRoute,
+  } as any);
 const CustomerSignedInAccountNotificationsRoute =
   CustomerSignedInAccountNotificationsRouteImport.update({
     id: '/notifications',
@@ -346,15 +353,15 @@ const VendorStaffSupportReferenceRoute =
   } as any);
 const CustomerSignedInAccountMessagesIndexRoute =
   CustomerSignedInAccountMessagesIndexRouteImport.update({
-    id: '/messages/',
-    path: '/messages/',
-    getParentRoute: () => CustomerSignedInAccountRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => CustomerSignedInAccountMessagesRoute,
   } as any);
 const CustomerSignedInAccountMessagesConversationIdRoute =
   CustomerSignedInAccountMessagesConversationIdRouteImport.update({
-    id: '/messages/$conversationId',
-    path: '/messages/$conversationId',
-    getParentRoute: () => CustomerSignedInAccountRoute,
+    id: '/$conversationId',
+    path: '/$conversationId',
+    getParentRoute: () => CustomerSignedInAccountMessagesRoute,
   } as any);
 const CustomerSignedInAccountRequestsProposalIdRoute =
   CustomerSignedInAccountRequestsProposalIdRouteImport.update({
@@ -454,6 +461,7 @@ export interface FileRoutesByFullPath {
   '/equipment/': typeof CustomerEquipmentIndexRoute;
   '/packages/': typeof CustomerPackagesIndexRoute;
   '/vendor/': typeof VendorStaffIndexRoute;
+  '/account/messages': typeof CustomerSignedInAccountMessagesRouteWithChildren;
   '/account/notifications': typeof CustomerSignedInAccountNotificationsRoute;
   '/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
@@ -582,6 +590,7 @@ export interface FileRoutesById {
   '/_customer/equipment/': typeof CustomerEquipmentIndexRoute;
   '/_customer/packages/': typeof CustomerPackagesIndexRoute;
   '/vendor/_staff/': typeof VendorStaffIndexRoute;
+  '/_customer/_signedIn/account/messages': typeof CustomerSignedInAccountMessagesRouteWithChildren;
   '/_customer/_signedIn/account/notifications': typeof CustomerSignedInAccountNotificationsRoute;
   '/_customer/_signedIn/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/_customer/_signedIn/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
@@ -647,6 +656,7 @@ export interface FileRouteTypes {
     | '/equipment/'
     | '/packages/'
     | '/vendor/'
+    | '/account/messages'
     | '/account/notifications'
     | '/account/reviews'
     | '/account/waitlist'
@@ -774,6 +784,7 @@ export interface FileRouteTypes {
     | '/_customer/equipment/'
     | '/_customer/packages/'
     | '/vendor/_staff/'
+    | '/_customer/_signedIn/account/messages'
     | '/_customer/_signedIn/account/notifications'
     | '/_customer/_signedIn/account/reviews'
     | '/_customer/_signedIn/account/waitlist'
@@ -1089,6 +1100,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerSignedInAccountIndexRouteImport;
       parentRoute: typeof CustomerSignedInAccountRoute;
     };
+    '/_customer/_signedIn/account/messages': {
+      id: '/_customer/_signedIn/account/messages';
+      path: '/messages';
+      fullPath: '/account/messages';
+      preLoaderRoute: typeof CustomerSignedInAccountMessagesRouteImport;
+      parentRoute: typeof CustomerSignedInAccountRoute;
+    };
     '/_customer/_signedIn/account/notifications': {
       id: '/_customer/_signedIn/account/notifications';
       path: '/notifications';
@@ -1175,17 +1193,17 @@ declare module '@tanstack/react-router' {
     };
     '/_customer/_signedIn/account/messages/': {
       id: '/_customer/_signedIn/account/messages/';
-      path: '/messages';
+      path: '/';
       fullPath: '/account/messages/';
       preLoaderRoute: typeof CustomerSignedInAccountMessagesIndexRouteImport;
-      parentRoute: typeof CustomerSignedInAccountRoute;
+      parentRoute: typeof CustomerSignedInAccountMessagesRoute;
     };
     '/_customer/_signedIn/account/messages/$conversationId': {
       id: '/_customer/_signedIn/account/messages/$conversationId';
-      path: '/messages/$conversationId';
+      path: '/$conversationId';
       fullPath: '/account/messages/$conversationId';
       preLoaderRoute: typeof CustomerSignedInAccountMessagesConversationIdRouteImport;
-      parentRoute: typeof CustomerSignedInAccountRoute;
+      parentRoute: typeof CustomerSignedInAccountMessagesRoute;
     };
     '/_customer/_signedIn/account/requests/$proposalId': {
       id: '/_customer/_signedIn/account/requests/$proposalId';
@@ -1260,39 +1278,54 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface CustomerSignedInAccountMessagesRouteChildren {
+  CustomerSignedInAccountMessagesConversationIdRoute: typeof CustomerSignedInAccountMessagesConversationIdRoute;
+  CustomerSignedInAccountMessagesIndexRoute: typeof CustomerSignedInAccountMessagesIndexRoute;
+}
+
+const CustomerSignedInAccountMessagesRouteChildren: CustomerSignedInAccountMessagesRouteChildren =
+  {
+    CustomerSignedInAccountMessagesConversationIdRoute:
+      CustomerSignedInAccountMessagesConversationIdRoute,
+    CustomerSignedInAccountMessagesIndexRoute:
+      CustomerSignedInAccountMessagesIndexRoute,
+  };
+
+const CustomerSignedInAccountMessagesRouteWithChildren =
+  CustomerSignedInAccountMessagesRoute._addFileChildren(
+    CustomerSignedInAccountMessagesRouteChildren,
+  );
+
 interface CustomerSignedInAccountRouteChildren {
+  CustomerSignedInAccountMessagesRoute: typeof CustomerSignedInAccountMessagesRouteWithChildren;
   CustomerSignedInAccountNotificationsRoute: typeof CustomerSignedInAccountNotificationsRoute;
   CustomerSignedInAccountReviewsRoute: typeof CustomerSignedInAccountReviewsRoute;
   CustomerSignedInAccountWaitlistRoute: typeof CustomerSignedInAccountWaitlistRoute;
   CustomerSignedInAccountWishlistRoute: typeof CustomerSignedInAccountWishlistRoute;
   CustomerSignedInAccountIndexRoute: typeof CustomerSignedInAccountIndexRoute;
-  CustomerSignedInAccountMessagesConversationIdRoute: typeof CustomerSignedInAccountMessagesConversationIdRoute;
   CustomerSignedInAccountRequestsProposalIdRoute: typeof CustomerSignedInAccountRequestsProposalIdRoute;
   CustomerSignedInAccountReservationsReferenceRoute: typeof CustomerSignedInAccountReservationsReferenceRoute;
   CustomerSignedInAccountSupportReferenceRoute: typeof CustomerSignedInAccountSupportReferenceRoute;
-  CustomerSignedInAccountMessagesIndexRoute: typeof CustomerSignedInAccountMessagesIndexRoute;
   CustomerSignedInAccountReservationsIndexRoute: typeof CustomerSignedInAccountReservationsIndexRoute;
   CustomerSignedInAccountSupportIndexRoute: typeof CustomerSignedInAccountSupportIndexRoute;
 }
 
 const CustomerSignedInAccountRouteChildren: CustomerSignedInAccountRouteChildren =
   {
+    CustomerSignedInAccountMessagesRoute:
+      CustomerSignedInAccountMessagesRouteWithChildren,
     CustomerSignedInAccountNotificationsRoute:
       CustomerSignedInAccountNotificationsRoute,
     CustomerSignedInAccountReviewsRoute: CustomerSignedInAccountReviewsRoute,
     CustomerSignedInAccountWaitlistRoute: CustomerSignedInAccountWaitlistRoute,
     CustomerSignedInAccountWishlistRoute: CustomerSignedInAccountWishlistRoute,
     CustomerSignedInAccountIndexRoute: CustomerSignedInAccountIndexRoute,
-    CustomerSignedInAccountMessagesConversationIdRoute:
-      CustomerSignedInAccountMessagesConversationIdRoute,
     CustomerSignedInAccountRequestsProposalIdRoute:
       CustomerSignedInAccountRequestsProposalIdRoute,
     CustomerSignedInAccountReservationsReferenceRoute:
       CustomerSignedInAccountReservationsReferenceRoute,
     CustomerSignedInAccountSupportReferenceRoute:
       CustomerSignedInAccountSupportReferenceRoute,
-    CustomerSignedInAccountMessagesIndexRoute:
-      CustomerSignedInAccountMessagesIndexRoute,
     CustomerSignedInAccountReservationsIndexRoute:
       CustomerSignedInAccountReservationsIndexRoute,
     CustomerSignedInAccountSupportIndexRoute:
