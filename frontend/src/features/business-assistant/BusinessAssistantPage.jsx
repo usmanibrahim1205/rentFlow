@@ -24,7 +24,7 @@ import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import { linkTo } from '../../lib/routing.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantAvatar from '../assistant/AssistantAvatar.jsx';
-import { useChatVisualViewport } from '../assistant/chat/useChatVisualViewport.js';
+import { useVisualViewport } from '../../lib/useVisualViewport.js';
 import {
   canRetry,
   friendlyError,
@@ -377,7 +377,7 @@ function Composer({ onSend, disabled, busy, maxChars, draft }) {
   useEffect(() => {
     if (!draft) return;
     const el = ref.current;
-    el?.focus();
+    el?.focus({ preventScroll: true });
     el?.setSelectionRange(draft.text.length, draft.text.length);
   }, [draft]);
   useLayoutEffect(() => {
@@ -420,13 +420,13 @@ function Composer({ onSend, disabled, busy, maxChars, draft }) {
             ? 'Flo for Business is not available right now'
             : 'Ask about revenue, rentals, equipment or customers…'
         }
-        className="max-h-44 min-h-10 flex-1 resize-none bg-transparent py-2 text-[0.9375rem] leading-6 text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed"
+        className="max-h-44 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2 text-[0.9375rem] leading-6 text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed max-sm:max-h-[min(8rem,25dvh)]"
       />
       <button
         type="submit"
         disabled={disabled || busy || !text.trim()}
         aria-label="Send"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-forest text-ivory transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:bg-sunken disabled:text-muted motion-reduce:transition-none"
+        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-forest text-ivory transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest disabled:bg-sunken disabled:text-muted motion-reduce:transition-none max-sm:size-11"
       >
         <ArrowUp aria-hidden="true" className="size-4.5" />
       </button>
@@ -465,8 +465,9 @@ export default function BusinessAssistantPage() {
   const [draft, setDraft] = useState(null);
   const [composerVersion, setComposerVersion] = useState(0);
   const panel = useRef(null);
-  useChatVisualViewport(panel, open && !full);
+  useVisualViewport(panel, open && !full, '(max-width: 1023px)');
   const scroller = useRef(null);
+  const followEnd = useRef(true);
   const launcher = useRef(null);
   const heading = useRef(null);
 
@@ -557,6 +558,16 @@ export default function BusinessAssistantPage() {
       });
   }, [messages.length, outgoing.pending, outgoing.failure, visible, full]);
 
+  useEffect(() => {
+    const el = scroller.current;
+    if (!visible || !el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (followEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible]);
+
   const select = (id) => {
     if (outgoing.pending) return;
     outgoing.reset();
@@ -595,6 +606,7 @@ export default function BusinessAssistantPage() {
           aria-label="Open Flo for Business"
           aria-controls="flo-business-panel"
           aria-expanded={false}
+          data-flo-mini
           onClick={() => setOpen(true)}
           className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 inline-flex size-14 items-center justify-center rounded-full bg-forest shadow-lg hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
         >
@@ -605,11 +617,13 @@ export default function BusinessAssistantPage() {
         id="flo-business-panel"
         ref={panel}
         hidden={!visible}
+        data-vendor-chat={full ? 'flo' : undefined}
+        data-flo-mini={full ? undefined : open ? 'open' : 'closed'}
         className={
           full
-            ? '-mx-4 -mb-12 flex h-[calc(100dvh-4rem)] min-h-[32rem] bg-sf-canvas sm:-mx-6 lg:-mx-8'
+            ? 'flex bg-sf-canvas max-lg:min-h-0 max-lg:flex-1 lg:-mx-8 lg:-mb-12 lg:h-[calc(100dvh-4rem)] lg:min-h-[32rem]'
             : open
-              ? 'fixed inset-x-0 bottom-[max(0px,calc(100dvh-var(--rf-vv-h,100dvh)-var(--rf-vv-top,0px)))] z-40 flex h-[min(42rem,calc(var(--rf-vv-h,100dvh)-4rem))] overflow-hidden border border-line bg-sf-canvas shadow-xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[min(29rem,calc(100vw-2.5rem))] sm:max-h-[calc(100dvh-6rem)] sm:rounded-2xl'
+              ? 'fixed inset-x-0 bottom-[max(0px,calc(100dvh-var(--rf-vv-h,100dvh)-var(--rf-vv-top,0px)))] z-40 flex overflow-hidden border border-line bg-sf-canvas shadow-xl max-sm:h-[var(--rf-vv-h,100dvh)] sm:inset-x-auto sm:right-5 sm:bottom-[max(1.25rem,calc(100dvh-var(--rf-vv-h,100dvh)-var(--rf-vv-top,0px)))] sm:h-[min(42rem,calc(var(--rf-vv-h,100dvh)-4rem))] sm:w-[min(29rem,calc(100vw-2.5rem))] sm:max-h-[calc(100dvh-6rem)] sm:rounded-2xl'
               : 'hidden'
         }
       >
@@ -707,7 +721,14 @@ export default function BusinessAssistantPage() {
             )}
           </header>
 
-          <div ref={scroller} className="scrollbar-subtle relative min-h-0 flex-1 overflow-y-auto">
+          <div
+            ref={scroller}
+            className="scrollbar-subtle relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              followEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+            }}
+          >
             <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
               {!enabled && (
                 <p
@@ -816,7 +837,7 @@ export default function BusinessAssistantPage() {
                   </span>
                   <button
                     type="button"
-                    className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 hover:bg-sf-tint focus-visible:outline-2 focus-visible:outline-forest"
+                    className="shrink-0 rounded-full border border-line bg-surface px-2.5 py-1 hover:bg-sf-tint focus-visible:outline-2 focus-visible:outline-forest max-sm:min-h-9"
                     onClick={() => setContextEnabled((enabled) => !enabled)}
                   >
                     {contextEnabled ? 'Clear context' : 'Use this page'}
@@ -832,7 +853,7 @@ export default function BusinessAssistantPage() {
                 draft={draft}
               />
               {full && (
-                <p className="mt-2 px-4 text-center text-[0.6875rem] text-muted">
+                <p className="mt-2 px-1 text-center text-[0.6875rem] text-muted sm:px-4">
                   Changes happen only when you confirm a card. Check important figures on the
                   analytics and reservation pages.
                 </p>

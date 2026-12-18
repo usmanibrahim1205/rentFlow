@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -30,20 +31,35 @@ import { dateLabel } from './format.js';
 const [S1, S2, , S4] = CHART_SERIES;
 const chartMargin = { top: 4, right: 8, left: 0, bottom: 0 };
 const compact = (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : v);
+const compactLegend = {
+  ...legendProps,
+  wrapperStyle: { ...legendProps.wrapperStyle, fontSize: 11 },
+};
 
 export function FinancialTrendChart({ data }) {
+  const [narrow, setNarrow] = useState(false);
   return (
-    <ResponsiveContainer>
+    <ResponsiveContainer onResize={(width) => setNarrow(width < 360)}>
       <BarChart data={data} margin={chartMargin} accessibilityLayer={false}>
         <CartesianGrid {...gridProps} />
-        <XAxis dataKey="date" {...axisProps} tickFormatter={(d) => dateLabel(d)} minTickGap={12} />
-        <YAxis {...axisProps} width={44} tickFormatter={compact} domain={[0, 'auto']} />
+        <XAxis
+          dataKey="date"
+          {...axisProps}
+          tickFormatter={(d) => dateLabel(d)}
+          minTickGap={narrow ? 20 : 12}
+        />
+        <YAxis
+          {...axisProps}
+          width={narrow ? 36 : 44}
+          tickFormatter={compact}
+          domain={[0, 'auto']}
+        />
         <Tooltip
           {...tooltipProps}
           formatter={(value) => formatPKR(value)}
           labelFormatter={(d) => dateLabel(d, true)}
         />
-        <Legend {...legendProps} />
+        <Legend {...(narrow ? compactLegend : legendProps)} />
         <Bar
           dataKey="chargesAssessed"
           name="Charges assessed (PKR)"
@@ -90,14 +106,29 @@ export function ReservationsTrendChart({ data }) {
 }
 
 export function UtilizationChart({ data }) {
+  const [narrow, setNarrow] = useState(false);
   return (
-    <ResponsiveContainer>
+    <ResponsiveContainer onResize={(width) => setNarrow(width < 360)}>
       <BarChart data={data} layout="vertical" margin={chartMargin} accessibilityLayer={false}>
         <CartesianGrid {...gridProps} vertical horizontal={false} />
-        <XAxis type="number" domain={[0, 100]} unit="%" {...axisProps} />
-        <YAxis type="category" dataKey="name" width={96} {...axisProps} />
+        <XAxis
+          type="number"
+          domain={[0, 100]}
+          ticks={narrow ? [0, 25, 50, 75, 100] : undefined}
+          unit="%"
+          {...axisProps}
+        />
+        <YAxis
+          type="category"
+          dataKey="name"
+          width={narrow ? 80 : 96}
+          tickFormatter={
+            narrow ? (name) => (name.length > 11 ? `${name.slice(0, 10)}…` : name) : undefined
+          }
+          {...axisProps}
+        />
         <Tooltip {...tooltipProps} formatter={(x) => (x === null ? '—' : `${x}%`)} />
-        <Legend {...legendProps} />
+        <Legend {...(narrow ? compactLegend : legendProps)} />
         <Bar
           dataKey="utilization"
           name="Utilization"

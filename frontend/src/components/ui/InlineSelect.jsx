@@ -21,7 +21,7 @@ export default function InlineSelect({
 }) {
   const lead = Icon ? '2.25rem' : '0.75rem';
   return (
-    <span className={`relative inline-flex ${className}`}>
+    <span className={`relative inline-flex min-w-0 ${className}`}>
       {Icon && (
         <Icon
           aria-hidden="true"
@@ -43,7 +43,7 @@ export default function InlineSelect({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         style={prefix ? { paddingLeft: `calc(${lead} + ${prefix.length + 1.25}ch)` } : undefined}
-        className={`${controlStyles} min-h-9 w-full min-w-0 cursor-pointer appearance-none truncate py-1.5 pr-9 font-medium ${
+        className={`${controlStyles} min-h-9 w-full min-w-0 cursor-pointer appearance-none truncate py-1.5 pr-9 font-medium max-sm:min-h-11 ${
           Icon ? 'pl-9' : ''
         }`}
       >

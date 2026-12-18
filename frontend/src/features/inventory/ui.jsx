@@ -109,7 +109,7 @@ export function KeyValueList({ items, className = '' }) {
                 {note && <span className="block text-xs text-muted">{note}</span>}
               </span>
             </dt>
-            <dd className="font-medium break-words text-ink sm:text-right">{value}</dd>
+            <dd className="min-w-0 font-medium wrap-anywhere text-ink sm:text-right">{value}</dd>
           </div>
         );
       })}

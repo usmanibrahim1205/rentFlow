@@ -265,11 +265,17 @@ export default function InventoryListPage() {
                 if (query.search) update({ search: '' });
               }}
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="max-sm:min-h-11">
               Search
             </Button>
           </form>
-          <Button variant="ghost" icon={RotateCcw} onClick={reset} disabled={!filtered}>
+          <Button
+            variant="ghost"
+            icon={RotateCcw}
+            onClick={reset}
+            disabled={!filtered}
+            className="max-sm:min-h-11"
+          >
             Reset filters
           </Button>
         </div>
@@ -367,6 +373,7 @@ export default function InventoryListPage() {
                 <DataTable
                   caption="Equipment"
                   minWidth="52rem"
+                  stackBelow="lg"
                   rows={items}
                   columns={COLUMNS}
                   variant="card"

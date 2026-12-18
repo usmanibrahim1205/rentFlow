@@ -55,7 +55,7 @@ export default function Metric({ label, value, hint, to, tone = 'default', icon,
         />
       )}
       <dd
-        className={`mt-2 text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] break-words tabular-nums ${t.value}`}
+        className={`mt-2 text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] wrap-anywhere tabular-nums max-sm:text-lg max-sm:leading-snug ${t.value}`}
         data-testid={testId}
       >
         {to ? (

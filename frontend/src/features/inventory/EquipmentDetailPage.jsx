@@ -518,6 +518,7 @@ function UnitsPanel({ equipment, units }) {
             <DataTable
               caption="Physical units"
               minWidth="46rem"
+              stackBelow="lg"
               rows={list}
               columns={UNIT_COLUMNS}
               variant="card"

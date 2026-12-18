@@ -753,17 +753,26 @@ export default function MessagesPage({ portal }) {
   });
 
   return (
-    <div className={portal === 'vendor' ? '' : 'flex min-h-0 flex-1 flex-col'}>
+    <div
+      data-vendor-chat={portal === 'vendor' ? 'messages' : undefined}
+      className={
+        portal === 'vendor'
+          ? 'max-lg:flex max-lg:min-h-0 max-lg:flex-1 max-lg:flex-col'
+          : 'flex min-h-0 flex-1 flex-col'
+      }
+    >
       {portal === 'vendor' && (
-        <WorkspaceHeader
-          title="Messages"
-          description="Customer questions and support conversations. Replies are sent as the shop."
-        />
+        <div className="max-lg:sr-only">
+          <WorkspaceHeader
+            title="Messages"
+            description="Customer questions and support conversations. Replies are sent as the shop."
+          />
+        </div>
       )}
       <div
         className={`grid overflow-hidden bg-surface md:grid-cols-[minmax(17rem,28%)_minmax(0,1fr)] ${
           portal === 'vendor'
-            ? 'mt-5 h-[min(72vh,44rem)] min-h-[26rem] rounded-lg border border-line'
+            ? 'max-lg:min-h-0 max-lg:flex-1 lg:mt-5 lg:h-[min(72vh,44rem)] lg:min-h-[26rem] lg:rounded-lg lg:border lg:border-line'
             : 'min-h-0 flex-1'
         }`}
       >

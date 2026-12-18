@@ -40,14 +40,14 @@ export default function KpiCard({
 }) {
   const accent = ACCENTS[iconTone];
   const body = (
-    <div className="flex h-full items-start gap-3 p-4 2xl:gap-3.5 2xl:p-5">
+    <div className="flex h-full items-start gap-3 p-4 max-sm:flex-col max-sm:gap-2 max-sm:p-3 2xl:gap-3.5 2xl:p-5">
       <IconTile icon={icon} tone={iconTone} size="sm" className="2xl:size-10 2xl:rounded-full" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:w-full">
         <p className="text-[0.8125rem] leading-5 font-medium text-ink-soft">{label}</p>
         {loading ? (
           <>
-            <Skeleton className="mt-2 h-7 w-24" />
-            <Skeleton className="mt-2.5 h-3.5 w-32" />
+            <Skeleton className="mt-2 h-7 w-24 max-w-full" />
+            <Skeleton className="mt-2.5 h-3.5 w-32 max-w-full" />
           </>
         ) : (
           <>
@@ -56,7 +56,7 @@ export default function KpiCard({
               title={
                 typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
               }
-              className={`mt-1 truncate text-[1.625rem] leading-9 font-semibold tracking-[-0.02em] tabular-nums 2xl:text-[1.875rem] ${
+              className={`mt-1 text-[1.625rem] leading-9 font-semibold tracking-[-0.02em] tabular-nums max-sm:text-xl max-sm:leading-tight max-sm:wrap-anywhere sm:truncate 2xl:text-[1.875rem] ${
                 accent?.value ?? 'text-ink'
               }`}
             >

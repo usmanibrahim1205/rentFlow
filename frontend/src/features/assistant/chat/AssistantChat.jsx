@@ -16,7 +16,7 @@ import Link from '../../../components/ui/Link.jsx';
 import { returnLocation } from '../../../lib/routing.js';
 import AssistantAvatar from '../AssistantAvatar.jsx';
 import { AssistantMessage, HandoffNotice, ThinkingRow, UserBubble } from '../MessageParts.jsx';
-import { useChatVisualViewport } from './useChatVisualViewport.js';
+import { useVisualViewport } from '../../../lib/useVisualViewport.js';
 import { useAssistantChat } from './AssistantChatContext.js';
 import { canRetry, friendlyError } from './useOutgoingMessage.js';
 
@@ -213,7 +213,7 @@ export default function AssistantChat() {
   // composer rides up with it instead of hiding underneath. Android resizes the
   // layout viewport itself (interactive-widget=resizes-content, customer route).
   const everOpened = chat?.everOpened ?? false;
-  useChatVisualViewport(panel, open && show && everOpened);
+  useVisualViewport(panel, open && show && everOpened);
 
   // Focus the composer when asked (opening, a starter, a new conversation).
   const focusToken = chat?.focusToken ?? 0;
