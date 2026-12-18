@@ -1,10 +1,12 @@
-import { ChevronDown, LayoutGrid, LayoutList, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { useUrlSearchParams, returnLocation } from '../../lib/routing.js';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import SearchField from '../../components/form/SearchField.jsx';
+import CatalogueToolbar from '../../components/storefront/CatalogueToolbar.jsx';
+import ViewToggle from '../../components/storefront/ViewToggle.jsx';
 import CatalogueBanner from '../../components/storefront/CatalogueBanner.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Dialog from '../../components/ui/Dialog.jsx';
@@ -47,41 +49,6 @@ function EquipmentBanner({ saved, category }) {
         </p>
       </div>
     </CatalogueBanner>
-  );
-}
-
-function ViewToggle({ view, onChange }) {
-  const button = (active) =>
-    `inline-flex h-9 w-8 items-center justify-center sm:w-10 transition-colors [&_svg]:size-4 ${
-      active ? 'bg-forest text-ivory' : 'text-muted hover:bg-sf-hover hover:text-ink'
-    }`;
-  return (
-    <div
-      role="group"
-      aria-label="Layout"
-      className="inline-flex shrink-0 items-center overflow-hidden rounded-xl border border-linen bg-sf-canvas"
-    >
-      <button
-        type="button"
-        aria-pressed={view !== 'list'}
-        aria-label="Grid view"
-        title="Grid view"
-        className={button(view !== 'list')}
-        onClick={() => onChange('')}
-      >
-        <LayoutGrid aria-hidden="true" strokeWidth={1.8} />
-      </button>
-      <button
-        type="button"
-        aria-pressed={view === 'list'}
-        aria-label="List view"
-        title="List view"
-        className={button(view === 'list')}
-        onClick={() => onChange('list')}
-      >
-        <LayoutList aria-hidden="true" strokeWidth={1.8} />
-      </button>
-    </div>
   );
 }
 
@@ -196,7 +163,7 @@ function CatalogueSearch({ search, onSearch }) {
     <form
       role="search"
       aria-label="Catalogue"
-      className="relative order-first w-full min-w-0 lg:order-none lg:max-w-lg lg:flex-1"
+      className="relative w-full min-w-0"
       onSubmit={(event) => {
         event.preventDefault();
         onSearch(text.trim());
@@ -301,59 +268,60 @@ export default function CatalogPage() {
           </StickyFilters>
 
           <section aria-label="Equipment results" className="min-w-0">
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[1.125rem] border border-linen bg-porcelain/65 p-2.5 shadow-card sm:px-4">
-              <p
-                aria-live="polite"
-                className="min-w-0 text-sm font-extrabold text-ink tabular-nums"
-              >
-                {total !== undefined && `${total} item${total === 1 ? '' : 's'} found`}
-              </p>
-              {!query.saved && (
-                <CatalogueSearch
-                  key={query.search}
-                  search={query.search}
-                  onSearch={(search) => update({ search })}
-                />
-              )}
-              <div className="flex shrink-0 items-center gap-2 max-[399px]:w-full max-sm:flex-wrap lg:gap-3">
-                <Button
-                  variant="secondary"
-                  icon={SlidersHorizontal}
-                  className="min-h-10 rounded-full border-linen bg-porcelain max-[399px]:px-2.5 lg:hidden"
-                  aria-haspopup="dialog"
-                  onClick={() => setFiltersOpen(true)}
-                >
-                  Filters{activeFilters > 0 && ` (${activeFilters})`}
-                </Button>
-                {!query.saved && (
-                  <div className="relative">
-                    <label htmlFor="catalog-sort" className="sr-only">
-                      Sort
-                    </label>
-                    <select
-                      id="catalog-sort"
-                      className="min-h-10 w-[8rem] appearance-none rounded-full border border-transparent bg-porcelain pr-6 pl-3 text-xs font-bold text-ink hover:border-linen sm:w-[10.25rem] sm:text-sm xl:w-[11.5rem]"
-                      value={query.sort}
-                      onChange={(event) => update({ sort: event.target.value })}
-                    >
-                      {SORTS.map(([value, label]) => (
-                        <option key={value} value={value}>
-                          Sort by: {label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink"
-                    />
-                  </div>
-                )}
+            <CatalogueToolbar
+              count={total !== undefined && `${total} item${total === 1 ? '' : 's'} found`}
+              search={
+                !query.saved && (
+                  <CatalogueSearch
+                    key={query.search}
+                    search={query.search}
+                    onSearch={(search) => update({ search })}
+                  />
+                )
+              }
+              view={
                 <ViewToggle
                   view={view}
                   onChange={(next) => update({ view: next, page: query.page })}
                 />
-              </div>
-            </div>
+              }
+            >
+              <Button
+                variant="secondary"
+                icon={SlidersHorizontal}
+                className="min-h-10 rounded-full border-linen bg-porcelain max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-xs lg:hidden"
+                aria-haspopup="dialog"
+                onClick={() => setFiltersOpen(true)}
+              >
+                Filters{activeFilters > 0 && ` (${activeFilters})`}
+              </Button>
+              {!query.saved && (
+                <div className="relative flex-1 lg:flex-none">
+                  <label
+                    htmlFor="catalog-sort"
+                    className="pointer-events-none absolute top-1 left-3 text-[0.625rem] font-medium text-muted lg:sr-only"
+                  >
+                    Sort by
+                  </label>
+                  <select
+                    id="catalog-sort"
+                    className="min-h-10 w-full appearance-none max-lg:pt-3.5 rounded-full border border-transparent bg-porcelain pr-7 pl-3 text-xs font-bold text-ink hover:border-linen sm:text-sm lg:w-[10.25rem] lg:pr-6 lg:pl-3 xl:w-[11.5rem]"
+                    value={query.sort}
+                    onChange={(event) => update({ sort: event.target.value })}
+                  >
+                    {SORTS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {compact ? label : `Sort by: ${label}`}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink"
+                  />
+                </div>
+              )}
+            </CatalogueToolbar>
 
             {query.saved ? (
               <SavedItems view={view} wishlist={wishlist} />

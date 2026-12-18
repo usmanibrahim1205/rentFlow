@@ -12,17 +12,20 @@ import { packageCategories } from './packageCategories.js';
  * items, and the summed daily rate and deposits exactly as the API reports
  * them (no invented discounts). The whole card links to the package.
  */
-export default function PackageTile({ pkg, as: Heading = 'h2', priority = false }) {
+export default function PackageTile({ pkg, as: Heading = 'h2', priority = false, view = 'grid' }) {
+  const list = view === 'list';
   const pictures = pkg.components.filter((c) => c.equipment.primaryImage).slice(0, 3);
   const categories = packageCategories(pkg);
   const unitCount = pkg.components.reduce((sum, c) => sum + c.quantity, 0);
   const [lead, ...rest] = pictures;
 
   return (
-    <li className="sf-press group relative flex flex-col rounded-2xl border border-linen bg-sf-card p-2 transition-[border-color,box-shadow] duration-300 sf-ease hover:border-sf-line-hover hover:shadow-card-hover">
+    <li
+      className={`sf-press group relative flex rounded-2xl border border-linen bg-sf-card p-2 transition-[border-color,box-shadow] duration-300 sf-ease hover:border-sf-line-hover hover:shadow-card-hover ${list ? 'items-start gap-2' : 'flex-col'}`}
+    >
       <div
         aria-hidden="true"
-        className={`grid aspect-[16/9] gap-1 overflow-hidden rounded-xl ${rest.length ? 'grid-cols-[2fr_1fr]' : ''}`}
+        className={`grid gap-1 overflow-hidden rounded-xl ${list ? 'aspect-square w-1/3 shrink-0' : 'aspect-[16/9]'} ${rest.length && !list ? 'grid-cols-[2fr_1fr]' : ''}`}
       >
         <ProductImage
           image={lead?.equipment.primaryImage ?? null}
@@ -33,7 +36,7 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
           sizes="(min-width: 1024px) 22vw, (min-width: 640px) 33vw, 66vw"
           className="bg-sf-well [&_img]:p-[5%] [&_img]:transition-transform [&_img]:duration-500 group-hover:[&_img]:scale-[1.04]"
         />
-        {rest.length > 0 && (
+        {!list && rest.length > 0 && (
           <div className={`grid min-h-0 gap-1 ${rest.length > 1 ? 'grid-rows-2' : ''}`}>
             {rest.map((c) => (
               <ProductImage
@@ -54,9 +57,9 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
         kind="package"
         slug={pkg.slug}
         name={pkg.name}
-        className="absolute top-3.5 right-3.5"
+        className={`absolute top-3.5 ${list ? 'left-3.5' : 'right-3.5'}`}
       />
-      <div className="flex flex-1 flex-col px-2 pt-3 pb-1.5">
+      <div className={`flex min-w-0 flex-1 flex-col px-2 pb-1.5 ${list ? 'pt-1' : 'pt-3'}`}>
         <p className="text-[0.6875rem] font-medium text-muted">
           {pkg.components.length} product{pkg.components.length === 1 ? '' : 's'} · {unitCount} item
           {unitCount === 1 ? '' : 's'}
@@ -108,7 +111,7 @@ export default function PackageTile({ pkg, as: Heading = 'h2', priority = false 
           </dl>
           <span
             aria-hidden="true"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-sf-lime text-forest transition-[background-color,transform] duration-300 group-hover:translate-x-0.5 group-hover:bg-sf-lime-hover"
+            className={`${list ? 'hidden' : 'inline-flex'} size-8 shrink-0 items-center justify-center rounded-full bg-sf-lime text-forest transition-[background-color,transform] duration-300 group-hover:translate-x-0.5 group-hover:bg-sf-lime-hover`}
           >
             <ArrowRight strokeWidth={2} className="size-4" />
           </span>

@@ -6,7 +6,7 @@ import { categoryCover } from './assets.js';
 import EditorialImage from './EditorialImage.jsx';
 import ImageFallback from './ImageFallback.jsx';
 
-const COVER_SIZES = '(min-width: 1024px) 19vw, (min-width: 640px) 26vw, 44vw';
+const COVER_SIZES = '(min-width: 1024px) 19vw, 50vw';
 
 /** The category's own cover (set by the vendor catalogue, served from image storage). */
 function StoredCover({ image }) {

@@ -9,7 +9,7 @@ const linkClass = ({ isActive }) =>
     isActive ? 'bg-forest text-ivory' : 'text-ink hover:bg-sf-hover'
   }`;
 
-export default function MobileNav({ primary }) {
+export default function MobileNav({ primary, account }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const button = useRef(null);
@@ -76,25 +76,52 @@ export default function MobileNav({ primary }) {
                 <X aria-hidden="true" strokeWidth={1.75} className="size-5" />
               </button>
             </div>
-            <nav
-              aria-label="Mobile"
-              className="flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8"
-            >
-              <ul className="space-y-1">
-                {primary.map(({ to, label }, index) => (
-                  <li key={to} className="sf-drawer-item" style={{ '--i': index }}>
-                    <Link to={to} {...navLinkProps(linkClass, { end: to === '/' })} onClick={close}>
-                      {label}
-                      <ArrowRight
-                        aria-hidden="true"
-                        strokeWidth={1.75}
-                        className="sf-arrow size-5"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8">
+              <nav aria-label="Mobile">
+                <ul className="space-y-1">
+                  {primary.map(({ to, label }, index) => (
+                    <li key={to} className="sf-drawer-item" style={{ '--i': index }}>
+                      <Link
+                        to={to}
+                        {...navLinkProps(linkClass, { end: to === '/' })}
+                        onClick={close}
+                      >
+                        {label}
+                        <ArrowRight
+                          aria-hidden="true"
+                          strokeWidth={1.75}
+                          className="sf-arrow size-5"
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <nav aria-label="Account" className="mt-4 border-t border-linen pt-4">
+                <ul className="space-y-1">
+                  {account.map(({ to, label, onSelect }) => (
+                    <li key={label}>
+                      {to ? (
+                        <Link to={to} {...navLinkProps(linkClass, { end: true })} onClick={close}>
+                          {label}
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`${linkClass({})} w-full`}
+                          onClick={() => {
+                            close();
+                            onSelect();
+                          }}
+                        >
+                          {label}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </div>
           </>
         )}
       </dialog>
