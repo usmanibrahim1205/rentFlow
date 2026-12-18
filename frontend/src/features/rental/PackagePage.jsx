@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronRight, CircleCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
@@ -10,6 +10,7 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import { useToast } from '../../components/ui/toast.js';
 import { formatPKR } from '../../lib/format.js';
 import { checkPeriod } from '../../lib/time.js';
+import { useMediaQuery } from '../../lib/useMediaQuery.js';
 import { useResource } from '../../lib/useResource.js';
 import NotFoundPage from '../../pages/NotFoundPage.jsx';
 import { categoryIcon } from '../catalog/categoryIcons.js';
@@ -23,6 +24,7 @@ import ShopCard from '../reviews/ShopCard.jsx';
 import { useRecordView } from '../browsing/useRecentlyViewed.js';
 import JoinWaitlistButton from '../notifications/JoinWaitlistButton.jsx';
 import AvailabilityCalendar from './AvailabilityCalendar.jsx';
+import MobileRentBar from './MobileRentBar.jsx';
 import PeriodPicker from './PeriodPicker.jsx';
 import QuoteSummary, { AvailabilityLine } from './QuoteSummary.jsx';
 import { rentalApi } from './rental.api.js';
@@ -205,6 +207,8 @@ export default function PackagePage() {
     (signal) => rentalApi.package(slug, { signal }).then((r) => r.package),
     `package:${slug}`,
   );
+  const rentRef = useRef(null);
+  const compact = useMediaQuery('(max-width: 63.999rem)');
   useRecordView('package', resource.data?.slug, resource.status === 'success');
 
   if (resource.status === 'loading') return <LoadingState label="Loading package" />;
@@ -296,7 +300,7 @@ export default function PackagePage() {
             The daily price is the sum of the items — no bundle pricing.
           </p>
 
-          <div className="mt-5 border-t border-linen pt-5">
+          <div ref={rentRef} className="mt-5 scroll-mt-20 border-t border-linen pt-5">
             <PackageRentPanel pkg={pkg} />
           </div>
           <div className="mt-5">
@@ -352,6 +356,7 @@ export default function PackagePage() {
         exclude={{ kind: 'package', slug: pkg.slug }}
         className="mt-10 border-t border-linen pt-8"
       />
+      {compact && <MobileRentBar target={rentRef} price={formatPKR(pkg.pricing.dailyRateTotal)} />}
     </article>
   );
 }

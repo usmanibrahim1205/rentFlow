@@ -4,6 +4,8 @@ import desktopBanner from '../../assets/storefront/packages-banner-desktop.webp'
 import mobileBanner from '../../assets/storefront/packages-banner-mobile.webp';
 import { Skeleton } from '../../components/feedback/LoadingState.jsx';
 import SearchField from '../../components/form/SearchField.jsx';
+import CatalogueToolbar from '../../components/storefront/CatalogueToolbar.jsx';
+import ViewToggle from '../../components/storefront/ViewToggle.jsx';
 import CatalogueBanner from '../../components/storefront/CatalogueBanner.jsx';
 import { sfButton } from '../../components/storefront/styles.js';
 import Button from '../../components/ui/Button.jsx';
@@ -139,6 +141,7 @@ export default function PackagesPage() {
     minPrice: params.get('minPrice') ?? '',
     maxPrice: params.get('maxPrice') ?? '',
   };
+  const view = compact && params.get('view') === 'list' ? 'list' : 'grid';
   const sort = Object.hasOwn(SORTS, params.get('sort')) ? params.get('sort') : 'name';
   const update = (changes, options) =>
     setParams(
@@ -153,7 +156,9 @@ export default function PackagesPage() {
     );
   const clearAll = () => {
     setSearch('');
-    setParams(new URLSearchParams(), { resetScroll: false });
+    setParams(new URLSearchParams(params.has('view') ? { view: params.get('view') } : {}), {
+      resetScroll: false,
+    });
   };
 
   const all = packages.data ?? [];
@@ -219,51 +224,54 @@ export default function PackagesPage() {
         </StickyFilters>
 
         <section aria-label="Package results" className="min-w-0">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[1.125rem] border border-linen bg-porcelain/65 p-2.5 shadow-card sm:px-4">
-            <p aria-live="polite" className="text-sm font-extrabold text-ink tabular-nums">
-              {resultCount}
-            </p>
-            <SearchField
-              label="Search packages"
-              placeholder="Search packages…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              onClear={() => setSearch('')}
-              className="order-first w-full min-w-0 lg:order-none lg:max-w-lg lg:flex-1 [&_input]:rounded-full [&_input]:border-transparent [&_input]:bg-porcelain"
-            />
-            <div className="flex min-w-0 items-center gap-2 max-[400px]:w-full">
-              <Button
-                variant="secondary"
-                icon={SlidersHorizontal}
-                className="min-h-10 rounded-full border-linen bg-porcelain lg:hidden"
-                aria-haspopup="dialog"
-                onClick={() => setFiltersOpen(true)}
+          <CatalogueToolbar
+            count={resultCount}
+            search={
+              <SearchField
+                label="Search packages"
+                placeholder="Search packages…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onClear={() => setSearch('')}
+                className="w-full min-w-0 [&_input]:rounded-full [&_input]:border-transparent [&_input]:bg-porcelain"
+              />
+            }
+            view={compact && <ViewToggle view={view} onChange={(next) => update({ view: next })} />}
+          >
+            <Button
+              variant="secondary"
+              icon={SlidersHorizontal}
+              className="min-h-10 rounded-full border-linen bg-porcelain max-sm:gap-1.5 max-sm:px-2.5 max-sm:text-xs lg:hidden"
+              aria-haspopup="dialog"
+              onClick={() => setFiltersOpen(true)}
+            >
+              Filters{activeFilters > 0 && ` (${activeFilters})`}
+            </Button>
+            <div className="relative min-w-0 flex-1 lg:flex-none">
+              <label
+                htmlFor="package-sort"
+                className="pointer-events-none absolute top-1 left-3 text-[0.625rem] font-medium text-muted lg:sr-only"
               >
-                Filters{activeFilters > 0 && ` (${activeFilters})`}
-              </Button>
-              <div className="relative min-w-0 max-[400px]:flex-1">
-                <label className="sr-only" htmlFor="package-sort">
-                  Sort packages
-                </label>
-                <select
-                  id="package-sort"
-                  value={sort}
-                  onChange={(event) => update({ sort: event.target.value })}
-                  className="min-h-10 w-full appearance-none rounded-full border border-transparent bg-porcelain pr-8 pl-3 text-xs font-bold text-ink hover:border-linen sm:text-sm"
-                >
-                  {Object.entries(SORTS).map(([value, { label }]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2"
-                />
-              </div>
+                Sort by
+              </label>
+              <select
+                id="package-sort"
+                value={sort}
+                onChange={(event) => update({ sort: event.target.value })}
+                className="min-h-10 w-full appearance-none max-lg:pt-3.5 rounded-full border border-transparent bg-porcelain pr-8 pl-3 text-xs font-bold text-ink hover:border-linen sm:text-sm"
+              >
+                {Object.entries(SORTS).map(([value, { label }]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2"
+              />
             </div>
-          </div>
+          </CatalogueToolbar>
 
           {packages.status === 'error' ? (
             <LoadError error={packages.error} onRetry={packages.reload} what="packages" />
@@ -292,9 +300,9 @@ export default function PackagesPage() {
               Try another search or adjust your filters.
             </EmptyState>
           ) : (
-            <ul className={GRID}>
+            <ul className={view === 'list' ? 'grid gap-3' : GRID}>
               {shown.map((pkg, index) => (
-                <PackageTile key={pkg.slug} pkg={pkg} priority={index < 3} />
+                <PackageTile key={pkg.slug} pkg={pkg} priority={index < 3} view={view} />
               ))}
             </ul>
           )}

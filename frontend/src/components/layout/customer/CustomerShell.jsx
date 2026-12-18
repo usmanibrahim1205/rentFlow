@@ -76,7 +76,7 @@ function CartLink() {
   );
 }
 
-function AccountControl() {
+function useAccountItems() {
   const { logout, status, user } = useAuth();
   const navigate = useNavigate();
   const signOut = async () => {
@@ -86,14 +86,15 @@ function AccountControl() {
       navigate({ to: '/', replace: true });
     }
   };
-  const items =
-    status === 'authenticated'
-      ? [
-          ...(user.role === 'vendor' ? VENDOR_ACCOUNT_LINKS : ACCOUNT_LINKS),
-          { label: 'Sign out', onSelect: signOut },
-        ]
-      : VISITOR_LINKS;
+  return status === 'authenticated'
+    ? [
+        ...(user.role === 'vendor' ? VENDOR_ACCOUNT_LINKS : ACCOUNT_LINKS),
+        { label: 'Sign out', onSelect: signOut },
+      ]
+    : VISITOR_LINKS;
+}
 
+function AccountControl({ items, user }) {
   return (
     <DropdownMenu
       label={user?.fullName ? `Profile for ${user.fullName}` : 'Profile'}
@@ -122,6 +123,7 @@ function ShellFrame() {
   });
   const catalogue = pathname === '/equipment' || pathname === '/packages';
   const { user } = useAuth();
+  const accountItems = useAccountItems();
   const fullBleed = useMatches({
     select: (matches) => matches.some((m) => m.staticData?.fullBleed),
   });
@@ -152,7 +154,10 @@ function ShellFrame() {
         Skip to content
       </a>
       <header className="sf-header sticky top-0 z-30 bg-ivory">
-        <div className="mx-auto flex h-(--sf-header-h) w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-8 xl:px-[4.25%]">
+        <div className="mx-auto flex h-(--sf-header-h) w-full max-w-[100rem] items-center justify-between gap-2 px-4 max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-8 xl:px-[4.25%]">
+          <div className="flex lg:hidden">
+            <MobileNav primary={PRIMARY} account={accountItems} />
+          </div>
           <Link to="/" aria-label="rentflow home" className="shrink-0 rounded-xs">
             <Wordmark className="text-[1.5rem] leading-none max-[375px]:text-base lg:text-[1.75rem]" />
           </Link>
@@ -167,13 +172,12 @@ function ShellFrame() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            <div className="lg:hidden">
-              <MobileNav primary={PRIMARY} />
-            </div>
+          <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-2">
             <NotificationBell showForGuests />
             {user?.role !== 'vendor' && <CartLink />}
-            <AccountControl />
+            <div className="hidden lg:flex">
+              <AccountControl items={accountItems} user={user} />
+            </div>
           </div>
         </div>
         <div

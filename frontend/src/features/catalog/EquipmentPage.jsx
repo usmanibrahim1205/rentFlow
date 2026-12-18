@@ -1,5 +1,5 @@
 import { Box, ChevronRight, Hash, Layers, ShieldCheck, Tag } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import Link from '../../components/ui/Link.jsx';
 import { linkTo } from '../../lib/routing.js';
@@ -16,6 +16,7 @@ import ListingReviews, { RatingLine } from '../reviews/ListingReviews.jsx';
 import { reviewsApi } from '../reviews/reviews.api.js';
 import ShopCard from '../reviews/ShopCard.jsx';
 import { useRecordView } from '../browsing/useRecentlyViewed.js';
+import MobileRentBar from '../rental/MobileRentBar.jsx';
 import RentPanel from '../rental/RentPanel.jsx';
 import { catalogApi } from './catalog.api.js';
 import { categoryIcon } from './categoryIcons.js';
@@ -23,45 +24,6 @@ import ProductGallery from './ProductGallery.jsx';
 import StockIndicator from './StockIndicator.jsx';
 
 const TAB_BASE = 'equipment-info';
-
-/**
- * Phones and tablets: a slim bar with the price and a jump to the rental
- * controls while they are off screen. It leaves room for the chat launcher.
- */
-function MobileRentBar({ target, price }) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const el = target.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [target]);
-  return (
-    <div
-      data-visible={visible}
-      className="fixed inset-x-0 bottom-0 z-40 translate-y-full border-t border-linen bg-porcelain/97 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] pr-[5.25rem] shadow-[0_-8px_24px_-16px_rgb(16_39_31/0.3)] transition-transform duration-300 data-[visible=true]:translate-y-0"
-      inert={!visible}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm whitespace-nowrap">
-          <span className="font-bold text-ink tabular-nums">{price}</span>
-          <span className="text-muted"> / day</span>
-        </p>
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center rounded-full bg-forest px-4 text-sm font-semibold text-ivory transition-colors hover:bg-pine"
-          onClick={() => {
-            target.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            target.current?.querySelector('input')?.focus({ preventScroll: true });
-          }}
-        >
-          Choose dates
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** Loading placeholder in the page's own shape (no layout jump when data lands). */
 function DetailSkeleton() {

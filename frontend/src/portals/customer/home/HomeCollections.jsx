@@ -11,11 +11,8 @@ import { LoadFailure, QuietNote, SkeletonGrid } from '../../../components/storef
 
 const SHOWCASE_SIZE = 4;
 
-// Categories: a swipeable rail on phones and tablets (the next card peeks in,
-// so it reads as scrollable; any number of API categories fits), the five-up
-// grid from `lg`.
 const CATEGORY_LAYOUT =
-  'max-lg:sf-rail max-lg:auto-cols-[minmax(9.25rem,42%)] max-lg:gap-3 min-[480px]:max-lg:auto-cols-[32%] sm:max-lg:auto-cols-[26%] sm:max-lg:gap-4 md:max-lg:auto-cols-[22%] lg:grid lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9';
+  'grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9';
 
 /** "Find the right kit." — photography-led categories from the live catalogue. */
 export function HomeCategories({ categories, equipment }) {
@@ -31,6 +28,7 @@ export function HomeCategories({ categories, equipment }) {
           id="categories-title"
           eyebrow="Explore the collection"
           title="Find the right kit."
+          className="max-lg:[&>div:last-child]:hidden"
           action={<TextLink to="/equipment">View all categories</TextLink>}
         />
         {categories.status === 'error' ? (
@@ -44,12 +42,14 @@ export function HomeCategories({ categories, equipment }) {
           <SkeletonGrid
             count={5}
             className={`mt-6 sm:mt-8 lg:mt-10 ${CATEGORY_LAYOUT}`}
-            itemClassName="aspect-square"
+            itemClassName="aspect-square max-lg:[&:nth-of-type(n+6)]:hidden"
           />
         ) : categories.data.length === 0 ? (
           <QuietNote className="mt-10">The catalogue is being prepared.</QuietNote>
         ) : (
-          <ul className={`mt-6 pb-1 sm:mt-8 lg:mt-10 lg:pb-0 ${CATEGORY_LAYOUT}`}>
+          <ul
+            className={`mt-6 pb-1 sm:mt-8 lg:mt-10 max-lg:[&>li:nth-child(n+5)]:hidden lg:pb-0 ${CATEGORY_LAYOUT}`}
+          >
             {categories.data.map((category, index) => (
               <CategoryCover
                 key={category.slug}
@@ -60,6 +60,9 @@ export function HomeCategories({ categories, equipment }) {
             ))}
           </ul>
         )}
+        <div className="mt-4 lg:hidden">
+          <TextLink to="/equipment">View all categories</TextLink>
+        </div>
       </Container>
     </Reveal>
   );
