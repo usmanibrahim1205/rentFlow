@@ -1,14 +1,13 @@
 import { useState } from 'react';
 import { LockKeyhole, Mail } from 'lucide-react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { Redirect } from '../../lib/routing.js';
+import { linkTo, Redirect } from '../../lib/routing.js';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SubmitButton from '../../components/form/SubmitButton.jsx';
 import PasswordField from '../../components/form/PasswordField.jsx';
 import TextField from '../../components/form/TextField.jsx';
 import LoadingState from '../../components/feedback/LoadingState.jsx';
 import Link from '../../components/ui/Link.jsx';
-import { linkTo } from '../../lib/routing.js';
 import { checks, formErrorsFrom, safeRedirectPath, validateFields } from '../../lib/forms.js';
 import { homePathFor, useAuth } from './AuthContext.js';
 
@@ -27,9 +26,16 @@ export default function LoginForm({ portal, revealPassword = false }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
+  const destination = safeRedirectPath(location.state?.from);
 
   if (status === 'loading') return <LoadingState label="Checking your session" />;
-  if (status === 'authenticated' && !pending) return <Redirect to={homePathFor(user)} replace />;
+  if (status === 'authenticated' && !pending) {
+    // The previous form can render while the router commits the post-login location.
+    const loginPath = portal === 'vendor' ? '/vendor/login' : '/login';
+    if (location.pathname.replace(/\/$/, '') !== loginPath) return null;
+    const target = user.role === portal && destination ? destination : homePathFor(user);
+    return <Redirect {...linkTo(target)} replace />;
+  }
 
   const update = (field) => (event) => setValues((v) => ({ ...v, [field]: event.target.value }));
 
@@ -47,7 +53,7 @@ export default function LoginForm({ portal, revealPassword = false }) {
     try {
       const signedIn = await login({ ...values, portal });
       navigate({
-        href: safeRedirectPath(location.state?.from) ?? homePathFor(signedIn),
+        ...linkTo(destination ?? homePathFor(signedIn)),
         replace: true,
       });
     } catch (error) {

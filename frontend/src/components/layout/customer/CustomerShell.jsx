@@ -1,5 +1,6 @@
 import { ShoppingBag, UserRound } from 'lucide-react';
 import { Outlet, useMatches, useNavigate, useRouterState } from '@tanstack/react-router';
+import { useRef } from 'react';
 import Link from '../../ui/Link.jsx';
 import { navLinkProps } from '../../../lib/routing.js';
 import { useAuth } from '../../../features/auth/AuthContext.js';
@@ -13,6 +14,7 @@ import MobileNav from './MobileNav.jsx';
 import { useDocumentTitle } from '../../../lib/documentTitle.js';
 import AssistantChat from '../../../features/assistant/chat/AssistantChat.jsx';
 import AssistantChatProvider from '../../../features/assistant/chat/AssistantChatProvider.jsx';
+import { useChatVisualViewport } from '../../../features/assistant/chat/useChatVisualViewport.js';
 import BrowsingSync from '../../../features/browsing/BrowsingSync.jsx';
 
 const RECOVERY_ROUTES = new Set(['/forgot-password', '/reset-password', '/verify-email']);
@@ -108,14 +110,17 @@ function AccountControl({ items, user }) {
 
 export default function CustomerShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const inbox = /^\/account\/messages(?:\/|$)/.test(pathname);
   return (
-    <AssistantChatProvider hidden={CHAT_HIDDEN_ON.has(pathname.replace(/\/+$/, '') || '/')}>
-      <ShellFrame />
+    <AssistantChatProvider
+      hidden={inbox || CHAT_HIDDEN_ON.has(pathname.replace(/\/+$/, '') || '/')}
+    >
+      <ShellFrame inbox={inbox} />
     </AssistantChatProvider>
   );
 }
 
-function ShellFrame() {
+function ShellFrame({ inbox }) {
   useDocumentTitle();
   const busy = useRouterState({ select: (state) => state.status === 'pending' });
   const pathname = useRouterState({
@@ -127,6 +132,8 @@ function ShellFrame() {
   const fullBleed = useMatches({
     select: (matches) => matches.some((m) => m.staticData?.fullBleed),
   });
+  const frame = useRef(null);
+  useChatVisualViewport(frame, inbox, 'all');
 
   const signInLayout = pathname === '/login' || pathname === '/register';
   if (signInLayout || RECOVERY_ROUTES.has(pathname)) {
@@ -145,7 +152,16 @@ function ShellFrame() {
   }
 
   return (
-    <div data-portal="customer" className="flex min-h-dvh flex-col bg-ivory text-ink">
+    <div
+      ref={frame}
+      data-portal="customer"
+      data-inbox-viewport={inbox ? '' : undefined}
+      className={`flex flex-col bg-ivory text-ink ${
+        inbox
+          ? 'fixed inset-x-0 top-[var(--rf-vv-top,0px)] h-[var(--rf-vv-h,100dvh)] overflow-hidden'
+          : 'min-h-dvh'
+      }`}
+    >
       <BrowsingSync />
       <a
         href="#main"
@@ -153,7 +169,7 @@ function ShellFrame() {
       >
         Skip to content
       </a>
-      <header className="sf-header sticky top-0 z-30 bg-ivory">
+      <header className="sf-header sticky top-0 z-30 shrink-0 bg-ivory">
         <div className="mx-auto flex h-(--sf-header-h) w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-8 xl:px-[4.25%]">
           <Link to="/" aria-label="rentflow home" className="shrink-0 rounded-xs">
             <Wordmark className="text-[1.5rem] leading-none max-[375px]:text-base lg:text-[1.75rem]" />
@@ -190,16 +206,18 @@ function ShellFrame() {
         id="main"
         tabIndex={-1}
         className={
-          fullBleed || catalogue
-            ? 'min-h-[calc(100dvh-var(--sf-header-h))] flex-1 outline-none'
-            : 'sf-main-gutter mx-auto min-h-[calc(100dvh-var(--sf-header-h))] w-full max-w-storefront flex-1 outline-none'
+          inbox
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden outline-none'
+            : fullBleed || catalogue
+              ? 'min-h-[calc(100dvh-var(--sf-header-h))] flex-1 outline-none'
+              : 'sf-main-gutter mx-auto min-h-[calc(100dvh-var(--sf-header-h))] w-full max-w-storefront flex-1 outline-none'
         }
       >
         <Outlet />
       </main>
 
-      <CustomerFooter flush={fullBleed} />
-      <AssistantChat />
+      {!inbox && <CustomerFooter flush={fullBleed} />}
+      {!inbox && <AssistantChat />}
     </div>
   );
 }

@@ -669,6 +669,57 @@ describe('Web AI inbox', () => {
 // ---- customer ↔ shop messages ---------------------------------------------------------------------------
 
 describe('Customer Support inbox', () => {
+  it('reuses one general support chat across concurrent starts and delivers replies through Chatwoot', async () => {
+    const customer = await signInAs(app, 'customer', 'General Support Customer');
+    const other = await signInAs(app, 'customer', 'Other Support Customer');
+    await signInAs(app, 'vendor', 'Support Agent');
+    const payload = { context: { kind: 'support' } };
+    const starts = await Promise.all([
+      customer.api.post('/customer/conversations', payload),
+      customer.api.post('/customer/conversations', payload),
+    ]);
+    expect(starts.map(({ status }) => status).sort()).toEqual([200, 201]);
+    const conversation = starts[0].body.conversation;
+    const url = `/customer/conversations/${conversation.id}`;
+    expect(starts[1].body.conversation.id).toBe(conversation.id);
+    expect(conversation).toMatchObject({
+      context: { kind: 'support', label: 'RentFlow Support — General support' },
+      status: 'open',
+      lastSeq: 0,
+      unread: 0,
+    });
+    await expectStatus(other.api.get(url), 404);
+    const list = await expectStatus(customer.api.get('/customer/conversations?kind=support'), 200);
+    expect(list.body.items.map(({ id }) => id)).toEqual([conversation.id]);
+
+    await expectStatus(
+      customer.api.post(`${url}/messages`, { body: 'Can you help me?', clientId: randomUUID() }),
+      201,
+    );
+    await drain();
+    const thread = await threadOf(`msg:${conversation.id}`);
+    const remote = fake.state.conversations.get(thread.conversationId);
+    expect(remote.additional_attributes.topic).toBe(conversation.context.label);
+    await expectStatus(
+      webhook('support', agentMessage(3, thread.conversationId, 'Of course.')),
+      200,
+    );
+    const unread = await expectStatus(customer.api.get('/customer/messages/unread'), 200);
+    expect(unread.body.unread).toEqual({ messages: 1, conversations: 1 });
+
+    remote.status = 'resolved';
+    await expectStatus(
+      customer.api.post(`${url}/messages`, {
+        body: 'I have another question.',
+        clientId: randomUUID(),
+      }),
+      201,
+    );
+    await drain();
+    expect(remote.status).toBe('open');
+    expect(await Conversation.countDocuments({ _id: conversation.id })).toBe(1);
+  });
+
   it('mirrors customer messages and stores Chatwoot replies as the shop, once', async () => {
     const customer = await signInAs(app, 'customer', 'Message Customer');
     const vendor = await signInAs(app, 'vendor', 'Shop Owner');
