@@ -722,9 +722,8 @@
     }
   }
 
-  /* A modal storefront dialog (menu, filters, confirmations) holds the page
-     still behind it instead of letting it scroll under the backdrop. */
-  :root:has([data-portal='customer'] dialog:modal) {
+  /* Storefront dialogs and the inbox use their own scroll containers. */
+  :root:has([data-portal='customer'] dialog:modal, [data-inbox-viewport]) {
     overflow: hidden;
   }
 

@@ -12,7 +12,7 @@ import { buttonClass } from './styles.js';
  * `trigger`: the button content (text and/or icon); `label` names the menu,
  * and is the button's accessible name when `iconOnly` is set.
  * `triggerClassName`: button look (default: secondary button, small).
- * `items`: [{ label, onSelect? , to?, icon?, tone?: 'danger', disabled? }]
+ * `items`: [{ label, onSelect?, to?, icon?, badge?, active?, tone?: 'danger', disabled? }]
  */
 export default function DropdownMenu({
   label,
@@ -86,7 +86,11 @@ export default function DropdownMenu({
 
   const itemClass = (item) =>
     `flex min-h-10 w-full items-center gap-2.5 px-3 text-left text-sm outline-none focus:bg-hover disabled:opacity-50 [&_svg]:size-4 [&_svg]:text-muted ${
-      item.tone === 'danger' ? 'text-danger-ink' : 'text-ink'
+      item.active
+        ? 'bg-sf-sidebar font-semibold text-forest'
+        : item.tone === 'danger'
+          ? 'text-danger-ink'
+          : 'text-ink'
     }`;
 
   return (
@@ -117,6 +121,7 @@ export default function DropdownMenu({
               <>
                 {Icon && <Icon aria-hidden="true" />}
                 {item.label}
+                {item.badge}
               </>
             );
             const common = {
@@ -128,7 +133,13 @@ export default function DropdownMenu({
               className: itemClass(item),
             };
             return item.to ? (
-              <Link key={item.label} {...linkTo(item.to)} {...common} onClick={() => close(false)}>
+              <Link
+                key={item.label}
+                {...linkTo(item.to)}
+                {...common}
+                aria-current={item.active ? 'page' : undefined}
+                onClick={() => close(false)}
+              >
                 {content}
               </Link>
             ) : (

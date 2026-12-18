@@ -218,8 +218,8 @@ describe('customer messages', () => {
     });
     const { container } = renderApp('/account/messages/c1');
 
-    const nav = await screen.findByRole('navigation', { name: 'Account' });
-    expect(await within(nav).findByText('1')).toBeTruthy();
+    const account = await screen.findByRole('button', { name: /^Messages/ });
+    expect(await within(account).findByText('1')).toBeTruthy();
     const list = await screen.findByRole('list', { name: 'Conversations' });
     expect(within(list).getByText('Sony A7 IV')).toBeTruthy();
     expect(within(list).getByLabelText('1 unread')).toBeTruthy();
@@ -333,8 +333,8 @@ describe('customer messages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Alice Account/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' });
-    await router.navigate({ to: '/login' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Profile' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Sign in' }));
     fireEvent.change(await screen.findByLabelText('Email'), {
       target: { value: 'bob@example.test' },
     });

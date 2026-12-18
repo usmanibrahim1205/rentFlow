@@ -8,7 +8,7 @@ import { MESSAGE_REPORT_REASONS, REPORT_NOTE_MAX } from '../moderation/report.mo
 import { SHOP_KEY } from '../reviews/review.model.js';
 import { User } from '../users/user.model.js';
 import { customerChannel, shopChannel } from './hub.js';
-import { MESSAGE_BODY_MAX } from './messaging.models.js';
+import { CONTEXT_KINDS, MESSAGE_BODY_MAX } from './messaging.models.js';
 
 // ---- schemas ----------------------------------------------------------------------------------
 
@@ -23,7 +23,7 @@ export const messageInput = z.strictObject({
     .max(MESSAGE_BODY_MAX, `Keep messages under ${MESSAGE_BODY_MAX} characters`),
   clientId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/, 'Invalid message id'),
 });
-const customerStartSchema = z.strictObject({
+const inquiryStartSchema = z.strictObject({
   context: z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.enum(['equipment', 'package']),
@@ -40,13 +40,17 @@ const customerStartSchema = z.strictObject({
   ]),
   message: messageInput,
 });
+const customerStartSchema = z.union([
+  inquiryStartSchema,
+  z.strictObject({ context: z.strictObject({ kind: z.literal('support') }) }),
+]);
 const vendorStartSchema = z.strictObject({ reservation: objectId, message: messageInput });
 const listQuery = z.object({
   unread: z
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
-  kind: z.enum(['equipment', 'package', 'rental']).optional(),
+  kind: z.enum(CONTEXT_KINDS).optional(),
   q: z.string().trim().max(80).optional(),
   before: z.coerce.date().optional(),
   limit: z.coerce.number().int().min(1).max(30).default(20),
@@ -181,7 +185,7 @@ export function createMessagingRoutes({ role, messaging, hub, env }) {
           : await messaging.startAsVendor(req.user, req.body);
       res.status(result.created ? 201 : 200).json({
         conversation: conversationView(result.conversation, role),
-        message: views(result.conversation, [result.message])[0],
+        ...(result.message && { message: views(result.conversation, [result.message])[0] }),
         created: result.created,
         replayed: result.replayed,
       });

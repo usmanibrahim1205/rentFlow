@@ -47,7 +47,7 @@ export default function MobileNav({ primary, account }) {
         aria-label="Open menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="inline-flex size-10 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sf-hover hover:text-ink"
+        className="inline-flex size-10 items-center justify-center rounded-full bg-sf-sidebar text-forest transition-colors hover:bg-sf-tint"
       >
         <Menu aria-hidden="true" strokeWidth={1.75} className="size-5" />
       </button>
@@ -58,7 +58,7 @@ export default function MobileNav({ primary, account }) {
           event.preventDefault();
           close();
         }}
-        className="sf-drawer m-0 h-dvh max-h-none w-full max-w-none flex-col bg-ivory p-0 text-ink outline-none open:flex"
+        className="sf-drawer m-0 h-dvh max-h-none w-full max-w-none flex-col bg-sf-sidebar p-0 text-ink outline-none open:flex"
       >
         {open && (
           <>
