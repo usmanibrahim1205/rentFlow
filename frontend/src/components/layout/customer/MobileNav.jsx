@@ -1,5 +1,5 @@
 import { ArrowRight, Menu, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Link from '../../ui/Link.jsx';
 import { navLinkProps } from '../../../lib/routing.js';
 import Wordmark from '../../storefront/Wordmark.jsx';
@@ -9,10 +9,16 @@ const linkClass = ({ isActive }) =>
     isActive ? 'bg-forest text-ivory' : 'text-ink hover:bg-sf-hover'
   }`;
 
+const accountLinkClass = ({ isActive }) =>
+  `flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold transition-colors ${
+    isActive ? 'bg-forest text-ivory' : 'text-forest hover:bg-sf-tint'
+  }`;
+
 export default function MobileNav({ primary, account }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const button = useRef(null);
+  const accountHeadingId = useId();
   const close = () => setOpen(false);
 
   useEffect(() => {
@@ -47,7 +53,7 @@ export default function MobileNav({ primary, account }) {
         aria-label="Open menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="inline-flex size-10 items-center justify-center rounded-full bg-sf-sidebar text-forest transition-colors hover:bg-sf-tint"
+        className="inline-flex size-10 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sf-hover hover:text-ink"
       >
         <Menu aria-hidden="true" strokeWidth={1.75} className="size-5" />
       </button>
@@ -58,7 +64,7 @@ export default function MobileNav({ primary, account }) {
           event.preventDefault();
           close();
         }}
-        className="sf-drawer m-0 h-dvh max-h-none w-full max-w-none flex-col bg-sf-sidebar p-0 text-ink outline-none open:flex"
+        className="sf-drawer m-0 h-dvh max-h-none w-full max-w-none flex-col bg-ivory p-0 text-ink outline-none open:flex"
       >
         {open && (
           <>
@@ -97,18 +103,31 @@ export default function MobileNav({ primary, account }) {
                   ))}
                 </ul>
               </nav>
-              <nav aria-label="Account" className="mt-4 border-t border-linen pt-4">
+              <nav
+                aria-labelledby={accountHeadingId}
+                className="mt-4 rounded-2xl bg-sf-sidebar p-3"
+              >
+                <h2
+                  id={accountHeadingId}
+                  className="px-3 pt-1 pb-2 text-xs font-semibold text-forest"
+                >
+                  Account actions
+                </h2>
                 <ul className="space-y-1">
                   {account.map(({ to, label, onSelect }) => (
                     <li key={label}>
                       {to ? (
-                        <Link to={to} {...navLinkProps(linkClass, { end: true })} onClick={close}>
+                        <Link
+                          to={to}
+                          {...navLinkProps(accountLinkClass, { end: true })}
+                          onClick={close}
+                        >
                           {label}
                         </Link>
                       ) : (
                         <button
                           type="button"
-                          className={`${linkClass({})} w-full`}
+                          className={`${accountLinkClass({})} w-full`}
                           onClick={() => {
                             close();
                             onSelect();

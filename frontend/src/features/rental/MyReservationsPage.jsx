@@ -57,6 +57,7 @@ export default function MyReservationsPage() {
         value={status}
         onChange={(next) => setParams(next === 'all' ? {} : { status: next })}
         label="Filter by status"
+        wrap
         className="mt-5"
       />
 
