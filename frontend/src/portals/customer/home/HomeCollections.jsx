@@ -8,14 +8,29 @@ import {
   TextLink,
 } from '../../../components/storefront/Section.jsx';
 import { LoadFailure, QuietNote, SkeletonGrid } from '../../../components/storefront/States.jsx';
+import { useMediaQuery } from '../../../lib/useMediaQuery.js';
 
 const SHOWCASE_SIZE = 4;
 
 const CATEGORY_LAYOUT =
   'grid grid-cols-2 gap-x-3 gap-y-5 sm:gap-x-4 lg:grid-cols-5 lg:gap-x-5 lg:gap-y-9';
 
+function mobileCategoryOrder(categories) {
+  const furniture = categories.findIndex(({ slug }) => slug === 'furniture-seating');
+  const decor = categories.findIndex(({ slug }) => slug === 'decor-styling');
+  if (furniture < 0 || decor < 0) return categories;
+
+  const ordered = [...categories];
+  ordered[furniture] = categories[decor];
+  ordered[decor] = categories[furniture];
+  return ordered;
+}
+
 /** "Find the right kit." — photography-led categories from the live catalogue. */
 export function HomeCategories({ categories, equipment }) {
+  const compact = useMediaQuery('(max-width: 63.999rem)');
+  const items = compact && categories.data ? mobileCategoryOrder(categories.data) : categories.data;
+
   // Categories without an editorial cover use a real photo from that category
   // when the page already loaded one (no extra request per category).
   const photoFor = (slug) =>
@@ -38,19 +53,19 @@ export function HomeCategories({ categories, equipment }) {
             error={categories.error}
             onRetry={categories.reload}
           />
-        ) : !categories.data ? (
+        ) : !items ? (
           <SkeletonGrid
             count={5}
             className={`mt-6 sm:mt-8 lg:mt-10 ${CATEGORY_LAYOUT}`}
             itemClassName="aspect-square max-lg:[&:nth-of-type(n+6)]:hidden"
           />
-        ) : categories.data.length === 0 ? (
+        ) : items.length === 0 ? (
           <QuietNote className="mt-10">The catalogue is being prepared.</QuietNote>
         ) : (
           <ul
             className={`mt-6 pb-1 sm:mt-8 lg:mt-10 max-lg:[&>li:nth-child(n+5)]:hidden lg:pb-0 ${CATEGORY_LAYOUT}`}
           >
-            {categories.data.map((category, index) => (
+            {items.map((category, index) => (
               <CategoryCover
                 key={category.slug}
                 category={category}
