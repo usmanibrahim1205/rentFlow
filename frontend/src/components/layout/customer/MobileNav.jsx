@@ -114,14 +114,10 @@ export default function MobileNav({ primary, account }) {
                   Account actions
                 </h2>
                 <ul className="space-y-1">
-                  {account.map(({ to, label, onSelect }) => (
+                  {account.map(({ to, label, onSelect, end = true }) => (
                     <li key={label}>
                       {to ? (
-                        <Link
-                          to={to}
-                          {...navLinkProps(accountLinkClass, { end: true })}
-                          onClick={close}
-                        >
+                        <Link to={to} {...navLinkProps(accountLinkClass, { end })} onClick={close}>
                           {label}
                         </Link>
                       ) : (

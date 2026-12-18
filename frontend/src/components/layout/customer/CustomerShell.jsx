@@ -129,6 +129,11 @@ function ShellFrame({ inbox }) {
   const catalogue = pathname === '/equipment' || pathname === '/packages';
   const { user } = useAuth();
   const accountItems = useAccountItems();
+  const mobileAccountItems = accountItems.map((item) =>
+    item.to === '/account/notifications'
+      ? { to: '/account/messages', label: 'Messages', end: false }
+      : item,
+  );
   const fullBleed = useMatches({
     select: (matches) => matches.some((m) => m.staticData?.fullBleed),
   });
@@ -189,7 +194,7 @@ function ShellFrame({ inbox }) {
             <NotificationBell showForGuests />
             {user?.role !== 'vendor' && <CartLink />}
             <div className="flex lg:hidden">
-              <MobileNav primary={PRIMARY} account={accountItems} />
+              <MobileNav primary={PRIMARY} account={mobileAccountItems} />
             </div>
             <div className="hidden lg:flex">
               <AccountControl items={accountItems} user={user} />
