@@ -13,7 +13,7 @@ import externalizeShellScripts from './vite-plugins/externalizeShellScripts.js';
  * for every client-side route. Start's own server bundle is only used at build time
  * to render that shell and is kept out of dist/.
  */
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     tanstackStart({
       srcDirectory: 'src',
@@ -39,7 +39,7 @@ export default defineConfig({
     externalizeShellScripts(),
   ],
   environments: {
-    client: { build: { outDir: 'dist' } },
+    client: { build: { outDir: 'dist', assetsDir: mode === 'pages' ? 'app-assets' : 'assets' } },
     ssr: { build: { outDir: '.output/server' } },
   },
   server: {
@@ -50,4 +50,4 @@ export default defineConfig({
   preview: {
     port: 4173,
   },
-});
+}));

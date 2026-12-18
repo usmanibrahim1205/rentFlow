@@ -4,8 +4,7 @@
  *
  * - Writes `_headers`: on Pages, the API's Helmet headers no longer cover the HTML, so the
  *   same protections are declared here (CSP limited to the API origin, no framing, …).
- * - SPA routing: Pages serves index.html for unknown paths only when the project has NO
- *   top-level 404.html, so the build must not contain one (checked here).
+ * - Keeps SPA routing for pages and gives missing build assets a scoped 404.
  * - Refuses to finish when the bundle does not point at the expected API origin, or when it
  *   contains something that looks like a server-side secret.
  *
@@ -89,9 +88,6 @@ const headers = `/*
   Cross-Origin-Opener-Policy: same-origin
   Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
 /index.html
   Cache-Control: no-cache
 
@@ -99,6 +95,12 @@ ${ADMIN_ORIGIN}/*
   X-Robots-Tag: noindex, nofollow
 `;
 writeFileSync(path.join(dist, '_headers'), headers);
+
+// A missing script must never cache the SPA document under its asset URL.
+writeFileSync(
+  path.join(dist, 'app-assets', '404.html'),
+  '<!doctype html><title>Asset not found</title>',
+);
 
 // Split hosting: the vendor portal is served at the root of the admin host
 // (src/lib/portalHosts.js). Old /vendor links on either host go there. Pages applies
