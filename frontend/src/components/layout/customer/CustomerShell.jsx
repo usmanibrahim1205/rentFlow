@@ -154,10 +154,7 @@ function ShellFrame() {
         Skip to content
       </a>
       <header className="sf-header sticky top-0 z-30 bg-ivory">
-        <div className="mx-auto flex h-(--sf-header-h) w-full max-w-[100rem] items-center justify-between gap-2 px-4 max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-8 xl:px-[4.25%]">
-          <div className="flex lg:hidden">
-            <MobileNav primary={PRIMARY} account={accountItems} />
-          </div>
+        <div className="mx-auto flex h-(--sf-header-h) w-full max-w-[100rem] items-center justify-between gap-2 px-4 sm:px-8 xl:px-[4.25%]">
           <Link to="/" aria-label="rentflow home" className="shrink-0 rounded-xs">
             <Wordmark className="text-[1.5rem] leading-none max-[375px]:text-base lg:text-[1.75rem]" />
           </Link>
@@ -172,9 +169,12 @@ function ShellFrame() {
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <NotificationBell showForGuests />
             {user?.role !== 'vendor' && <CartLink />}
+            <div className="flex lg:hidden">
+              <MobileNav primary={PRIMARY} account={accountItems} />
+            </div>
             <div className="hidden lg:flex">
               <AccountControl items={accountItems} user={user} />
             </div>
