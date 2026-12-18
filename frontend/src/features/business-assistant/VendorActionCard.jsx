@@ -134,33 +134,43 @@ function Progress({ progress }) {
 function Changes({ changes }) {
   if (!changes?.length) return null;
   return (
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full min-w-[20rem] text-left text-xs">
+    <div className="mt-3 overflow-x-auto max-md:stack-table">
+      <table role="table" className="w-full min-w-[20rem] text-left text-xs">
         <caption className="sr-only">Current and proposed values</caption>
-        <thead>
-          <tr className="text-muted">
-            <th scope="col" className="py-1 pr-3 font-medium">
+        <thead role="rowgroup">
+          <tr role="row" className="text-muted">
+            <th role="columnheader" scope="col" className="py-1 pr-3 font-medium">
               Field
             </th>
-            <th scope="col" className="py-1 pr-3 font-medium">
+            <th role="columnheader" scope="col" className="py-1 pr-3 font-medium">
               Current
             </th>
-            <th scope="col" className="py-1 font-medium">
+            <th role="columnheader" scope="col" className="py-1 font-medium">
               Proposed
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {changes.map((c) => (
-            <tr key={c.label} className="border-t border-linen align-top">
-              <th scope="row" className="py-1.5 pr-3 font-medium text-ink-soft">
+            <tr key={c.label} role="row" className="border-t border-linen align-top">
+              <th role="rowheader" scope="row" className="py-1.5 pr-3 font-medium text-ink-soft">
                 {c.label}
               </th>
-              <td className="py-1.5 pr-3 break-words text-ink-soft">
-                {typeof c.current === 'number' ? money(c.current) : (c.current ?? '—')}
+              <td role="cell" className="py-1.5 pr-3 break-words text-ink-soft">
+                <span className="table-stack-label hidden" aria-hidden="true">
+                  Current
+                </span>
+                <span className="table-stack-value contents">
+                  {typeof c.current === 'number' ? money(c.current) : (c.current ?? '—')}
+                </span>
               </td>
-              <td className="py-1.5 font-semibold break-words text-ink">
-                {typeof c.proposed === 'number' ? money(c.proposed) : (c.proposed ?? '—')}
+              <td role="cell" className="py-1.5 font-semibold break-words text-ink">
+                <span className="table-stack-label hidden" aria-hidden="true">
+                  Proposed
+                </span>
+                <span className="table-stack-value contents">
+                  {typeof c.proposed === 'number' ? money(c.proposed) : (c.proposed ?? '—')}
+                </span>
               </td>
             </tr>
           ))}

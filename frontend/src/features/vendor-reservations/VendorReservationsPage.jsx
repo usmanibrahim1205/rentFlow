@@ -165,7 +165,7 @@ function KpiRow({ dashboard, total }) {
   const failed = dashboard.status === 'error';
   const totalCount = total.data?.pagination?.total;
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
       <KpiCard
         icon={ClipboardList}
         label="Total reservations"
@@ -337,11 +337,17 @@ export default function VendorReservationsPage() {
                 if (query.search) update({ search: '' });
               }}
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="max-sm:min-h-11">
               Search
             </Button>
           </form>
-          <Button variant="ghost" icon={RotateCcw} onClick={reset} disabled={!filtered}>
+          <Button
+            variant="ghost"
+            icon={RotateCcw}
+            onClick={reset}
+            disabled={!filtered}
+            className="max-sm:min-h-11"
+          >
             Reset filters
           </Button>
           <p
@@ -404,7 +410,7 @@ export default function VendorReservationsPage() {
           items={STATUS_TABS}
           value={query.status}
           onChange={(v) => update({ status: v })}
-          className="border-b border-line px-4"
+          className="border-b border-line px-4 max-sm:hidden"
         />
         {list.status === 'error' ? (
           <div className="p-4">
@@ -448,6 +454,7 @@ export default function VendorReservationsPage() {
               columns={COLUMNS}
               rows={items}
               minWidth="56rem"
+              stackBelow="lg"
               density="comfortable"
               variant="card"
             />

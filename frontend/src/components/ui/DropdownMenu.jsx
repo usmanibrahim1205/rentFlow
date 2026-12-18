@@ -85,7 +85,7 @@ export default function DropdownMenu({
   };
 
   const itemClass = (item) =>
-    `flex min-h-10 w-full items-center gap-2.5 px-3 text-left text-sm outline-none focus:bg-hover disabled:opacity-50 [&_svg]:size-4 [&_svg]:text-muted ${
+    `flex min-h-10 w-full items-center gap-2.5 px-3 text-left text-sm outline-none focus:bg-hover disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted [[data-portal=vendor]_&]:max-sm:min-h-11 ${
       item.active
         ? 'bg-sf-sidebar font-semibold text-forest'
         : item.tone === 'danger'
@@ -111,7 +111,7 @@ export default function DropdownMenu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          className={`absolute top-full z-30 mt-1 min-w-48 animate-overlay-in rounded-md bg-surface py-1 shadow-overlay ${
+          className={`absolute top-full z-30 mt-1 min-w-48 animate-overlay-in rounded-md bg-surface py-1 shadow-overlay [[data-portal=vendor]_&]:max-sm:max-h-[min(19rem,55dvh)] [[data-portal=vendor]_&]:max-sm:overflow-y-auto ${
             align === 'end' ? 'right-0' : 'left-0'
           }`}
         >

@@ -31,6 +31,7 @@ import LoadError from '../../components/ui/LoadError.jsx';
 import Pagination from '../../components/ui/Pagination.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import WorkspaceHeader from '../../components/ui/WorkspaceHeader.jsx';
+import { buttonClass } from '../../components/ui/styles.js';
 import { formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { KeyValueList } from '../inventory/ui.jsx';
@@ -236,7 +237,7 @@ function IssueQueue() {
             items={STATUS_TABS}
             value={status}
             onChange={show}
-            className="min-w-0"
+            className="min-w-0 max-sm:hidden"
           />
           <div className="flex w-full items-center gap-3 py-2 sm:w-auto">
             <p
@@ -283,6 +284,7 @@ function IssueQueue() {
               rows={items}
               getRowKey={(i) => i.reference}
               minWidth="56rem"
+              stackBelow="lg"
               density="comfortable"
               variant="card"
             />
@@ -376,6 +378,15 @@ function IssueDetail({ reference }) {
         </div>
       </WorkspaceHeader>
 
+      <div className="flex flex-wrap gap-2 lg:hidden">
+        <a href="#support-reply" className={buttonClass('secondary', 'md')}>
+          Reply
+        </a>
+        <a href="#support-details" className={buttonClass('ghost', 'md')}>
+          Request details
+        </a>
+      </div>
+
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="min-w-0 p-4 sm:p-5" aria-label="Conversation">
           <section aria-labelledby="desc-heading">
@@ -394,7 +405,7 @@ function IssueDetail({ reference }) {
               </div>
             </div>
             {i.aiSummary && (
-              <div className="mt-4 ml-11 max-w-reading rounded-lg border border-info/20 bg-info-soft/40 px-3 py-2.5 text-sm">
+              <div className="mt-4 max-w-reading rounded-lg border border-info/20 bg-info-soft/40 px-3 py-2.5 text-sm sm:ml-11">
                 <p className="inline-flex items-center gap-1.5 type-caption font-semibold text-info-ink">
                   <Sparkles aria-hidden="true" className="size-3.5" />
                   Assistant-prepared summary (reviewed by the customer)
@@ -431,8 +442,9 @@ function IssueDetail({ reference }) {
           </section>
 
           <form
+            id="support-reply"
             aria-label="Reply"
-            className="mt-6 space-y-3 rounded-lg bg-sunken/60 p-3 sm:p-4"
+            className="mt-6 scroll-mt-20 space-y-3 rounded-lg bg-sunken/60 p-3 sm:p-4"
             onSubmit={async (e) => {
               e.preventDefault();
               const ok = await run(() =>
@@ -470,6 +482,7 @@ function IssueDetail({ reference }) {
                 icon={MessageSquareReply}
                 loading={state.busy}
                 disabled={!message.trim()}
+                className="max-sm:min-h-11 max-sm:w-full"
               >
                 Send reply
               </Button>
@@ -482,7 +495,11 @@ function IssueDetail({ reference }) {
           )}
         </Card>
 
-        <aside className="min-w-0 space-y-5" aria-label="Request details">
+        <aside
+          id="support-details"
+          className="min-w-0 scroll-mt-20 space-y-5"
+          aria-label="Request details"
+        >
           <Card className="p-4 sm:p-5" aria-labelledby="details-heading">
             <CardHeader id="details-heading" as="h2" title="Details" className="mb-1" />
             <KeyValueList items={facts} />

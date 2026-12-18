@@ -50,12 +50,13 @@ export default function ChartFigure({
         </p>
       ) : (
         <>
-          <div className="h-64 w-full min-w-0" aria-hidden="true">
+          <div className="h-56 w-full min-w-0 sm:h-64" aria-hidden="true">
             {children}
           </div>
           <Button
             variant="ghost"
             size="sm"
+            className="max-sm:min-h-11"
             aria-expanded={table}
             onClick={() => setTable((t) => !t)}
           >
@@ -64,6 +65,7 @@ export default function ChartFigure({
           {table ? (
             <DataTable
               caption={title}
+              stackBelow="md"
               getRowKey={(r) => r.__key}
               rows={rows}
               columns={columns.map(([key, label, fmt], i) => ({

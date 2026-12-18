@@ -58,7 +58,7 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
     <div
       role="tablist"
       aria-label={label}
-      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden ${className}`}
+      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden [[data-portal=vendor]_&]:max-md:flex-wrap ${className}`}
     >
       {items.map((item, index) => {
         const selected = item.id === value;
@@ -74,7 +74,7 @@ export function Tabs({ items, value, onChange, label, idBase, className = '' }) 
             aria-selected={selected}
             aria-controls={selected ? `${base}-panel-${item.id}` : undefined}
             tabIndex={selected ? 0 : -1}
-            className={tabClass(selected)}
+            className={`${tabClass(selected)} [[data-portal=vendor]_&]:max-md:min-h-11`}
             onClick={() => onChange(item.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
           >

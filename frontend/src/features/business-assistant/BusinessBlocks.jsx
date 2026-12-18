@@ -95,7 +95,7 @@ export function MetricsBlock({ block }) {
             className="border-b border-line px-4 py-3 sm:px-5 [&:nth-child(2n)]:border-l sm:[&:nth-child(2n)]:border-l-0 sm:[&:not(:nth-child(3n+1))]:border-l"
           >
             <dt className="text-xs text-muted">{m.label}</dt>
-            <dd className="mt-1 font-display text-lg font-semibold tracking-tight text-ink tabular-nums">
+            <dd className="mt-1 font-display text-lg font-semibold tracking-tight wrap-anywhere text-ink tabular-nums">
               {formatBlockValue(m.value, m.format)}
             </dd>
             {m.comparison && (
@@ -108,7 +108,7 @@ export function MetricsBlock({ block }) {
         ))}
       </dl>
       {block.contact && (
-        <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 pb-1 text-sm text-ink-soft sm:px-5">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-3 pb-1 text-sm wrap-anywhere text-ink-soft sm:px-5">
           {block.contact.email && <span>{block.contact.email}</span>}
           {block.contact.phone && <span>{block.contact.phone}</span>}
           {block.contact.memberSince && (
@@ -200,15 +200,16 @@ export function TableBlock({ block }) {
       {rows.length === 0 ? (
         <p className="px-4 pb-3 text-sm text-muted sm:px-5">Nothing to list.</p>
       ) : (
-        <div className="overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[32rem] text-sm">
+        <div className="overflow-x-auto border-t border-line max-md:stack-table">
+          <table role="table" className="w-full min-w-[32rem] text-sm">
             <caption className="sr-only">{block.title}</caption>
-            <thead className="bg-sf-canvas">
-              <tr>
+            <thead role="rowgroup" className="bg-sf-canvas">
+              <tr role="row">
                 {columns.map((c) => (
                   <th
                     key={c.key}
                     scope="col"
+                    role="columnheader"
                     className={`px-4 py-2 text-xs font-medium whitespace-nowrap text-muted first:pl-4 sm:first:pl-5 ${c.align === 'end' || ['pkr', 'count', 'percent', 'hours'].includes(c.format) ? 'text-right' : 'text-left'}`}
                   >
                     {c.label}
@@ -216,11 +217,11 @@ export function TableBlock({ block }) {
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {rows.map((row, i) => {
                 const target = safeLink(row.link);
                 return (
-                  <tr key={i} className="border-t border-line align-top">
+                  <tr key={i} role="row" className="border-t border-line align-top">
                     {columns.map((c, ci) => {
                       const text = formatBlockValue(row.cells?.[c.key], c.format ?? 'text');
                       const numeric =
@@ -229,8 +230,14 @@ export function TableBlock({ block }) {
                       return (
                         <td
                           key={c.key}
+                          role="cell"
                           className={`px-4 py-2 first:pl-4 sm:first:pl-5 ${numeric ? 'text-right tabular-nums whitespace-nowrap' : 'text-ink'}`}
                         >
+                          {ci > 0 && (
+                            <span className="table-stack-label hidden" aria-hidden="true">
+                              {c.label}
+                            </span>
+                          )}
                           {ci === 0 && target ? (
                             <Link
                               {...linkTo(target.to)}
@@ -239,7 +246,7 @@ export function TableBlock({ block }) {
                               {text}
                             </Link>
                           ) : (
-                            text
+                            <span className="table-stack-value contents">{text}</span>
                           )}
                         </td>
                       );
