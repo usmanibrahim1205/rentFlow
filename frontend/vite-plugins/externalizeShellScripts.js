@@ -8,7 +8,7 @@ import path from 'node:path';
  * TanStack Start writes small inline scripts into the shell (router bootstrap data and
  * scroll restoration). The Express backend serves the app with Helmet's default
  * Content-Security-Policy (`script-src 'self'`), which blocks inline scripts, so each
- * one is written to `assets/shell-<hash>.js` and referenced in its place. Classic
+ * one is written to the client assets directory and referenced in its place. Classic
  * external scripts run in document order exactly like the inline ones did.
  *
  * Runs after Start has built the client and prerendered the shell (`buildApp`, post).
@@ -38,7 +38,7 @@ export default function externalizeShellScripts({ shell = 'index.html' } = {}) {
           async (tag, attrs = '', body) => {
             if (/\ssrc=/.test(attrs) || !body.trim()) return tag;
             const hash = createHash('sha256').update(body).digest('hex').slice(0, 10);
-            const name = `assets/shell-${hash}.js`;
+            const name = `${client.config.build.assetsDir}/shell-${hash}.js`;
             await writeFile(path.join(outDir, name), body);
             written.push(name);
             return `<script${attrs} src="/${name}"></script>`;
