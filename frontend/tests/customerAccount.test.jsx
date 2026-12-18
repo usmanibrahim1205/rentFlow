@@ -191,13 +191,15 @@ describe('customer account', () => {
       '/account/reservations/RF-AAAAAA',
     );
 
-    const filters = screen.getByRole('group', { name: 'Filter by status' });
-    fireEvent.click(within(filters).getByRole('button', { name: 'Completed' }));
+    const filters = screen.getByRole('combobox', { name: 'Filter by status' });
+    expect(filters.value).toBe('all');
+    fireEvent.change(filters, { target: { value: 'completed' } });
     await waitFor(() =>
       expect(String(callsTo(fetchMock, 'GET /customer/reservations').at(-1)[0])).toMatch(
         /status=completed/,
       ),
     );
+    expect(filters.value).toBe('completed');
   });
 });
 

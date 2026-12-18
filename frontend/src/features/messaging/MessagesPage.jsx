@@ -20,7 +20,7 @@ import {
   useState,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocation, useMatches, useNavigate } from '@tanstack/react-router';
+import { useMatches } from '@tanstack/react-router';
 import FormMessage from '../../components/form/FormMessage.jsx';
 import SelectField from '../../components/form/SelectField.jsx';
 import TextAreaField from '../../components/form/TextAreaField.jsx';
@@ -108,7 +108,6 @@ function ConversationList({ portal, selectedId, filters, setFilters, list, polli
               <option value="equipment">Equipment inquiries</option>
               <option value="package">Package inquiries</option>
               <option value="rental">Rentals</option>
-              <option value="support">General support</option>
             </select>
           )}
         </div>
@@ -129,7 +128,7 @@ function ConversationList({ portal, selectedId, filters, setFilters, list, polli
               ? 'You’re caught up.'
               : portal === 'vendor'
                 ? 'Customer questions about listings and rentals appear here.'
-                : 'Message the shop from a listing or rental, or start a chat from Contact Us.'}
+                : 'Message the shop from an equipment, package or rental page.'}
           </EmptyState>
         </div>
       ) : (
@@ -702,58 +701,6 @@ function Thread({ portal, conversationId, liveTick, onChanged }) {
 
 // ---- page ---------------------------------------------------------------------------------------
 
-function OpenSupportConversation({ api, onOpened }) {
-  const navigate = useNavigate();
-  const [attempt, setAttempt] = useState(0);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api
-      .start({ context: { kind: 'support' } }, { signal: controller.signal })
-      .then(({ conversation }) => {
-        if (controller.signal.aborted) return;
-        onOpened();
-        navigate({
-          to: '/account/messages/$conversationId',
-          params: { conversationId: conversation.id },
-          search: {},
-          replace: true,
-        });
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted) setError(failure);
-      });
-    return () => controller.abort();
-  }, [api, attempt, navigate, onOpened]);
-
-  return (
-    <div className="mx-auto w-full max-w-md p-4">
-      {error ? (
-        <LoadError
-          error={error}
-          what="the support chat"
-          onRetry={() => {
-            setError(null);
-            setAttempt((value) => value + 1);
-          }}
-        />
-      ) : (
-        <p role="status" className="text-sm text-muted">
-          Opening support chat…
-        </p>
-      )}
-      <Link
-        to="/account/messages"
-        replace
-        className="mt-3 inline-block text-sm text-forest underline"
-      >
-        All conversations
-      </Link>
-    </div>
-  );
-}
-
 /**
  * Messages inbox for customers (`/account/messages`) and shop staff (`/vendor/messages`).
  * Human conversations only — Flo AI chats live elsewhere and are never mixed in here.
@@ -761,7 +708,6 @@ function OpenSupportConversation({ api, onOpened }) {
 export default function MessagesPage({ portal }) {
   const { user } = useAuth();
   const selectedId = useMatches({ select: (matches) => matches.at(-1)?.params.conversationId });
-  const startSupport = useLocation({ select: (location) => location.search.start === 'support' });
   const queryClient = useQueryClient();
   const api = useMemo(() => messagingApi(portal), [portal]);
   const [filters, setFilters] = useState({ unread: false, kind: '', q: '' });
@@ -805,10 +751,6 @@ export default function MessagesPage({ portal }) {
       setLiveTick((n) => n + 1);
     },
   });
-
-  if (portal === 'customer' && !selectedId && startSupport) {
-    return <OpenSupportConversation key={user?.id} api={api} onOpened={refreshList} />;
-  }
 
   return (
     <div className={portal === 'vendor' ? '' : 'flex min-h-0 flex-1 flex-col'}>

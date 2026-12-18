@@ -138,6 +138,16 @@ describe('customer shell', () => {
       'Sign out',
     ]);
     expect(items[0].getAttribute('href')).toBe('/account/reservations');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const accountActions = within(screen.getByRole('dialog', { name: 'Menu' })).getByRole(
+      'navigation',
+      { name: 'Account actions' },
+    );
+    expect(
+      within(accountActions).getByRole('link', { name: 'Messages' }).getAttribute('href'),
+    ).toBe('/account/messages');
+    expect(within(accountActions).queryByRole('link', { name: 'Notifications' })).toBeNull();
   });
 
   it('keeps the customer header out of the vendor portal', async () => {

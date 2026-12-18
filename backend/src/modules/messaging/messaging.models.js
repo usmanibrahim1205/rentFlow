@@ -15,8 +15,8 @@ import { SHOP_KEY } from '../reviews/review.model.js';
  * Messages are never embedded in the conversation (no unbounded arrays).
  */
 
+// Retain the legacy support context for conversations already created in production.
 export const CONTEXT_KINDS = Object.freeze(['equipment', 'package', 'rental', 'support']);
-export const GENERAL_SUPPORT_LABEL = 'RentFlow Support — General support';
 export const CONVERSATION_STATUSES = Object.freeze(['open', 'locked']);
 export const MESSAGE_BODY_MAX = 2000;
 export const PREVIEW_MAX = 140;

@@ -9,7 +9,7 @@ import { Reservation } from '../reservations/reservation.model.js';
 import { resolvePublicTarget } from '../reviews/reviews.service.js';
 import { SHOP_KEY } from '../reviews/review.model.js';
 import { customerChannel, shopChannel } from './hub.js';
-import { Conversation, GENERAL_SUPPORT_LABEL, Message, PREVIEW_MAX } from './messaging.models.js';
+import { Conversation, Message, PREVIEW_MAX } from './messaging.models.js';
 
 /**
  * Batch C: customer ↔ shop conversations.
@@ -56,9 +56,6 @@ export function createMessagingService({ hub = null, hooks = {} } = {}) {
 
   /** Server-side check of the context a customer asks about. */
   async function customerContext(user, context) {
-    if (context.kind === 'support') {
-      return { kind: 'support', id: user._id, label: GENERAL_SUPPORT_LABEL };
-    }
     if (context.kind === 'rental') {
       const rental = await Reservation.findOne(
         { customer: user._id, reference: context.reference },
@@ -105,13 +102,7 @@ export function createMessagingService({ hub = null, hooks = {} } = {}) {
         filter,
         {
           // customer and contextKey come from the filter on insert.
-          $setOnInsert: {
-            shop: SHOP_KEY,
-            customerName,
-            context,
-            startedBy,
-            ...(context.kind === 'support' && { lastMessageAt: new Date() }),
-          },
+          $setOnInsert: { shop: SHOP_KEY, customerName, context, startedBy },
         },
         { upsert: true, returnDocument: 'after', includeResultMetadata: true },
       );
@@ -247,12 +238,6 @@ export function createMessagingService({ hub = null, hooks = {} } = {}) {
       context: resolved,
       startedBy: 'customer',
     });
-    if (resolved.kind === 'support') {
-      if (created)
-        publish(conversation, 'conversation', { conversation: String(conversation._id) });
-      // A moderator lock applies to the thread even when the customer returns via Contact Us.
-      return { conversation, created };
-    }
     const sent = await send(user, conversation._id, message);
     if (created) {
       await recordEvent(null, {
@@ -322,7 +307,11 @@ export function createMessagingService({ hub = null, hooks = {} } = {}) {
 
   async function list(user, { unread, kind, q, before, limit }) {
     const field = user.role === 'customer' ? 'customerUnread' : 'vendorUnread';
-    const filter = { ...scopeFor(user), lastMessageAt: op({ $ne: null }) };
+    const filter = {
+      ...scopeFor(user),
+      lastMessageAt: op({ $ne: null }),
+      $nor: [{ 'context.kind': 'support', lastSeq: 0 }],
+    };
     if (unread) filter[field] = op({ $gt: 0 });
     if (kind) filter['context.kind'] = kind;
     if (q && user.role === 'vendor') {

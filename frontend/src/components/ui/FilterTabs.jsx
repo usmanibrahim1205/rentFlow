@@ -8,19 +8,12 @@
  * `items`: [{ value, label, count? }]. `count`, when given, renders as a small
  * pill badge inside the chip (e.g. "Active 2") — real data only, never a guess.
  */
-export default function FilterTabs({
-  items,
-  value,
-  onChange,
-  label,
-  wrap = false,
-  className = '',
-}) {
+export default function FilterTabs({ items, value, onChange, label, className = '' }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className={`flex gap-2 ${wrap ? 'flex-wrap' : 'scrollbar-subtle overflow-x-auto overflow-y-hidden'} ${className}`}
+      className={`scrollbar-subtle flex gap-2 overflow-x-auto overflow-y-hidden ${className}`}
     >
       {items.map((item) => {
         const active = item.value === value;
