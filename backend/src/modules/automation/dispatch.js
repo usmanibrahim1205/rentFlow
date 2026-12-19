@@ -9,6 +9,7 @@ import {
   externalTemplatesFor,
   stableKey,
   variablesFor,
+  customerSilenced,
 } from './planner.js';
 import { addressOf, isSuppressedAddress, suppressionReason } from './worker.js';
 
@@ -91,7 +92,10 @@ export async function dispatchEvent(
   if (control.deliveryOwner !== 'n8n' || control.eventRouting !== 'n8n') {
     throw new ApiError(409, 'ROUTING_INACTIVE', 'n8n is not the active event router');
   }
-  if (channels.length > 0 && !externalTemplatesFor(event.type).includes(template)) {
+  if (
+    channels.length > 0 &&
+    (!externalTemplatesFor(event.type).includes(template) || customerSilenced(event))
+  ) {
     await BusinessEvent.updateOne(
       { _id: event._id, 'handoff.claimToken': claimToken },
       { $set: { 'handoff.lastError': `Template ${template} rejected for ${event.type}` } },

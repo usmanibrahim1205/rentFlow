@@ -31,7 +31,7 @@ const ACTIONS = Object.freeze({
   approve_or_reject_request: {
     label: 'Approve or reject the request',
     page: 'reservation',
-    fallback: () => VENDOR_ROUTES.reservations('status=pending_confirmation'),
+    fallback: () => VENDOR_ROUTES.reservations('payment=approval'),
   },
   prepare_rental: {
     label: 'Prepare units and mark the rental ready',

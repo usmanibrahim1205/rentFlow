@@ -37,7 +37,7 @@ export default function ProposalContinuePage() {
         </h1>
         <p className="mt-1 text-sm text-ink-soft">
           Flo prepared this request. Nothing has been submitted yet — check the dates, items and
-          total, then submit it yourself. The rental team confirms every reservation.
+          total, then submit it yourself. The terms below explain how it is confirmed.
         </p>
       </header>
       {resource.status === 'loading' ? (

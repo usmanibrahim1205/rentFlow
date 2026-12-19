@@ -4,7 +4,7 @@
     "event": "Request Received",
     "subject": "We've received your rental request",
     "heading": "Request received",
-    "status": "Pending approval",
+    "status": "Not yet confirmed",
     "tone": "warning",
     "action": "View rental request",
     "details": {
@@ -180,6 +180,38 @@
     "action": "View payment details",
     "details": { "reference": "Rental reference" },
     "highlight": { "rs:amount": "Amount received" }
+  },
+  "payment_correction_requested": {
+    "category": "Payments",
+    "event": "Payment Details Needed",
+    "subject": "Please check your RentFlow payment details",
+    "heading": "Payment details needed",
+    "status": "Action needed",
+    "tone": "warning",
+    "action": "Update payment details",
+    "details": { "reference": "Rental reference" }
+  },
+  "payment_refund_due": {
+    "category": "Payments",
+    "event": "Refund Due",
+    "subject": "Your RentFlow payment will be refunded",
+    "heading": "Your payment will be refunded",
+    "status": "Refund pending",
+    "tone": "warning",
+    "action": "View booking",
+    "details": { "reference": "Rental reference" },
+    "highlight": { "rs:amount": "Amount to be refunded" }
+  },
+  "payment_refunded": {
+    "category": "Payments",
+    "event": "Refund Sent",
+    "subject": "Your RentFlow refund has been sent",
+    "heading": "Refund sent",
+    "status": "Refunded",
+    "tone": "success",
+    "action": "View booking",
+    "details": { "reference": "Rental reference", "refundReference": "Refund reference" },
+    "highlight": { "rs:amount": "Amount refunded" }
   },
   "payment_reminder": {
     "category": "Payments",

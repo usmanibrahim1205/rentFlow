@@ -95,7 +95,7 @@ function DashboardHeader({ period, onPeriod, pending }) {
         />
         {pending > 0 ? (
           <Link
-            {...linkTo('/vendor/reservations?status=pending_confirmation')}
+            {...linkTo('/vendor/reservations?payment=approval')}
             className={`${buttonClass('accent', 'md')} min-h-9 flex-1 sm:flex-none`}
           >
             <CalendarClock aria-hidden="true" />
@@ -192,16 +192,33 @@ function KpiRow({ counts, countsFailed, analytics, period }) {
       <KpiCard
         icon={CalendarClock}
         iconTone={c?.pending > 0 ? 'warning' : 'neutral'}
-        label="Awaiting confirmation"
+        label="Needs your approval"
         value={c ? c.pending : '—'}
         loading={!c && !countsFailed}
-        to="/vendor/reservations?status=pending_confirmation"
+        to={
+          c && (c.paymentHoldsEndingSoon > 0 || (c.pending === 0 && c.paymentsNeedingReview > 0))
+            ? '/vendor/payments?view=review'
+            : '/vendor/reservations?payment=approval'
+        }
         testId="kpi-pending"
       >
         {countsFailed && 'Unavailable right now'}
         {c &&
-          (c.pending > 0 ? (
+          // A paid booking about to lose its hold is the most urgent thing here: it shows
+          // even when ordinary approval requests are also waiting.
+          (c.paymentHoldsEndingSoon > 0 ? (
+            <span className="font-medium text-danger-ink">
+              {c.paymentHoldsEndingSoon} payment hold{c.paymentHoldsEndingSoon === 1 ? '' : 's'}{' '}
+              ending soon
+            </span>
+          ) : c.pending > 0 ? (
             <span className="font-medium text-warning-ink">Confirm before the hold expires</span>
+          ) : c.paymentsNeedingReview > 0 ? (
+            <span className="font-medium text-warning-ink">
+              {c.paymentsNeedingReview} payment{c.paymentsNeedingReview === 1 ? '' : 's'} to review
+            </span>
+          ) : (c.awaitingPayment ?? 0) + (c.verifyingPayment ?? 0) > 0 ? (
+            `${c.awaitingPayment + c.verifyingPayment} prepaid awaiting payment`
           ) : (
             'No requests waiting'
           ))}

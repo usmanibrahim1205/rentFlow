@@ -32,7 +32,10 @@ import { IntegrationNonce } from './n8n.models.js';
 
 export const SIGNATURE_WINDOW_MS = 5 * 60_000;
 // `conversation` (Batch E): Flo WhatsApp inbound intake and processing only.
+// `payments` (prepaid Phase 4): NayaPay notification email intake only. Not held by the core
+// token: only N8N_PAYMENTS_TOKEN carries it, so no other workflow can report money received.
 export const SCOPES = Object.freeze(['events', 'delivery', 'receipts', 'ops', 'conversation']);
+export const PAYMENTS_SCOPE = 'payments';
 const NONCE = /^[A-Za-z0-9_-]{16,100}$/;
 
 /** v1: HMAC-SHA256 hex of `${timestamp}.${rawBody}` with the service token. */
@@ -80,6 +83,14 @@ export function integrationCredentials(env) {
       scopes: new Set(['conversation']),
       tokenDigest: digest(env.N8N_CONVERSATION_TOKEN),
       signingKey: env.N8N_CONVERSATION_TOKEN,
+    });
+  }
+  if (env.N8N_PAYMENTS_TOKEN) {
+    list.push({
+      id: 'n8n-payments',
+      scopes: new Set([PAYMENTS_SCOPE]),
+      tokenDigest: digest(env.N8N_PAYMENTS_TOKEN),
+      signingKey: env.N8N_PAYMENTS_TOKEN,
     });
   }
   return list;

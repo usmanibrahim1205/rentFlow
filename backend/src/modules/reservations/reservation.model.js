@@ -264,6 +264,33 @@ const policySchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * How this booking gets confirmed (payment-based confirmation, Foundations).
+ * Null on every booking made before it: those follow the manual vendor approval.
+ */
+const paymentMetaSchema = new mongoose.Schema(
+  {
+    mode: { type: String, enum: ['manual', 'prepaid'], required: true },
+    intent: { type: ObjectId, ref: 'PaymentIntent', default: null },
+    // Mirror of the intent's status (Phase 6) so vendor lists and counts can filter on it.
+    status: { type: String, default: null },
+    // A replacement booking created from a late payment for this (closed) booking.
+    replacementOf: { type: ObjectId, ref: 'Reservation', default: null },
+    confirmedBy: { type: ObjectId, ref: 'User', default: null },
+    depositRequired: { type: Number, default: 0 },
+    // Amount the customer must send now (base advance + unique top-up).
+    advanceRequired: { type: Number, default: 0 },
+    graceGrantedAt: { type: Date, default: null },
+    confirmedVia: {
+      type: String,
+      enum: ['vendor', 'payment', 'zero_deposit', null],
+      default: null,
+    },
+    confirmedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const reservationSchema = new mongoose.Schema(
   {
     reference: { type: String, required: true },
@@ -329,6 +356,8 @@ const reservationSchema = new mongoose.Schema(
     },
     // Concurrency token for money movements on this reservation.
     financeRevision: { type: Number, default: 0 },
+    // Payment-based confirmation metadata; null = legacy / manual approval.
+    payment: { type: paymentMetaSchema, default: null },
   },
   { timestamps: true },
 );
@@ -353,6 +382,8 @@ reservationSchema.index(
 reservationSchema.index({ 'allocations.unit': 1, status: 1 }); // unit custody / history
 reservationSchema.index({ status: 1, endAt: 1 }); // overdue sweep, expected returns
 reservationSchema.index({ 'attention.resolvedAt': 1 }, { sparse: true }); // vendor attention queue
+reservationSchema.index({ 'payment.intent': 1 }, { sparse: true });
+reservationSchema.index({ 'payment.mode': 1, 'payment.status': 1, status: 1 }, { sparse: true });
 
 export const Reservation =
   mongoose.models.Reservation ?? mongoose.model('Reservation', reservationSchema);

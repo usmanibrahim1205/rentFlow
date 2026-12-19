@@ -175,6 +175,9 @@ describe('page titles (9F, WCAG 2.4.2)', () => {
     expect(titleFor('/account/reservations/RF-ABC234')).toBe('Rental details · RentFlow');
     expect(titleFor('/vendor/units/u1/edit')).toBe('Edit unit · RentFlow vendor');
     expect(titleFor('/vendor/inventory/e1/')).toBe('Equipment details · RentFlow vendor');
+    expect(titleFor('/checkout/RF-ABC234')).toBe('Pay your advance · RentFlow');
+    expect(titleFor('/vendor/payments')).toBe('Payments · RentFlow vendor');
+    expect(titleFor('/vendor/payments/abc123')).toBe('Payment case · RentFlow vendor');
     expect(titleFor('/nowhere')).toBe('Page not found · RentFlow');
     expect(titleFor('/account/reservations/RF-ABC234')).not.toMatch(/RF-/);
   });

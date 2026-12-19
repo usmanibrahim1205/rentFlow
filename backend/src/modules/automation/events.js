@@ -47,6 +47,12 @@ export const EVENT_TYPES = Object.freeze([
   'maintenance.completed',
   // money
   'payment.recorded',
+  // Phase 5: an advance verified from NayaPay + receipt evidence (deposit posted, booking confirmed)
+  'payment.verified',
+  // Phase 6 reconciliation (customer messages; the payment record keeps the audit).
+  'payment.correction_requested',
+  'payment.refund_due',
+  'payment.refunded',
   'charges.approved',
   'deposit.settled',
   // scheduled

@@ -25,6 +25,8 @@ import {
   vendorNotesSchema,
 } from './reservation.schemas.js';
 import { validatePeriod } from './reservations.service.js';
+import { receiptUpload } from '../payments/receiptFiles.js';
+import { receiptCorrectionsSchema } from '../payments/receipts.service.js';
 import { customerReservation, publicQuote, vendorReservation } from './serializers.js';
 import { BUSINESS_TIME_ZONE } from './time.js';
 
@@ -160,8 +162,19 @@ export function createPublicReservationRoutes({ reservations }) {
 }
 
 /** Signed-in customer's own reservations: `/api/v1/customer/reservations`. */
-export function createCustomerReservationRoutes({ reservations }) {
+export function createCustomerReservationRoutes({ reservations, checkout = null }) {
   const router = Router();
+  // Uploads are heavy: a few per minute per account is plenty for a real customer.
+  const receiptUploadLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 6,
+    // Mounted behind the customer role guard: there is always a signed-in user.
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    handler: (req, res, next) =>
+      next(new ApiError(429, 'RATE_LIMITED', 'Too many uploads. Please wait a minute.')),
+  });
   const json = (doc) => ({ reservation: customerReservation(doc) });
 
   router.get('/reservations', validate({ query: customerListQuery }), async (req, res) => {
@@ -190,6 +203,95 @@ export function createCustomerReservationRoutes({ reservations }) {
       res.json(json(await reservations.getForCustomer(req.user, req.validated.params.reference)));
     },
   );
+
+  // Prepaid checkout: server-authoritative payment state of the customer's OWN booking.
+  // There is deliberately no endpoint that marks a payment as paid or confirmed.
+  if (checkout) {
+    router.get(
+      '/reservations/:reference/payment',
+      validate({ params: referenceParams }),
+      async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        res.json({ payment: await checkout.view(req.user, req.validated.params.reference) });
+      },
+    );
+    router.get(
+      '/reservations/:reference/payment/status',
+      validate({ params: referenceParams }),
+      async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        res.json({ status: await checkout.status(req.user, req.validated.params.reference) });
+      },
+    );
+    const receiptParams = referenceParams.extend({
+      receiptId: z.string().regex(/^[a-f0-9]{24}$/i, 'Unknown receipt'),
+    });
+    // Receipts are customer evidence only: uploading one never confirms anything.
+    router.post(
+      '/reservations/:reference/payment/receipts',
+      receiptUploadLimiter,
+      validate({ params: referenceParams }),
+      receiptUpload,
+      async (req, res) => {
+        const { view, replayed } = await checkout.uploadReceipt(
+          req.user,
+          req.validated.params.reference,
+          req.file,
+        );
+        res.status(replayed ? 200 : 201).json({ payment: view, replayed });
+      },
+    );
+    router.post(
+      '/reservations/:reference/payment/receipts/:receiptId/extract',
+      validate({ params: receiptParams }),
+      async (req, res) => {
+        const { reference, receiptId } = req.validated.params;
+        const { view } = await checkout.retryExtraction(req.user, reference, receiptId);
+        res.status(202).json({ payment: view });
+      },
+    );
+    router.patch(
+      '/reservations/:reference/payment/receipts/:receiptId/details',
+      validate({ params: receiptParams, body: receiptCorrectionsSchema }),
+      async (req, res) => {
+        const { reference, receiptId } = req.validated.params;
+        res.json({
+          payment: await checkout.correctReceipt(req.user, reference, receiptId, req.body),
+        });
+      },
+    );
+    router.get(
+      '/reservations/:reference/payment/receipts/:receiptId/file',
+      validate({ params: receiptParams }),
+      async (req, res) => {
+        const { reference, receiptId } = req.validated.params;
+        const file = await checkout.receiptFile(req.user, reference, receiptId);
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.set('Cross-Origin-Resource-Policy', 'same-site');
+        // PDFs download instead of rendering inline in the app's origin.
+        res.set(
+          'Content-Disposition',
+          file.contentType === 'application/pdf' ? 'attachment; filename="receipt.pdf"' : 'inline',
+        );
+        res.type(file.contentType);
+        res.sendFile(file.path, (error) => {
+          if (error && !res.headersSent)
+            res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Receipt not found' } });
+        });
+      },
+    );
+
+    router.post(
+      '/reservations/:reference/payment/cancel',
+      validate({ params: referenceParams, body: customerCancelSchema }),
+      async (req, res) => {
+        res.json({
+          payment: await checkout.cancel(req.user, req.validated.params.reference, req.body),
+        });
+      },
+    );
+  }
 
   router.post(
     '/reservations/:reference/cancel',

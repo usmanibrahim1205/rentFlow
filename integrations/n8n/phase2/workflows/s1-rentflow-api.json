@@ -49,7 +49,7 @@
       "position": [440, 0],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "      // Validates the call and serialises the body ONCE: these exact bytes are signed and sent.\n      const input = $('Input').item.json;\n      const settings = $json;\n      const method = String(input.method || '').toUpperCase();\n      const path = String(input.path || '');\n      const scope = ['receipts', 'conversation'].includes(input.scope) ? input.scope : 'core';\n      if (!['GET', 'POST'].includes(method)) throw new Error('S1: unsupported method');\n      if (!/^\\/[A-Za-z0-9/_-]{1,120}$/.test(path)) throw new Error('S1: invalid path');\n      if (scope === 'receipts' && !(method === 'POST' && path === '/receipts')) {\n        // The receipts credential may only record receipts (RentFlow enforces this too).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'receipts scope: POST /receipts only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      if (\n        scope === 'conversation' &&\n        !(\n          method === 'POST' &&\n          /^\\/whatsapp\\/(inbound|inbound\\/[a-f0-9]{24}\\/process|process-pending)$/.test(path)\n        )\n      ) {\n        // Batch E: the conversation credential may only hand over and process WhatsApp\n        // messages (RentFlow enforces the same scope).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'conversation scope: POST /whatsapp/* only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      const origin = String(settings.rentflow_origin || '');\n      if (\n        !/^(https:\\/\\/[A-Za-z0-9.-]+(:\\d+)?|http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\]|rentflow-api|api)(:\\d+)?)$/.test(\n          origin,\n        )\n      ) {\n        throw new Error('S1: rentflow_origin must be https:// (or a loopback/internal http host)');\n      }\n      const prefix = String(settings.rentflow_prefix || '/api/v1/integrations/n8n');\n      const bodyText = method === 'GET' || input.body == null ? '' : JSON.stringify(input.body);\n      return {\n        method,\n        scope,\n        signedPath: prefix + path,\n        url: origin + prefix + path,\n        bodyText,\n        hasBody: bodyText !== '',\n        attempt: 1,\n        maxAttempts: 3,\n      };"
+        "jsCode": "      // Validates the call and serialises the body ONCE: these exact bytes are signed and sent.\n      const input = $('Input').item.json;\n      const settings = $json;\n      const method = String(input.method || '').toUpperCase();\n      const path = String(input.path || '');\n      const scope = ['receipts', 'conversation', 'payments'].includes(input.scope)\n        ? input.scope\n        : 'core';\n      if (!['GET', 'POST'].includes(method)) throw new Error('S1: unsupported method');\n      if (!/^\\/[A-Za-z0-9/_-]{1,120}$/.test(path)) throw new Error('S1: invalid path');\n      if (scope === 'receipts' && !(method === 'POST' && path === '/receipts')) {\n        // The receipts credential may only record receipts (RentFlow enforces this too).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'receipts scope: POST /receipts only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      if (\n        scope === 'conversation' &&\n        !(\n          method === 'POST' &&\n          /^\\/whatsapp\\/(inbound|inbound\\/[a-f0-9]{24}\\/process|process-pending)$/.test(path)\n        )\n      ) {\n        // Batch E: the conversation credential may only hand over and process WhatsApp\n        // messages (RentFlow enforces the same scope).\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'conversation scope: POST /whatsapp/* only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      if (scope === 'payments' && !(method === 'POST' && path === '/payments/nayapay/emails')) {\n        // Prepaid Phase 4: the payments credential may only hand over NayaPay emails.\n        return {\n          ok: false,\n          status: 0,\n          code: 'S1_SCOPE_GUARD',\n          message: 'payments scope: POST /payments/nayapay/emails only',\n          attempts: 0,\n          guard: true,\n        };\n      }\n      const origin = String(settings.rentflow_origin || '');\n      if (\n        !/^(https:\\/\\/[A-Za-z0-9.-]+(:\\d+)?|http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\]|rentflow-api|api)(:\\d+)?)$/.test(\n          origin,\n        )\n      ) {\n        throw new Error('S1: rentflow_origin must be https:// (or a loopback/internal http host)');\n      }\n      const prefix = String(settings.rentflow_prefix || '/api/v1/integrations/n8n');\n      const bodyText = method === 'GET' || input.body == null ? '' : JSON.stringify(input.body);\n      return {\n        method,\n        scope,\n        signedPath: prefix + path,\n        url: origin + prefix + path,\n        bodyText,\n        hasBody: bodyText !== '',\n        attempt: 1,\n        maxAttempts: 3,\n      };"
       }
     },
     {
@@ -226,6 +226,30 @@
               },
               "renameOutput": true,
               "outputKey": "conversation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "p0500003-0000-4000-8000-000000000000",
+                    "leftValue": "={{ $json.scope }}",
+                    "rightValue": "payments",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "payments"
             }
           ]
         },
@@ -473,6 +497,86 @@
       "onError": "continueErrorOutput"
     },
     {
+      "id": "p0500001-0000-4000-8000-000000000000",
+      "name": "Sign (payments)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [1760, 600],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "RfCredPayHmac001",
+          "name": "RentFlow payments – request signing (HMAC)"
+        }
+      }
+    },
+    {
+      "id": "p0500002-0000-4000-8000-000000000000",
+      "name": "Call RentFlow (payments)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 600],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RentFlow-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-RentFlow-Signature-Version",
+              "value": "2"
+            },
+            {
+              "name": "X-RentFlow-Nonce",
+              "value": "={{ $json.nonce }}"
+            },
+            {
+              "name": "X-RentFlow-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.hasBody ? 'application/json' : 'text/plain' }}",
+        "body": "={{ $json.bodyText }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "RfCredPayBear001",
+          "name": "RentFlow payments – bearer"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
       "id": "n-0014-0000-4000-8000-000000000000",
       "name": "Classify response",
       "type": "n8n-nodes-base.code",
@@ -699,6 +803,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Sign (payments)",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -729,6 +840,35 @@
         [
           {
             "node": "Call RentFlow (conversation)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign (payments)": {
+      "main": [
+        [
+          {
+            "node": "Call RentFlow (payments)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call RentFlow (payments)": {
+      "main": [
+        [
+          {
+            "node": "Classify response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify response",
             "type": "main",
             "index": 0
           }

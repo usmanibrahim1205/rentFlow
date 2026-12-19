@@ -35,11 +35,13 @@ import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import { queueHref } from '../operations/dashboard/dashboardData.js';
 import { operationsApi } from '../operations/operations.api.js';
+import { PAYMENT_STAGE } from '../payments/paymentLabels.js';
 import { vendorReservationsApi } from './vendorReservations.api.js';
 
 const DEFAULTS = {
   status: 'open',
   queue: '',
+  payment: '',
   search: '',
   from: '',
   to: '',
@@ -66,6 +68,14 @@ const STATUS_TABS = [
 const QUEUE_OPTIONS = [
   { value: '', label: 'Any queue' },
   ...Object.entries(QUEUE_LABELS).map(([value, label]) => ({ value, label })),
+];
+// Prepaid bookings confirm themselves once paid; only `approval` needs the shop's decision.
+const PAYMENT_OPTIONS = [
+  { value: '', label: 'Any payment stage' },
+  { value: 'approval', label: 'Needs your approval' },
+  { value: 'awaiting_payment', label: 'Awaiting payment' },
+  { value: 'verifying', label: 'Verifying payment' },
+  { value: 'needs_review', label: 'Payment in review' },
 ];
 const SORT_OPTIONS = [
   { value: 'start', label: 'Pickup time' },
@@ -144,6 +154,9 @@ const COLUMNS = [
         <StatusBadge tone={RESERVATION_STATUS_TONES[r.status]}>
           {RESERVATION_STATUS_LABELS[r.status]}
         </StatusBadge>
+        {r.payment?.stage && PAYMENT_STAGE[r.payment.stage] && (
+          <p className="mt-1 text-xs text-ink-soft">{PAYMENT_STAGE[r.payment.stage].label}</p>
+        )}
         {r.status === 'pending_confirmation' && (
           <p className="mt-1 text-xs text-muted tabular-nums">
             Hold until {formatTime(r.holdExpiresAt)}
@@ -196,16 +209,18 @@ function KpiRow({ dashboard, total }) {
       <KpiCard
         icon={CalendarClock}
         iconTone={c?.pending > 0 ? 'warning' : 'neutral'}
-        label="Awaiting confirmation"
+        label="Needs your approval"
         value={c ? c.pending : '—'}
         loading={!c && !failed}
-        to="/vendor/reservations?status=pending_confirmation"
+        to="/vendor/reservations?payment=approval"
         testId="kpi-pending"
       >
         {failed && 'Unavailable right now'}
         {c &&
           (c.pending > 0 ? (
             <span className="font-medium text-warning-ink">Confirm before the hold expires</span>
+          ) : (c.awaitingPayment ?? 0) + (c.verifyingPayment ?? 0) > 0 ? (
+            `${c.awaitingPayment + c.verifyingPayment} prepaid awaiting payment`
           ) : (
             'No requests waiting'
           ))}
@@ -270,6 +285,7 @@ export default function VendorReservationsPage() {
   const filtered = Boolean(
     query.search ||
     query.queue ||
+    query.payment ||
     query.from ||
     query.to ||
     query.status !== DEFAULTS.status ||
@@ -289,8 +305,8 @@ export default function VendorReservationsPage() {
             Reservations
           </h1>
           <p className="mt-1 text-sm text-ink-soft">
-            Confirm requests before their hold expires, then follow each rental through pickup,
-            return and settlement.
+            Approve shop-confirmed requests before their hold expires (prepaid bookings confirm
+            themselves once paid), then follow each rental through pickup, return and settlement.
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -302,7 +318,7 @@ export default function VendorReservationsPage() {
             View calendar
           </Link>
           <Link
-            {...linkTo('/vendor/reservations?status=pending_confirmation')}
+            {...linkTo('/vendor/reservations?payment=approval')}
             className={`${buttonClass(pending > 0 ? 'accent' : 'secondary', 'md')} min-h-9 flex-1 sm:flex-none`}
           >
             <CalendarClock aria-hidden="true" />
@@ -373,6 +389,14 @@ export default function VendorReservationsPage() {
             onChange={(v) => update({ queue: v, status: v ? 'all' : query.status })}
             options={QUEUE_OPTIONS}
             className="lg:w-56"
+          />
+          <InlineSelect
+            label="Payment stage"
+            prefix="Payment"
+            value={query.payment}
+            onChange={(v) => update({ payment: v, status: v ? 'all' : query.status })}
+            options={PAYMENT_OPTIONS}
+            className="lg:w-64"
           />
           <InlineDate
             label="From date"

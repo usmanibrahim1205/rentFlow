@@ -28,6 +28,7 @@ const METHOD_LABELS = {
   bank_transfer: 'Bank transfer',
   card_terminal: 'Card terminal',
   mobile_wallet: 'Mobile wallet',
+  nayapay: 'NayaPay',
   other: 'Other',
 };
 const NO_FINANCE = ['pending_confirmation', 'rejected', 'expired', 'completed', 'cancelled'];

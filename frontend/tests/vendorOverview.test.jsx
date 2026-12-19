@@ -170,10 +170,10 @@ describe('vendor overview page', () => {
     expect(screen.getByRole('link', { name: /^Active rentals 7\b/ }).getAttribute('href')).toBe(
       '/vendor/reservations?queue=returns&status=all',
     );
-    expect(screen.getByRole('link', { name: /^Awaiting confirmation 4\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Needs your approval 4\b/ })).toBeTruthy();
     // The primary action only exists because there are requests to review.
     expect(screen.getByRole('link', { name: /Review 4 requests/ }).getAttribute('href')).toBe(
-      '/vendor/reservations?status=pending_confirmation',
+      '/vendor/reservations?payment=approval',
     );
 
     const schedule = screen.getByRole('heading', { name: 'Today’s schedule' }).closest('section');

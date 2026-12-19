@@ -33,6 +33,7 @@ export const PAYMENT_METHODS = Object.freeze([
   'bank_transfer',
   'card_terminal',
   'mobile_wallet',
+  'nayapay',
   'other',
 ]);
 
@@ -54,6 +55,14 @@ const ledgerSchema = new mongoose.Schema(
     inspection: { type: mongoose.Schema.Types.ObjectId, ref: 'Inspection', default: null },
     extension: { type: mongoose.Schema.Types.ObjectId, default: null },
     relatedEntry: { type: mongoose.Schema.Types.ObjectId, ref: 'LedgerEntry', default: null },
+    // Verified-payment provenance (payment-based confirmation): the expected payment
+    // and the provider-reported money it came from.
+    paymentIntent: { type: mongoose.Schema.Types.ObjectId, ref: 'PaymentIntent', default: null },
+    incomingPayment: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'IncomingPayment',
+      default: null,
+    },
     // Late-fee calculation details, preserved for audit.
     calculation: { type: mongoose.Schema.Types.Mixed, default: null },
     actorType: { type: String, enum: ['vendor', 'customer', 'system'], required: true },
@@ -67,6 +76,12 @@ const ledgerSchema = new mongoose.Schema(
 ledgerSchema.index({ reservation: 1, idempotencyKey: 1 }, { unique: true });
 ledgerSchema.index({ reservation: 1, createdAt: 1 });
 ledgerSchema.index({ type: 1, createdAt: -1 });
+// One posting of each type per provider payment, across ALL reservations: the same
+// incoming money can never be credited twice.
+ledgerSchema.index(
+  { incomingPayment: 1, type: 1 },
+  { unique: true, partialFilterExpression: { incomingPayment: { $type: 'objectId' } } },
+);
 
 // Append-only: refuse every update or delete issued through Mongoose.
 for (const hook of [

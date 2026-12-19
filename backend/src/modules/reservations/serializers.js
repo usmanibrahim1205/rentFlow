@@ -1,4 +1,5 @@
 import { effectiveStatus } from '../operations/lifecycle.js';
+import { approvalAllowed, paymentStage } from './paymentStage.js';
 
 /**
  * Explicit response shapes for reservations. Customer-facing shapes never
@@ -111,8 +112,14 @@ function vendorActions(doc, status, now) {
   const allocations = allocationViews(doc);
   const out = ['active', 'overdue', 'partially_returned'].includes(status);
   return {
-    confirm: status === 'pending_confirmation',
-    reject: status === 'pending_confirmation',
+    // Approval is only for bookings the shop confirms itself (never prepaid ones).
+    confirm: approvalAllowed(doc, status),
+    reject: approvalAllowed(doc, status),
+    // Small-deposit manual path: approval must record the advance received.
+    confirmNeedsAdvance:
+      approvalAllowed(doc, status) &&
+      doc.payment?.mode === 'manual' &&
+      (doc.payment.advanceRequired ?? 0) > 0,
     cancel: PRE_CHECKOUT.has(status) && doc.endAt > now,
     startPreparation: status === 'confirmed' && doc.endAt > now,
     prepare: status === 'preparing',
@@ -178,12 +185,45 @@ export function publicQuote(quote) {
       available: entry.available,
     })),
     pricing: totals(quote.pricing),
+    payment: quote.payment ?? { mode: 'manual' },
     available: quote.available,
     quoteVersion: quote.quoteVersion,
   };
 }
 
 // ---- customer ------------------------------------------------------------------
+
+/** Booking-level payment facts for the customer (null = shop-confirmed booking). */
+/**
+ * Where the customer's advance payment stands, in one word every customer surface uses
+ * (booking page, account list, checkout, Flo): awaiting_payment · verifying · in_review ·
+ * shop_verifies (small deposit, the shop checks the money) · paid · not_needed · recorded.
+ * Null for legacy bookings without payment terms and for closed holds.
+ */
+export function customerPaymentStage(payment, status) {
+  if (!payment) return null;
+  if (status === 'pending_confirmation') {
+    if (payment.mode === 'manual') return 'shop_verifies';
+    if (payment.status === 'verifying') return 'verifying';
+    if (payment.status === 'needs_review') return 'in_review';
+    return 'awaiting_payment';
+  }
+  if (payment.confirmedVia === 'zero_deposit') return 'not_needed';
+  if (payment.confirmedVia === 'payment') return 'paid';
+  if (payment.confirmedVia === 'vendor') return 'recorded';
+  return null;
+}
+
+function customerPaymentMeta(payment, status) {
+  if (!payment) return null;
+  return {
+    mode: payment.mode,
+    stage: customerPaymentStage(payment, status),
+    depositRequired: payment.depositRequired,
+    advanceRequired: payment.advanceRequired,
+    confirmedVia: payment.confirmedVia ?? null,
+  };
+}
 
 export function customerReservation(doc, now = new Date()) {
   const status = effective(doc, now);
@@ -206,6 +246,7 @@ export function customerReservation(doc, now = new Date()) {
     })),
     packages: doc.packages.map(packageSummary),
     pricing: totals(doc.pricing),
+    payment: customerPaymentMeta(doc.payment, status),
     customerNotes: doc.customerNotes,
     statusReason: doc.statusReason,
     statusHistory: doc.statusHistory.map((entry) => ({
@@ -235,6 +276,22 @@ export function customerReservation(doc, now = new Date()) {
 }
 
 // ---- vendor ----------------------------------------------------------------------
+
+/** Payment terms and stage for the vendor (null stage = legacy, shop-approved booking). */
+function vendorPaymentMeta(doc, status) {
+  const payment = doc.payment;
+  return {
+    stage: paymentStage(doc, status),
+    mode: payment?.mode ?? null,
+    status: payment?.status ?? null,
+    depositRequired: payment?.depositRequired ?? null,
+    advanceRequired: payment?.advanceRequired ?? null,
+    confirmedVia: payment?.confirmedVia ?? null,
+    confirmedAt: payment?.confirmedAt ?? null,
+    graceGrantedAt: payment?.graceGrantedAt ?? null,
+    replacementOf: id(payment?.replacementOf),
+  };
+}
 
 export function vendorReservation(doc, now = new Date()) {
   const status = effective(doc, now);
@@ -269,6 +326,7 @@ export function vendorReservation(doc, now = new Date()) {
     })),
     packages: doc.packages.map(packageSummary),
     pricing: totals(doc.pricing),
+    payment: vendorPaymentMeta(doc, status),
     customerNotes: doc.customerNotes,
     vendorNotes: doc.vendorNotes,
     statusReason: doc.statusReason,
