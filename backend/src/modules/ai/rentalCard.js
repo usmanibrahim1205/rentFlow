@@ -71,6 +71,8 @@ export function createRentalCardBuilder({ extensionRequests, documents, storage 
           ? pkt(r.originalEndAt)
           : null,
       holdExpiresTime: r.status === 'pending_confirmation' ? pkt(r.holdExpiresAt) : null,
+      // Where the advance payment stands (prepaid bookings), same stage as the booking page.
+      paymentStage: r.payment?.stage ?? null,
       duration: durationLabel(r.pricing.billableHours ?? 0),
       items: r.items.map((i) => ({
         equipment: i.equipment.slug,

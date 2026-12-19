@@ -63,6 +63,18 @@
     "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
     "alt": "Payment received"
   },
+  "payment_correction_requested": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+    "alt": "Payment details needed"
+  },
+  "payment_refund_due": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b0.png",
+    "alt": "Refund pending"
+  },
+  "payment_refunded": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdb.png",
+    "alt": "Refund sent"
+  },
   "payment_reminder": {
     "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
     "alt": "Outstanding payment warning"

@@ -129,7 +129,17 @@ export const reasonSchema = z.strictObject({
   reason: text('Reason', 500).pipe(z.string().min(3, 'Give a reason (at least 3 characters)')),
 });
 
-export const confirmSchema = z.strictObject({ note: text('Note', 500).default('') });
+export const confirmSchema = z.strictObject({
+  note: text('Note', 500).default(''),
+  // Small-deposit bookings the shop confirms by hand: the advance it actually received.
+  advance: z
+    .strictObject({
+      amount: z.number().int('Whole rupees only').positive().max(10_000_000),
+      method: z.enum(['cash', 'bank_transfer', 'card_terminal', 'mobile_wallet', 'other']),
+      reference: text('Reference', 120).default(''),
+    })
+    .optional(),
+});
 
 export const vendorNotesSchema = z.strictObject({ vendorNotes: text('Vendor notes', 2000) });
 
@@ -162,6 +172,12 @@ export const vendorListQuery = z.object({
         'attention',
         'settlement',
       ])
+      .optional(),
+  ),
+  // Phase 6: booking payment stage (approval = bookings the shop confirms itself).
+  payment: param(
+    z
+      .enum(['approval', 'manual_advance', 'awaiting_payment', 'verifying', 'needs_review'])
       .optional(),
   ),
   search: param(z.string().trim().max(100).optional()),

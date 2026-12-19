@@ -104,7 +104,7 @@ function RentalTerms({ item }) {
       : `Rented by the day at ${formatPKR(pricing.dailyRate)}. The exact charge for your times is shown when you check availability.`,
     `A refundable security deposit of ${formatPKR(pricing.securityDeposit)} per unit is settled after the return inspection.`,
     'Adding to your rental holds nothing yet. Availability is confirmed when you submit the reservation request.',
-    'The rental team confirms every reservation request — nothing is charged online.',
+    'You are told the moment your booking is confirmed — no card payment is taken online.',
     'Pickup and return times are in Pakistan time (PKT).',
   ];
   return (

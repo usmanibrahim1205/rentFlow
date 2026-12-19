@@ -24,6 +24,7 @@ import {
   consumeEventPush,
   credentialLimiter,
   failedAuthLimiter,
+  PAYMENTS_SCOPE,
   requireAccess,
   serviceAuthentication,
   signIntegrationRequest,
@@ -47,6 +48,7 @@ import { runReminders } from './reminders.js';
 import { evaluateWaitlist } from './waitlist.js';
 import { finalizeJob, processEvents, recoverExpiredJobs } from './worker.js';
 import { createWhatsappIntegrationRoutes } from '../whatsapp/whatsapp.routes.js';
+import { ingestNayapayEmail, nayapayEmailSchema } from '../payments/emailIngestion.js';
 
 // Re-exported: the signing helpers moved to integrationAuth.js (automation Phase 1).
 export { SIGNATURE_WINDOW_MS, signIntegrationRequest, signIntegrationRequestV2 };
@@ -97,7 +99,7 @@ export function classifyN8nEnvironment(
  * n8n cannot change reservations, money or users, choose recipients, or obtain
  * an address for a message it has not claimed.
  */
-export function createN8nRoutes({ env, notifier = null, whatsapp = null }) {
+export function createN8nRoutes({ env, notifier = null, whatsapp = null, paymentMatcher = null }) {
   const router = Router();
   if (!env.N8N_SERVICE_TOKEN) {
     router.use((req, res, next) => next(ApiError.notFound('Integration disabled')));
@@ -299,6 +301,26 @@ export function createN8nRoutes({ env, notifier = null, whatsapp = null }) {
 
   // ---- Batch E: Flo WhatsApp inbound (scope `conversation`, v2 signatures only) ----------
   router.use(createWhatsappIntegrationRoutes({ env, whatsapp, requireAccess }));
+
+  // ---- Prepaid Phase 4: NayaPay notification emails (scope `payments`, v2 only) ------------
+  // Evidence intake only: records the email and (when genuine) the money received.
+  // Never matches, confirms a booking or posts to the ledger.
+  router.post(
+    '/payments/nayapay/emails',
+    v2(PAYMENTS_SCOPE),
+    validate({ body: nayapayEmailSchema }),
+    async (req, res) => {
+      const result = await ingestNayapayEmail(req.body, {
+        env,
+        credential: req.integration.credential,
+      });
+      // After commit: try to match it now (the recovery sweep retries if this is interrupted).
+      if (result.incomingPaymentId && result.outcome === 'accepted') {
+        paymentMatcher?.trigger('incoming', result.incomingPaymentId);
+      }
+      res.status(result.replayed ? 200 : 201).json(result);
+    },
+  );
 
   // Nothing else exists here (never falls through to browser routes).
   router.use((req, res, next) => next(ApiError.notFound('Unknown integration endpoint')));

@@ -4,7 +4,7 @@ import { op } from '../../utils/query.js';
 import { BusinessEvent } from './automation.models.js';
 import { getDeliveryControl } from './control.js';
 import { signEventPush } from './integrationAuth.js';
-import { hasExternalRoute, planEvent } from './planner.js';
+import { customerSilenced, hasExternalRoute, planEvent } from './planner.js';
 
 /**
  * Event handoff to n8n (automation Phase 1).
@@ -49,7 +49,7 @@ export function readyHandoff(now) {
 }
 
 /** Events n8n should route: those with an external (email / WhatsApp) message. */
-export const needsHandoff = (event) => hasExternalRoute(event.type);
+export const needsHandoff = (event) => hasExternalRoute(event.type) && !customerSilenced(event);
 
 // ---- RentFlow → n8n webhook push --------------------------------------------------------
 

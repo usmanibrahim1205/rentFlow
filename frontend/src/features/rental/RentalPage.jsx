@@ -11,6 +11,7 @@ import Button from '../../components/ui/Button.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import IconButton from '../../components/ui/IconButton.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
+import { formatPKR } from '../../lib/format.js';
 import { checkPeriod, formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
@@ -105,6 +106,32 @@ function Step({ n, id, children, aside }) {
 
 const PANEL = 'rounded-xl border border-linen bg-porcelain p-4 sm:p-5';
 
+/** How this quotation gets confirmed (from the server: prepaid checkout or shop approval). */
+const paymentKind = (quote) =>
+  quote?.payment?.mode !== 'prepaid'
+    ? 'request'
+    : quote.payment.verification === 'none'
+      ? 'instant'
+      : 'prepaid';
+
+const SUBMIT_COPY = {
+  request: {
+    label: 'Submit reservation request',
+    note: () =>
+      'This sends a request — it is not confirmed yet. Your equipment is held for a limited time while the rental team confirms it. No payment is taken online; the deposit is refunded after return and inspection.',
+  },
+  prepaid: {
+    label: 'Reserve and continue to payment',
+    note: (quote) =>
+      `Your equipment is held for ${quote.payment.holdMinutes} minutes while you send the advance. The booking is confirmed once the payment is verified; the deposit is refunded after return and inspection.`,
+  },
+  instant: {
+    label: 'Confirm booking',
+    note: () =>
+      'No advance payment is needed for this selection, so the booking is confirmed straight away.',
+  },
+};
+
 /**
  * Rental review: common period, selected items, live quotation and
  * submission. Prices and availability always come from the API.
@@ -153,10 +180,15 @@ export default function RentalPage() {
         submission.current.key,
       );
       cart.clear();
-      navigate({
-        to: `/account/reservations/${reservation.reference}`,
-        state: { justCreated: true },
-      });
+      // Prepaid bookings continue to payment; replace so Back never resubmits the cart.
+      if (reservation.payment && reservation.status === 'pending_confirmation') {
+        navigate({ to: `/checkout/${reservation.reference}`, replace: true });
+      } else {
+        navigate({
+          to: `/account/reservations/${reservation.reference}`,
+          state: { justCreated: true },
+        });
+      }
     } catch (error) {
       setSubmitting(false);
       if (error.code === 'QUOTE_CHANGED' && error.details?.quote) {
@@ -180,7 +212,12 @@ export default function RentalPage() {
             'We could not confirm that your reservation was received. Submitting again is safe — you will not be booked twice.',
         });
       } else {
-        setProblem({ message: error.message });
+        setProblem({
+          message:
+            error.code === 'PAYMENT_AMOUNTS_EXHAUSTED'
+              ? 'Many bookings are being paid for right now. Nothing was reserved — please try again in a few minutes.'
+              : error.message,
+        });
       }
     }
   }
@@ -404,6 +441,20 @@ export default function RentalPage() {
                     </div>
                   )}
                   <QuoteBreakdown lines={quote.lines} pricing={quote.pricing} showAvailability />
+                  {quote.payment?.mode === 'prepaid' && quote.payment.verification !== 'none' && (
+                    <dl className="mt-3 ml-auto max-w-xs space-y-1.5 border-t border-line pt-3 text-sm">
+                      <div className="flex justify-between gap-4 font-semibold text-forest">
+                        <dt>Advance to confirm</dt>
+                        <dd className="tabular-nums">
+                          from {formatPKR(quote.payment.minimumAdvance)}
+                        </dd>
+                      </div>
+                      <dd className="text-xs text-muted">
+                        Half the refundable deposit, plus a small booking code amount (up to{' '}
+                        {formatPKR(quote.payment.maxTopUp)}) that is also credited to your deposit.
+                      </dd>
+                    </dl>
+                  )}
                 </div>
               )}
             </div>
@@ -460,12 +511,10 @@ export default function RentalPage() {
                     loadingLabel="Submitting…"
                     onClick={submit}
                   >
-                    Submit reservation request
+                    {SUBMIT_COPY[paymentKind(quote)].label}
                   </Button>
                   <p className="text-xs text-muted">
-                    This sends a request — it is not confirmed yet. Your equipment is held for a
-                    limited time while the rental team confirms it. No payment is taken online; the
-                    deposit is refunded after return and inspection.
+                    {SUBMIT_COPY[paymentKind(quote)].note(quote)}
                   </p>
                 </>
               )}

@@ -56,6 +56,7 @@ const METHOD = {
   bank_transfer: 'bank transfer',
   card_terminal: 'card terminal',
   mobile_wallet: 'mobile wallet',
+  nayapay: 'NayaPay',
   other: 'other method',
 };
 const DOCUMENT_TITLES = {
@@ -154,7 +155,7 @@ export function buildTimeline(doc, sources, { audience, now = new Date() }) {
           ? 'Preparation restarted (unit replaced)'
           : h.to === 'completed' && doc.completion?.financialStatus === 'outstanding'
             ? 'Rental completed with a balance outstanding'
-            : meta.title,
+            : (paymentTitle(doc, h) ?? meta.title),
       at: h.at,
       detail: showReason ? (h.reason ?? '') : '',
       actorType: h.actorType,
@@ -324,11 +325,39 @@ export function buildTimeline(doc, sources, { audience, now = new Date() }) {
   };
 }
 
+/** Prepaid bookings are confirmed by their payment, not approved (Phase 6 wording). */
+function paymentTitle(doc, h) {
+  const payment = doc.payment;
+  if (!payment || payment.mode !== 'prepaid') return null;
+  if (h.to === 'confirmed') {
+    if (payment.confirmedVia === 'zero_deposit') return 'Confirmed (no advance payment needed)';
+    return h.actorType === 'vendor'
+      ? 'Confirmed: advance payment verified by the rental team'
+      : 'Confirmed: advance payment verified';
+  }
+  if (h.to === 'expired') return 'Hold ended before the advance payment was verified';
+  return null;
+}
+
+const PAYMENT_WAIT = {
+  awaiting_payment: ['awaiting_payment', 'Waiting for the advance payment'],
+  verifying: ['payment_verifying', 'Advance payment being verified'],
+  needs_review: ['payment_review', 'Advance payment being checked by the rental team'],
+};
+
 /** Scheduled or expected next steps (never recorded events). */
 function upcoming(doc, status, sources) {
   const next = [];
   const open = sources.requests.find((r) => ['pending', 'awaiting_customer'].includes(r.status));
-  if (status === 'pending_confirmation') {
+  if (status === 'pending_confirmation' && doc.payment?.mode === 'prepaid') {
+    const [kind, title] = PAYMENT_WAIT[doc.payment.status] ?? PAYMENT_WAIT.awaiting_payment;
+    next.push({
+      kind,
+      title,
+      at: doc.holdExpiresAt ?? null,
+      detail: doc.holdExpiresAt ? 'The equipment is held until this time' : '',
+    });
+  } else if (status === 'pending_confirmation') {
     next.push({
       kind: 'awaiting_approval',
       title: 'Waiting for the rental team’s decision',

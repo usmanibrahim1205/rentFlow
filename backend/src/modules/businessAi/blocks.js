@@ -43,6 +43,7 @@ export const VENDOR_ROUTES = Object.freeze({
   analytics: (tab) => `/vendor/analytics${tab ? `?tab=${tab}` : ''}`,
   calendar: () => '/vendor/calendar',
   dashboard: () => '/vendor',
+  payments: (view) => `/vendor/payments${view ? `?view=${view}` : ''}`,
 });
 
 const ID = /^[a-f0-9]{24}$/i;

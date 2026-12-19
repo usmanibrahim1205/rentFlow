@@ -8,7 +8,7 @@
       "Rental period: Sun, 20 Dec 2026, 15:00 PKT → Tue, 22 Dec 2026, 15:00 PKT.",
       "This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it."
     ],
-    "status_label": "Pending approval",
+    "status_label": "Not yet confirmed",
     "has_details": true,
     "details": [
       {
@@ -100,9 +100,7 @@
     "heading": "Rental cancelled",
     "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
     "preheader": "Reservation RF-SAMPLE (Sun, 20 Dec 2026, 15:00 PKT) has been cancelled.",
-    "paragraphs": [
-      "Reservation RF-SAMPLE (Sun, 20 Dec 2026, 15:00 PKT) has been cancelled."
-    ],
+    "paragraphs": ["Reservation RF-SAMPLE (Sun, 20 Dec 2026, 15:00 PKT) has been cancelled."],
     "status_label": "Cancelled",
     "has_details": true,
     "details": [
@@ -298,9 +296,7 @@
     "heading": "Partial return: RF-SAMPLE",
     "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
     "preheader": "We received 2 item(s) for RF-SAMPLE. 1 item(s) are still with you.",
-    "paragraphs": [
-      "We received 2 item(s) for RF-SAMPLE. 1 item(s) are still with you."
-    ],
+    "paragraphs": ["We received 2 item(s) for RF-SAMPLE. 1 item(s) are still with you."],
     "status_label": "",
     "has_details": true,
     "details": [
@@ -329,9 +325,7 @@
     "heading": "Rental completed",
     "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
     "preheader": "Rental RF-SAMPLE is closed with Rs 2,000 still owed.",
-    "paragraphs": [
-      "Rental RF-SAMPLE is closed with Rs 2,000 still owed."
-    ],
+    "paragraphs": ["Rental RF-SAMPLE is closed with Rs 2,000 still owed."],
     "status_label": "Completed",
     "has_details": true,
     "details": [
@@ -436,9 +430,7 @@
     "heading": "Payment received",
     "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
     "preheader": "We recorded a payment of Rs 25,000 for RF-SAMPLE. Thank you.",
-    "paragraphs": [
-      "We recorded a payment of Rs 25,000 for RF-SAMPLE. Thank you."
-    ],
+    "paragraphs": ["We recorded a payment of Rs 25,000 for RF-SAMPLE. Thank you."],
     "status_label": "",
     "has_details": true,
     "details": [
@@ -452,6 +444,81 @@
     "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
     "action_label": "View payment details",
     "text_action": "View payment details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "payment_correction_requested": {
+    "heading": "Payment details needed",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "The shop needs clearer payment evidence before it can confirm RF-SAMPLE: The receipt image is blurred; please upload a clearer copy.",
+    "paragraphs": [
+      "The shop needs clearer payment evidence before it can confirm RF-SAMPLE: The receipt image is blurred; please upload a clearer copy.",
+      "Open your booking to upload a clearer receipt or correct the details. Reply to the shop in Messages if you need help."
+    ],
+    "status_label": "Action needed",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/checkout/RF-SAMPLE",
+    "action_label": "Update payment details",
+    "text_action": "Update payment details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "payment_refund_due": {
+    "heading": "Your payment will be refunded",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "The shop could not use your payment of Rs 25,000 for RF-SAMPLE and will refund it to the account it came from.",
+    "paragraphs": [
+      "The shop could not use your payment of Rs 25,000 for RF-SAMPLE and will refund it to the account it came from.",
+      "You will be told when the refund has been sent."
+    ],
+    "status_label": "Refund pending",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "Amount to be refunded",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View booking",
+    "text_action": "View booking",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "payment_refunded": {
+    "heading": "Refund sent",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "The shop refunded Rs 25,000 for RF-SAMPLE. Refund reference: NP-REFUND-SAMPLE.",
+    "paragraphs": [
+      "The shop refunded Rs 25,000 for RF-SAMPLE. Refund reference: NP-REFUND-SAMPLE."
+    ],
+    "status_label": "Refunded",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      },
+      {
+        "label": "Refund reference",
+        "value": "NP-REFUND-SAMPLE"
+      }
+    ],
+    "highlight_label": "Amount refunded",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View booking",
+    "text_action": "View booking",
     "note": "Times are Pakistan Standard Time (PKT).",
     "current_year": 2026
   },
@@ -764,10 +831,7 @@
     "heading": "A new message is waiting",
     "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
     "preheader": "The rental team sent you a message.",
-    "paragraphs": [
-      "The rental team sent you a message.",
-      "Sign in to RentFlow to read and reply."
-    ],
+    "paragraphs": ["The rental team sent you a message.", "Sign in to RentFlow to read and reply."],
     "status_label": "",
     "has_details": false,
     "details": [],

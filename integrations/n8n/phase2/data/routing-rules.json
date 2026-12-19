@@ -68,6 +68,21 @@
       "channels": ["email", "whatsapp"]
     },
     {
+      "eventType": "payment.correction_requested",
+      "template": "payment_correction_requested",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.refund_due",
+      "template": "payment_refund_due",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.refunded",
+      "template": "payment_refunded",
+      "channels": ["email", "whatsapp"]
+    },
+    {
       "eventType": "charges.approved",
       "template": "charges_approved",
       "channels": ["email", "whatsapp"]

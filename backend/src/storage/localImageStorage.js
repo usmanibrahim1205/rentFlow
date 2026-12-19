@@ -25,13 +25,26 @@ export function isValidImageKey(key) {
   return typeof key === 'string' && KEY_PATTERN.test(key);
 }
 
-export function createLocalImageStorage({ directory, publicPath = '/uploads/equipment' }) {
+/** Same key shape with a different extension allowlist (e.g. private PDF receipts). */
+const keyPatternFor = (extensions) =>
+  new RegExp(
+    `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${extensions.join('|')})$`,
+  );
+
+export function createLocalImageStorage({
+  directory,
+  publicPath = '/uploads/equipment',
+  extensions = null,
+}) {
   const root = path.resolve(directory);
+  const isValidKey = extensions
+    ? (key) => typeof key === 'string' && keyPatternFor(extensions).test(key)
+    : isValidImageKey;
 
   // Resolves a key inside the root directory, refusing anything that is not a
   // generated key (so no "../" traversal or unexpected names can reach the disk).
   function fileFor(key) {
-    if (!isValidImageKey(key)) throw new Error('Invalid image key');
+    if (!isValidKey(key)) throw new Error('Invalid image key');
     const file = path.join(root, key);
     if (path.dirname(file) !== root) throw new Error('Invalid image key');
     return file;

@@ -144,7 +144,67 @@ async function send(
   return payload;
 }
 
+/**
+ * Multipart upload with byte progress (fetch cannot report upload progress).
+ * Same credentials, CSRF token and error envelope as every other request.
+ */
+async function uploadWithProgress(path, file, { field = 'file', onProgress, signal } = {}) {
+  const baseUrl = config.apiBaseUrl;
+  const attempt = (token) =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', buildUrl(baseUrl, path));
+      xhr.withCredentials = true;
+      xhr.timeout = 120_000;
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-CSRF-Token', token);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded / event.total);
+      };
+      xhr.onload = () => {
+        let payload;
+        try {
+          payload = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          payload = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(payload);
+        const envelope = payload?.error;
+        return reject(
+          new ApiError(envelope?.message ?? `Request failed with status ${xhr.status}`, {
+            status: xhr.status,
+            code: envelope?.code ?? 'HTTP_ERROR',
+            details: envelope?.details,
+            requestId: payload?.requestId,
+          }),
+        );
+      };
+      xhr.onerror = () =>
+        reject(new ApiError('Unable to reach the RentFlow server.', { code: 'NETWORK_ERROR' }));
+      xhr.ontimeout = () =>
+        reject(new ApiError('The server took too long to respond.', { code: 'TIMEOUT' }));
+      signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+      xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
+      const form = new FormData();
+      form.append(field, file);
+      xhr.send(form);
+    });
+  try {
+    return await attempt(await getCsrfToken(baseUrl));
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'CSRF_INVALID') {
+      resetCsrfToken();
+      return attempt(await getCsrfToken(baseUrl));
+    }
+    throw error;
+  }
+}
+
+/** Absolute URL of an API path (for authenticated `<img src>` / links). */
+export const apiUrl = (path) => buildUrl(config.apiBaseUrl, path);
+
 export const api = {
+  uploadWithProgress,
   get: (path, options) => apiRequest(path, { ...options, method: 'GET' }),
   post: (path, body, options) => apiRequest(path, { ...options, method: 'POST', body }),
   put: (path, body, options) => apiRequest(path, { ...options, method: 'PUT', body }),

@@ -7,7 +7,8 @@ export const vendorReservationsApi = {
   list: (query, options) =>
     api.get('/vendor/reservations', { ...options, query: cleanQuery(query) }),
   get: (id, options) => api.get(`/vendor/reservations/${id}`, options),
-  confirm: (id, note = '') => api.post(`/vendor/reservations/${id}/confirm`, { note }),
+  confirm: (id, note = '', advance) =>
+    api.post(`/vendor/reservations/${id}/confirm`, { note, ...(advance && { advance }) }),
   reject: (id, reason) => api.post(`/vendor/reservations/${id}/reject`, { reason }),
   cancel: (id, reason) => api.post(`/vendor/reservations/${id}/cancel`, { reason }),
   updateNotes: (id, vendorNotes) => api.patch(`/vendor/reservations/${id}/notes`, { vendorNotes }),

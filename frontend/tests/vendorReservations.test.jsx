@@ -271,7 +271,7 @@ describe('Phase R3 reservation list', () => {
     );
     expect(queryOf(totalCall)).toMatchObject({ status: 'all', limit: '1' });
     expect(screen.getByRole('link', { name: /Review 3 requests/ }).getAttribute('href')).toBe(
-      '/vendor/reservations?status=pending_confirmation',
+      '/vendor/reservations?payment=approval',
     );
 
     const last = () => queryOf(callsTo(fetchMock, 'GET /vendor/reservations').at(-1));

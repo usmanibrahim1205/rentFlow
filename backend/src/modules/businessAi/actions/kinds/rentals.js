@@ -59,7 +59,7 @@ const decisionState = async (doc, now) =>
     available: (await allocationCheck(doc, now)).ok,
   });
 
-async function loadPending(reference, now) {
+async function loadPending(reference, now, { approving = false } = {}) {
   const doc = await rentalByReference(reference);
   if (!doc)
     return needs(
@@ -70,6 +70,18 @@ async function loadPending(reference, now) {
     return blocked(
       'NOT_PENDING',
       `${doc.reference} is not awaiting approval: it is "${statusLabel(doc.status)}".`,
+    );
+  // Prepaid bookings are confirmed only by verified money, never approved by hand or by Flo.
+  if (doc.payment?.mode === 'prepaid')
+    return blocked(
+      'PAYMENT_BOOKING',
+      `${doc.reference} is a prepaid booking: it confirms automatically once its advance payment is verified. Payment problems are handled in Payments.`,
+    );
+  // The small-deposit manual path needs the advance recorded, which only the shop can check.
+  if (approving && doc.payment?.mode === 'manual' && (doc.payment.advanceRequired ?? 0) > 0)
+    return blocked(
+      'ADVANCE_REQUIRED',
+      `${doc.reference} needs its advance of Rs ${doc.payment.advanceRequired} recorded: confirm it from the reservation page after checking the money.`,
     );
   if (doc.holdExpiresAt && doc.holdExpiresAt <= now)
     return blocked(
@@ -145,7 +157,7 @@ export const approveRental = {
   label: 'Approve rental request',
   confirmLabel: 'Approve request',
   async prepare({ reference, note = '' }, ctx) {
-    const loaded = await loadPending(reference, ctx.now);
+    const loaded = await loadPending(reference, ctx.now, { approving: true });
     if (!loaded.doc) return loaded;
     const { doc } = loaded;
     const check = await allocationCheck(doc, ctx.now);

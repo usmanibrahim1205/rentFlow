@@ -1,10 +1,18 @@
 {
-  "version": "2026-12-11.1",
-  "description": "Functional message templates for automation Phase 2 (simulated providers only; final wording and branding are a later phase). Wording mirrors backend/src/modules/automation/templates.js so customer-facing meaning is unchanged. Syntax: {var} plain value, {when:var} Pakistan Standard Time, {rs:var} PKR amount. A line may be an object {if, then, else} (truthy) or {gt0, then, else} (number > 0). Variables listed in `userContent` were typed by people and are neutralised before use. Email is sent as a Brevo template id + params; the ids below are PLACEHOLDERS for the simulator (no Brevo account exists yet).",
-  "userContent": ["reason", "equipment", "message", "equipmentName", "fault", "contextLabel"],
+  "version": "2026-12-19.1",
+  "description": "Functional message templates for automation Phase 2 (simulated providers only; final wording and branding are a later phase). Wording mirrors backend/src/modules/automation/templates.js so customer-facing meaning is unchanged. Syntax: {var} plain value, {when:var} Pakistan Standard Time, {rs:var} PKR amount. A line may be an object {if, then, else} (truthy) or {gt0, then, else} (number > 0); then/else may themselves be such objects. Variables listed in `userContent` were typed by people and are neutralised before use. Email is sent as a Brevo template id + params; the ids below are PLACEHOLDERS for the simulator (no Brevo account exists yet).",
+  "userContent": [
+    "reason",
+    "equipment",
+    "message",
+    "equipmentName",
+    "fault",
+    "contextLabel",
+    "refundReference"
+  ],
   "templates": {
     "reservation_received": {
-      "version": "1",
+      "version": "2",
       "brevoTemplateId": 9001,
       "link": "/account/reservations/{reference}",
       "title": "Request {reference} received",
@@ -12,19 +20,39 @@
         "We received your reservation request {reference} for {equipment}.",
         "Rental period: {when:startAt} → {when:endAt}.",
         {
-          "if": "holdExpiresAt",
-          "then": "This is not yet a confirmed booking. The equipment is held until {when:holdExpiresAt}; if the rental team has not confirmed it by then, it is released.",
-          "else": "This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it."
+          "if": "zeroDeposit",
+          "then": "No advance payment is needed, so your booking is confirmed.",
+          "else": {
+            "if": "prepaidDue",
+            "then": {
+              "if": "holdExpiresAt",
+              "then": "To confirm it, send the advance of {rs:advancePayable} by {when:holdExpiresAt}. The exact amount and payment details are on your booking page; it is confirmed automatically once the payment is verified, and the equipment is released if no payment arrives by then.",
+              "else": "To confirm it, send the advance of {rs:advancePayable} shown on your booking page. It is confirmed automatically once the payment is verified."
+            },
+            "else": {
+              "if": "manualDue",
+              "then": "To confirm it, send the advance of {rs:advancePayable}; the shop verifies the payment. The equipment is held until {when:holdExpiresAt}.",
+              "else": {
+                "if": "holdExpiresAt",
+                "then": "This is not yet a confirmed booking. The equipment is held until {when:holdExpiresAt}; if the rental team has not confirmed it by then, it is released.",
+                "else": "This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it."
+              }
+            }
+          }
         }
       ]
     },
     "reservation_confirmed": {
-      "version": "1",
+      "version": "2",
       "brevoTemplateId": 9002,
       "link": "/account/reservations/{reference}",
       "title": "Reservation {reference} confirmed",
       "lines": [
         "Your reservation {reference} is confirmed: {equipment}.",
+        {
+          "if": "paidAdvance",
+          "then": "We received your advance of {rs:advanceReceived}; it is held as your refundable security deposit."
+        },
         "Pickup: {when:startAt}. Return by: {when:endAt}."
       ]
     },
@@ -35,11 +63,7 @@
       "title": "Reservation {reference} not accepted",
       "lines": [
         "Sorry — the rental team could not accept reservation {reference}.",
-        {
-          "if": "reason",
-          "then": "Reason: {reason}",
-          "else": "The equipment has been released."
-        }
+        { "if": "reason", "then": "Reason: {reason}", "else": "The equipment has been released." }
       ]
     },
     "reservation_cancelled": {
@@ -49,19 +73,24 @@
       "title": "Reservation {reference} cancelled",
       "lines": [
         "Reservation {reference} ({when:startAt}) has been cancelled.",
-        {
-          "if": "reason",
-          "then": "Reason: {reason}"
-        }
+        { "if": "reason", "then": "Reason: {reason}" }
       ]
     },
     "hold_expired": {
-      "version": "1",
+      "version": "2",
       "brevoTemplateId": 9005,
       "link": "/account/reservations/{reference}",
       "title": "Request {reference} expired",
       "lines": [
-        "Your request {reference} was not confirmed in time, so the equipment was released.",
+        {
+          "if": "prepaid",
+          "then": "Your booking {reference} was not confirmed because no verified advance payment arrived in time, so the equipment was released.",
+          "else": "Your request {reference} was not confirmed in time, so the equipment was released."
+        },
+        {
+          "if": "prepaid",
+          "then": "If you already sent a payment, the shop will review it and contact you about a refund or a new booking."
+        },
         "You are welcome to submit a new request."
       ]
     },
@@ -145,10 +174,7 @@
           "then": "Thanks — everything for {reference} is back. We will check the equipment and settle any deposit.",
           "else": "We received {unitsReturned} item(s) for {reference}. {unitsOut} item(s) are still with you."
         },
-        {
-          "gt0": "lateFees",
-          "then": "Late fees recorded: {rs:lateFees}."
-        }
+        { "gt0": "lateFees", "then": "Late fees recorded: {rs:lateFees}." }
       ]
     },
     "charges_approved": {
@@ -158,10 +184,7 @@
       "title": "Additional charges for {reference}",
       "lines": [
         "After inspection, additional charges of {rs:amount} were applied to {reference}.",
-        {
-          "if": "reason",
-          "then": "Reason: {reason}"
-        },
+        { "if": "reason", "then": "Reason: {reason}" },
         "Details are in your account."
       ]
     },
@@ -171,6 +194,35 @@
       "link": "/account/reservations/{reference}",
       "title": "Payment received for {reference}",
       "lines": ["We recorded a payment of {rs:amount} for {reference}. Thank you."]
+    },
+    "payment_correction_requested": {
+      "version": "1",
+      "brevoTemplateId": null,
+      "link": "/checkout/{reference}",
+      "title": "Please check your payment details for {reference}",
+      "lines": [
+        "The shop needs clearer payment evidence before it can confirm {reference}: {message}",
+        "Open your booking to upload a clearer receipt or correct the details. Reply to the shop in Messages if you need help."
+      ]
+    },
+    "payment_refund_due": {
+      "version": "1",
+      "brevoTemplateId": null,
+      "link": "/account/reservations/{reference}",
+      "title": "Your payment of {rs:amount} will be refunded",
+      "lines": [
+        "The shop could not use your payment of {rs:amount} for {reference} and will refund it to the account it came from.",
+        "You will be told when the refund has been sent."
+      ]
+    },
+    "payment_refunded": {
+      "version": "1",
+      "brevoTemplateId": null,
+      "link": "/account/reservations/{reference}",
+      "title": "Refund of {rs:amount} sent",
+      "lines": [
+        "The shop refunded {rs:amount} for {reference}. Refund reference: {refundReference}."
+      ]
     },
     "payment_reminder": {
       "version": "1",
@@ -189,14 +241,8 @@
       "title": "Deposit settled for {reference}",
       "lines": [
         "Your security deposit for {reference} has been settled.",
-        {
-          "gt0": "refunded",
-          "then": "Returned to you: {rs:refunded}."
-        },
-        {
-          "gt0": "deducted",
-          "then": "Used for charges: {rs:deducted}."
-        }
+        { "gt0": "refunded", "then": "Returned to you: {rs:refunded}." },
+        { "gt0": "deducted", "then": "Used for charges: {rs:deducted}." }
       ]
     },
     "rental_completed": {
@@ -278,10 +324,7 @@
       "title": "Extension not approved: {reference}",
       "lines": [
         "The rental team could not extend {reference}.",
-        {
-          "if": "reason",
-          "then": "Reason: {reason}"
-        },
+        { "if": "reason", "then": "Reason: {reason}" },
         "Please return everything by {when:endAt}."
       ]
     },

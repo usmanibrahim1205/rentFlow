@@ -32,6 +32,9 @@ export const WF = {
   F1: 'RfF1WaInbound000',
   F2: 'RfF2WaSweep00000',
   F3: 'RfF3WaReplies000',
+  // Prepaid Phase 4: workflow 05, NayaPay notification emails (Gmail → RentFlow). Keeps NO
+  // execution data (payment emails carry names and account details).
+  P05: 'RfP05NayaPayIn00',
   T1: 'RfT1AuthProbe000',
   T2: 'RfT2RuleToggle00',
   T3: 'RfT3EnvProbe0000',
@@ -85,6 +88,23 @@ export const CRED = {
     type: 'httpBearerAuth',
     id: 'RfCredConvBear01',
     name: 'RentFlow conversation – bearer',
+  },
+  // Prepaid Phase 4: N8N_PAYMENTS_TOKEN — scope `payments` only (NayaPay email intake).
+  paymentsHmac: {
+    type: 'crypto',
+    id: 'RfCredPayHmac001',
+    name: 'RentFlow payments – request signing (HMAC)',
+  },
+  paymentsBearer: {
+    type: 'httpBearerAuth',
+    id: 'RfCredPayBear001',
+    name: 'RentFlow payments – bearer',
+  },
+  // The dedicated NayaPay mailbox (OAuth2, scope gmail.modify: read + label only).
+  gmailPayments: {
+    type: 'gmailOAuth2',
+    id: 'RfCredGmailPay01',
+    name: 'Gmail – NayaPay notifications mailbox (OAuth2)',
   },
   brevoApi: {
     type: 'sendInBlueApi',
