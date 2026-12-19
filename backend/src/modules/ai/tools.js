@@ -689,7 +689,7 @@ const TOOLS = [
         status: {
           type: 'string',
           description:
-            'Optional: all, current (out now), upcoming (confirmed, not started), pending (awaiting shop confirmation), previous (finished), open, pending_confirmation, confirmed, active, overdue, completed, cancelled, rejected, expired',
+            'Optional: all, current (out now), upcoming (confirmed, not started), pending (not yet confirmed: awaiting payment or the shop), previous (finished), open, pending_confirmation, confirmed, active, overdue, completed, cancelled, rejected, expired',
         },
       },
     },
@@ -748,6 +748,7 @@ const TOOLS = [
               ? text(view.statusReason, 200) || null
               : null,
             requestedTime: pkt(view.createdAt),
+            advancePayment: advancePaymentFact(view),
           };
           ctx.verified.reservationRows.set(row.reference, row);
           return row;
@@ -784,6 +785,7 @@ const TOOLS = [
           returnTime: pkt(r.endAt),
           originalReturnTime: pkt(r.originalEndAt),
           holdExpiresTime: pkt(r.holdExpiresAt),
+          advancePayment: advancePaymentFact(r),
           statusReason: text(r.statusReason, 200),
           items: r.items.map((i) => ({
             name: text(i.equipment.name, 80),
@@ -841,6 +843,7 @@ const TOOLS = [
           reason: ['rejected', 'cancelled'].includes(r.status) ? data.statusReason || null : null,
           balance: summary.balance,
           paymentStatus: data.paymentStatus,
+          advancePayment: data.advancePayment,
         });
         // Batch AI-1 (web chats): the management card — timeline, extension requests,
         // documents and whether a handover code can be shown. Secrets never travel here:
@@ -1063,6 +1066,34 @@ export function statusGroup(status) {
   if (['confirmed', 'preparing', 'ready_for_pickup'].includes(status)) return 'upcoming';
   if (['awaiting_inspection', 'completed'].includes(status)) return 'completed';
   return status; // cancelled | rejected | expired
+}
+
+/**
+ * The advance payment of a booking, in words Flo can relay (never amounts it must compute).
+ * Payments are verified only by RentFlow from NayaPay's own email; Flo explains, never decides.
+ */
+const ADVANCE_STAGE_WORDS = {
+  awaiting_payment:
+    'waiting for the customer to send the advance; the exact amount and payee are on the booking payment page',
+  verifying:
+    'a receipt was received; RentFlow is waiting for the NayaPay confirmation of the money, then confirms automatically',
+  in_review: 'the shop is checking this payment by hand; the customer is notified of the outcome',
+  shop_verifies: 'a small advance the shop verifies itself before confirming',
+  paid: 'advance payment verified; held as part of the refundable security deposit',
+  not_needed: 'no advance payment was needed (no deposit)',
+  recorded: 'the shop recorded the advance it received',
+};
+export function advancePaymentFact(view) {
+  const stage = view.payment?.stage;
+  if (!stage) return null;
+  return {
+    stage,
+    meaning: ADVANCE_STAGE_WORDS[stage],
+    minimumAdvance: view.payment.advanceRequired ?? null,
+    paymentPage: ['awaiting_payment', 'verifying', 'in_review', 'shop_verifies'].includes(stage)
+      ? `/checkout/${view.reference}`
+      : null,
+  };
 }
 
 const GROUP_FILTERS = {

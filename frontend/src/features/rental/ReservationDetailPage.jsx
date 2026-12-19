@@ -23,7 +23,7 @@ import {
   RESERVATION_STATUS_LABELS,
   RESERVATION_STATUS_TONES,
 } from '../../lib/format.js';
-import { formatDateTime } from '../../lib/time.js';
+import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
 import ContactShopButton from '../messaging/ContactShopButton.jsx';
@@ -36,6 +36,7 @@ import CustomerFinance from './CustomerFinance.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
 import RentalTimeline from './RentalTimeline.jsx';
+import { CUSTOMER_PAYMENT_STAGE, PAYMENT_OPEN } from './paymentStage.js';
 import { CUSTOMER_STATUS, HAS_MONEY } from './reservationStatus.js';
 import StatusHistory from './StatusHistory.jsx';
 
@@ -146,6 +147,9 @@ export default function ReservationDetailPage() {
     );
   }
   const r = resource.data;
+  const stage = PAYMENT_OPEN.has(r?.payment?.stage)
+    ? CUSTOMER_PAYMENT_STAGE[r.payment.stage]
+    : null;
   const meta = CUSTOMER_STATUS[r.status];
   const started = Boolean(r.lifecycle?.checkedOutAt);
   const hasMoney = HAS_MONEY.has(r.status);
@@ -172,7 +176,30 @@ export default function ReservationDetailPage() {
         My rentals
       </Link>
 
-      {location.state?.justCreated && r.status === 'pending_confirmation' && (
+      {stage && r.status === 'pending_confirmation' && (
+        // Prepaid checkout: the booking is confirmed by the advance payment.
+        <div
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-forest px-5 py-4 text-on-brand"
+        >
+          <p className="min-w-0 text-sm">
+            <span className="font-semibold">{stage.label}.</span>{' '}
+            <span className="text-sf-on-dark">
+              {r.payment.stage === 'awaiting_payment'
+                ? `Pay before ${formatTime(r.holdExpiresAt)} PKT to confirm this booking.`
+                : stage.detail}
+            </span>
+          </p>
+          <Link
+            to={`/checkout/${r.reference}`}
+            className="inline-flex min-h-10 items-center rounded-lg bg-sf-lime px-4 text-sm font-semibold text-forest transition-colors hover:bg-sf-lime-hover"
+          >
+            {stage.action}
+          </Link>
+        </div>
+      )}
+
+      {location.state?.justCreated && !r.payment && r.status === 'pending_confirmation' && (
         // Phase 9B submission result: accurate "pending" wording — never "confirmed".
         <div
           role="status"

@@ -155,6 +155,7 @@ async function equipmentOf(event) {
 export const DOCUMENT_TRIGGERS = new Set([
   'rental.checked_out',
   'payment.recorded',
+  'payment.verified',
   'rental.extended',
   'rental.unit_returned',
   'rental.returned',

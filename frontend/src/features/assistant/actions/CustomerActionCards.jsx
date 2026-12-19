@@ -30,6 +30,7 @@ import RentalDocuments from '../../operations/RentalDocuments.jsx';
 import { customerOperationsApi } from '../../operations/operations.api.js';
 import { actionApi, proposalApi } from '../assistant.api.js';
 import { publishAction, publishProposal, useActionState } from '../chat/conversationLifecycle.js';
+import { CUSTOMER_PAYMENT_STAGE, PAYMENT_OPEN } from '../../rental/paymentStage.js';
 
 /**
  * Batch AI-1 — shared interactive cards for BOTH Flo interfaces (mini chat and the full
@@ -427,8 +428,30 @@ export function RentalManagementCard({ card, onFollowUp }) {
         </div>
         {card.holdExpiresTime && (
           <div className="sm:col-span-2">
-            <dt className="text-muted">Shop decision due by</dt>
+            <dt className="text-muted">
+              {card.paymentStage === 'awaiting_payment'
+                ? 'Pay the advance by'
+                : PAYMENT_OPEN.has(card.paymentStage)
+                  ? 'Held until'
+                  : 'Shop decision due by'}
+            </dt>
             <dd className="font-semibold text-ink">{card.holdExpiresTime}</dd>
+          </div>
+        )}
+        {CUSTOMER_PAYMENT_STAGE[card.paymentStage] && (
+          <div className="sm:col-span-2">
+            <dt className="text-muted">Advance payment</dt>
+            <dd className="font-semibold text-ink">
+              {CUSTOMER_PAYMENT_STAGE[card.paymentStage].label}
+              {PAYMENT_OPEN.has(card.paymentStage) && (
+                <Link
+                  {...linkTo(`/checkout/${card.reference}`)}
+                  className="ml-2 font-medium text-forest underline underline-offset-2"
+                >
+                  {CUSTOMER_PAYMENT_STAGE[card.paymentStage].action}
+                </Link>
+              )}
+            </dd>
           </div>
         )}
       </dl>

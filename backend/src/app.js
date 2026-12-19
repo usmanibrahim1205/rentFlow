@@ -90,6 +90,12 @@ export function createApp(
       directory: path.join(env.uploadDir, 'evidence'),
       publicPath: null,
     }),
+    // Private payment receipts (images or PDF): never served statically.
+    receiptStorage = createLocalImageStorage({
+      directory: path.join(env.uploadDir, 'receipts'),
+      publicPath: null,
+      extensions: ['jpg', 'png', 'webp', 'pdf'],
+    }),
     // Notification delivery providers (capture / Resend / WAHA), from env.
     providers = createProviders(env),
     // AI configuration (System Settings → AI configuration; environment fallback).
@@ -179,22 +185,22 @@ export function createApp(
     }),
   );
 
-  app.use(
-    '/api/v1',
-    createApiV1Router(env, {
-      imageStorage,
-      evidenceStorage,
-      providers,
-      aiProvider,
-      vendorAiProviders,
-      businessAiProvider,
-      aiConfig,
-      eventNotifier,
-      googleProvider,
-      messagingHub,
-      chatwoot,
-    }),
-  );
+  const apiV1 = createApiV1Router(env, {
+    imageStorage,
+    evidenceStorage,
+    receiptStorage,
+    providers,
+    aiProvider,
+    vendorAiProviders,
+    businessAiProvider,
+    aiConfig,
+    eventNotifier,
+    googleProvider,
+    messagingHub,
+    chatwoot,
+  });
+  app.locals.paymentMatcher = apiV1.paymentMatcher;
+  app.use('/api/v1', apiV1);
 
   // Uploaded product images (local storage adapter only). Files are served
   // read-only with generated names; no directory listings or dotfiles.

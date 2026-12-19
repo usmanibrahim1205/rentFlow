@@ -13,7 +13,7 @@ const STEPS = [
   {
     icon: CalendarCheck2,
     title: 'Reserve your dates',
-    text: 'Pick pickup and return times, check availability and send a reservation request. The rental team confirms it — nothing is charged online.',
+    text: 'Pick pickup and return times, check availability and send your booking. You are told the moment it is confirmed — no card payment is taken online.',
     detail: 'Availability checked',
   },
   {

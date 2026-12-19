@@ -80,8 +80,8 @@ export default function CustomerFooter({ flush = false }) {
             Create more. Own less.
           </p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed sm:mt-4 sm:max-w-xs">
-            Camera, lighting, audio and event equipment for hire — priced up front, confirmed by our
-            rental team.
+            Camera, lighting, audio and event equipment for hire — priced up front and confirmed
+            before pickup.
           </p>
         </div>
         {groups.map((group) => (

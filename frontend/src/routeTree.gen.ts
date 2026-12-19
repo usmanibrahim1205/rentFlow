@@ -54,10 +54,13 @@ import { Route as CustomerSignedInAccountNotificationsRouteImport } from './rout
 import { Route as CustomerSignedInAccountReviewsRouteImport } from './routes/_customer/_signedIn/account/reviews';
 import { Route as CustomerSignedInAccountWaitlistRouteImport } from './routes/_customer/_signedIn/account/waitlist';
 import { Route as CustomerSignedInAccountWishlistRouteImport } from './routes/_customer/_signedIn/account/wishlist';
+import { Route as CustomerSignedInCheckoutReferenceRouteImport } from './routes/_customer/_signedIn/checkout.$reference';
 import { Route as VendorStaffInventoryIndexRouteImport } from './routes/vendor/_staff/inventory/index';
 import { Route as VendorStaffInventoryNewRouteImport } from './routes/vendor/_staff/inventory/new';
 import { Route as VendorStaffMessagesIndexRouteImport } from './routes/vendor/_staff/messages/index';
 import { Route as VendorStaffMessagesConversationIdRouteImport } from './routes/vendor/_staff/messages/$conversationId';
+import { Route as VendorStaffPaymentsIndexRouteImport } from './routes/vendor/_staff/payments/index';
+import { Route as VendorStaffPaymentsCaseIdRouteImport } from './routes/vendor/_staff/payments/$caseId';
 import { Route as VendorStaffReservationsIndexRouteImport } from './routes/vendor/_staff/reservations/index';
 import { Route as VendorStaffReservationsReservationIdRouteImport } from './routes/vendor/_staff/reservations/$reservationId';
 import { Route as VendorStaffSupportIndexRouteImport } from './routes/vendor/_staff/support/index';
@@ -305,6 +308,12 @@ const CustomerSignedInAccountWishlistRoute =
     path: '/wishlist',
     getParentRoute: () => CustomerSignedInAccountRoute,
   } as any);
+const CustomerSignedInCheckoutReferenceRoute =
+  CustomerSignedInCheckoutReferenceRouteImport.update({
+    id: '/checkout/$reference',
+    path: '/checkout/$reference',
+    getParentRoute: () => CustomerSignedInRoute,
+  } as any);
 const VendorStaffInventoryIndexRoute =
   VendorStaffInventoryIndexRouteImport.update({
     id: '/inventory/',
@@ -326,6 +335,18 @@ const VendorStaffMessagesConversationIdRoute =
   VendorStaffMessagesConversationIdRouteImport.update({
     id: '/messages/$conversationId',
     path: '/messages/$conversationId',
+    getParentRoute: () => VendorStaffRoute,
+  } as any);
+const VendorStaffPaymentsIndexRoute =
+  VendorStaffPaymentsIndexRouteImport.update({
+    id: '/payments/',
+    path: '/payments/',
+    getParentRoute: () => VendorStaffRoute,
+  } as any);
+const VendorStaffPaymentsCaseIdRoute =
+  VendorStaffPaymentsCaseIdRouteImport.update({
+    id: '/payments/$caseId',
+    path: '/payments/$caseId',
     getParentRoute: () => VendorStaffRoute,
   } as any);
 const VendorStaffReservationsIndexRoute =
@@ -466,13 +487,16 @@ export interface FileRoutesByFullPath {
   '/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
   '/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
+  '/checkout/$reference': typeof CustomerSignedInCheckoutReferenceRoute;
   '/vendor/inventory/new': typeof VendorStaffInventoryNewRoute;
   '/vendor/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
+  '/vendor/payments/$caseId': typeof VendorStaffPaymentsCaseIdRoute;
   '/vendor/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/account/': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/inventory/': typeof VendorStaffInventoryIndexRoute;
   '/vendor/messages/': typeof VendorStaffMessagesIndexRoute;
+  '/vendor/payments/': typeof VendorStaffPaymentsIndexRoute;
   '/vendor/reservations/': typeof VendorStaffReservationsIndexRoute;
   '/vendor/support/': typeof VendorStaffSupportIndexRoute;
   '/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
@@ -527,13 +551,16 @@ export interface FileRoutesByTo {
   '/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
   '/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
+  '/checkout/$reference': typeof CustomerSignedInCheckoutReferenceRoute;
   '/vendor/inventory/new': typeof VendorStaffInventoryNewRoute;
   '/vendor/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
+  '/vendor/payments/$caseId': typeof VendorStaffPaymentsCaseIdRoute;
   '/vendor/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/account': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/inventory': typeof VendorStaffInventoryIndexRoute;
   '/vendor/messages': typeof VendorStaffMessagesIndexRoute;
+  '/vendor/payments': typeof VendorStaffPaymentsIndexRoute;
   '/vendor/reservations': typeof VendorStaffReservationsIndexRoute;
   '/vendor/support': typeof VendorStaffSupportIndexRoute;
   '/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
@@ -595,13 +622,16 @@ export interface FileRoutesById {
   '/_customer/_signedIn/account/reviews': typeof CustomerSignedInAccountReviewsRoute;
   '/_customer/_signedIn/account/waitlist': typeof CustomerSignedInAccountWaitlistRoute;
   '/_customer/_signedIn/account/wishlist': typeof CustomerSignedInAccountWishlistRoute;
+  '/_customer/_signedIn/checkout/$reference': typeof CustomerSignedInCheckoutReferenceRoute;
   '/vendor/_staff/inventory/new': typeof VendorStaffInventoryNewRoute;
   '/vendor/_staff/messages/$conversationId': typeof VendorStaffMessagesConversationIdRoute;
+  '/vendor/_staff/payments/$caseId': typeof VendorStaffPaymentsCaseIdRoute;
   '/vendor/_staff/reservations/$reservationId': typeof VendorStaffReservationsReservationIdRoute;
   '/vendor/_staff/support/$reference': typeof VendorStaffSupportReferenceRoute;
   '/_customer/_signedIn/account/': typeof CustomerSignedInAccountIndexRoute;
   '/vendor/_staff/inventory/': typeof VendorStaffInventoryIndexRoute;
   '/vendor/_staff/messages/': typeof VendorStaffMessagesIndexRoute;
+  '/vendor/_staff/payments/': typeof VendorStaffPaymentsIndexRoute;
   '/vendor/_staff/reservations/': typeof VendorStaffReservationsIndexRoute;
   '/vendor/_staff/support/': typeof VendorStaffSupportIndexRoute;
   '/_customer/_signedIn/account/messages/$conversationId': typeof CustomerSignedInAccountMessagesConversationIdRoute;
@@ -661,13 +691,16 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/account/waitlist'
     | '/account/wishlist'
+    | '/checkout/$reference'
     | '/vendor/inventory/new'
     | '/vendor/messages/$conversationId'
+    | '/vendor/payments/$caseId'
     | '/vendor/reservations/$reservationId'
     | '/vendor/support/$reference'
     | '/account/'
     | '/vendor/inventory/'
     | '/vendor/messages/'
+    | '/vendor/payments/'
     | '/vendor/reservations/'
     | '/vendor/support/'
     | '/account/messages/$conversationId'
@@ -722,13 +755,16 @@ export interface FileRouteTypes {
     | '/account/reviews'
     | '/account/waitlist'
     | '/account/wishlist'
+    | '/checkout/$reference'
     | '/vendor/inventory/new'
     | '/vendor/messages/$conversationId'
+    | '/vendor/payments/$caseId'
     | '/vendor/reservations/$reservationId'
     | '/vendor/support/$reference'
     | '/account'
     | '/vendor/inventory'
     | '/vendor/messages'
+    | '/vendor/payments'
     | '/vendor/reservations'
     | '/vendor/support'
     | '/account/messages/$conversationId'
@@ -789,13 +825,16 @@ export interface FileRouteTypes {
     | '/_customer/_signedIn/account/reviews'
     | '/_customer/_signedIn/account/waitlist'
     | '/_customer/_signedIn/account/wishlist'
+    | '/_customer/_signedIn/checkout/$reference'
     | '/vendor/_staff/inventory/new'
     | '/vendor/_staff/messages/$conversationId'
+    | '/vendor/_staff/payments/$caseId'
     | '/vendor/_staff/reservations/$reservationId'
     | '/vendor/_staff/support/$reference'
     | '/_customer/_signedIn/account/'
     | '/vendor/_staff/inventory/'
     | '/vendor/_staff/messages/'
+    | '/vendor/_staff/payments/'
     | '/vendor/_staff/reservations/'
     | '/vendor/_staff/support/'
     | '/_customer/_signedIn/account/messages/$conversationId'
@@ -1135,6 +1174,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerSignedInAccountWishlistRouteImport;
       parentRoute: typeof CustomerSignedInAccountRoute;
     };
+    '/_customer/_signedIn/checkout/$reference': {
+      id: '/_customer/_signedIn/checkout/$reference';
+      path: '/checkout/$reference';
+      fullPath: '/checkout/$reference';
+      preLoaderRoute: typeof CustomerSignedInCheckoutReferenceRouteImport;
+      parentRoute: typeof CustomerSignedInRoute;
+    };
     '/vendor/_staff/inventory/': {
       id: '/vendor/_staff/inventory/';
       path: '/inventory';
@@ -1161,6 +1207,20 @@ declare module '@tanstack/react-router' {
       path: '/messages/$conversationId';
       fullPath: '/vendor/messages/$conversationId';
       preLoaderRoute: typeof VendorStaffMessagesConversationIdRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/payments/': {
+      id: '/vendor/_staff/payments/';
+      path: '/payments';
+      fullPath: '/vendor/payments/';
+      preLoaderRoute: typeof VendorStaffPaymentsIndexRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/payments/$caseId': {
+      id: '/vendor/_staff/payments/$caseId';
+      path: '/payments/$caseId';
+      fullPath: '/vendor/payments/$caseId';
+      preLoaderRoute: typeof VendorStaffPaymentsCaseIdRouteImport;
       parentRoute: typeof VendorStaffRoute;
     };
     '/vendor/_staff/reservations/': {
@@ -1340,11 +1400,14 @@ const CustomerSignedInAccountRouteWithChildren =
 interface CustomerSignedInRouteChildren {
   CustomerSignedInAccountRoute: typeof CustomerSignedInAccountRouteWithChildren;
   CustomerSignedInAssistantRoute: typeof CustomerSignedInAssistantRoute;
+  CustomerSignedInCheckoutReferenceRoute: typeof CustomerSignedInCheckoutReferenceRoute;
 }
 
 const CustomerSignedInRouteChildren: CustomerSignedInRouteChildren = {
   CustomerSignedInAccountRoute: CustomerSignedInAccountRouteWithChildren,
   CustomerSignedInAssistantRoute: CustomerSignedInAssistantRoute,
+  CustomerSignedInCheckoutReferenceRoute:
+    CustomerSignedInCheckoutReferenceRoute,
 };
 
 const CustomerSignedInRouteWithChildren =
@@ -1411,10 +1474,12 @@ interface VendorStaffRouteChildren {
   VendorStaffIndexRoute: typeof VendorStaffIndexRoute;
   VendorStaffInventoryNewRoute: typeof VendorStaffInventoryNewRoute;
   VendorStaffMessagesConversationIdRoute: typeof VendorStaffMessagesConversationIdRoute;
+  VendorStaffPaymentsCaseIdRoute: typeof VendorStaffPaymentsCaseIdRoute;
   VendorStaffReservationsReservationIdRoute: typeof VendorStaffReservationsReservationIdRoute;
   VendorStaffSupportReferenceRoute: typeof VendorStaffSupportReferenceRoute;
   VendorStaffInventoryIndexRoute: typeof VendorStaffInventoryIndexRoute;
   VendorStaffMessagesIndexRoute: typeof VendorStaffMessagesIndexRoute;
+  VendorStaffPaymentsIndexRoute: typeof VendorStaffPaymentsIndexRoute;
   VendorStaffReservationsIndexRoute: typeof VendorStaffReservationsIndexRoute;
   VendorStaffSupportIndexRoute: typeof VendorStaffSupportIndexRoute;
   VendorStaffInventoryEquipmentIdEditRoute: typeof VendorStaffInventoryEquipmentIdEditRoute;
@@ -1442,11 +1507,13 @@ const VendorStaffRouteChildren: VendorStaffRouteChildren = {
   VendorStaffInventoryNewRoute: VendorStaffInventoryNewRoute,
   VendorStaffMessagesConversationIdRoute:
     VendorStaffMessagesConversationIdRoute,
+  VendorStaffPaymentsCaseIdRoute: VendorStaffPaymentsCaseIdRoute,
   VendorStaffReservationsReservationIdRoute:
     VendorStaffReservationsReservationIdRoute,
   VendorStaffSupportReferenceRoute: VendorStaffSupportReferenceRoute,
   VendorStaffInventoryIndexRoute: VendorStaffInventoryIndexRoute,
   VendorStaffMessagesIndexRoute: VendorStaffMessagesIndexRoute,
+  VendorStaffPaymentsIndexRoute: VendorStaffPaymentsIndexRoute,
   VendorStaffReservationsIndexRoute: VendorStaffReservationsIndexRoute,
   VendorStaffSupportIndexRoute: VendorStaffSupportIndexRoute,
   VendorStaffInventoryEquipmentIdEditRoute:

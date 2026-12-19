@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Reservation } from '../reservations/reservation.model.js';
 import { User } from '../users/user.model.js';
 import { Notification, NotificationJob, WaitlistEntry } from './automation.models.js';
-import { isReminderTemplate, render } from './templates.js';
+import { isReminderTemplate, paymentFlags, render } from './templates.js';
 
 /**
  * Event → notifications. For every event the planner decides (in Express):
@@ -44,6 +44,11 @@ const ROUTES = {
   'inspection.failed': { vendor: 'vendor_inspection_failed' },
   'maintenance.opened': { vendor: 'vendor_maintenance' },
   'payment.recorded': { customer: 'payment_received' },
+  // The customer hears it from reservation_confirmed (and the receipt document); the shop here.
+  'payment.verified': { vendor: 'vendor_payment_verified' },
+  'payment.correction_requested': { customer: 'payment_correction_requested' },
+  'payment.refund_due': { customer: 'payment_refund_due' },
+  'payment.refunded': { customer: 'payment_refunded' },
   'charges.approved': { customer: 'charges_approved' },
   'deposit.settled': { customer: 'deposit_settled' },
   'reminder.pickup': {
@@ -82,6 +87,9 @@ export const AVAILABILITY_EVENTS = new Set([
  * and the templates n8n may use for each. RentFlow refuses a /dispatch whose
  * template does not belong to the event (automation Phase 1).
  */
+/** An event recorded for audit whose customer message another event already covers. */
+export const customerSilenced = (event) => event?.data?.notifyCustomer === false;
+
 export function externalTemplatesFor(type) {
   const route = ROUTES[type];
   return route?.customer && !route.inAppOnly ? [route.customer] : [];
@@ -109,6 +117,7 @@ export async function variablesFor(event) {
       customer: 1,
       status: 1,
       holdExpiresAt: 1,
+      payment: 1,
     }).lean();
     if (doc) {
       Object.assign(vars, {
@@ -120,8 +129,16 @@ export async function variablesFor(event) {
         // Only meaningful while the request is pending (reservation_received).
         ...(doc.status === 'pending_confirmation' &&
           doc.holdExpiresAt && { holdExpiresAt: doc.holdExpiresAt }),
+        // Prepaid checkout: what the "received" message asks the customer to do.
+        ...(doc.payment && {
+          paymentMode: doc.payment.mode,
+          advancePayable: doc.payment.advanceRequired,
+          confirmedVia: doc.payment.confirmedVia ?? null,
+        }),
         ...(event.data ?? {}),
       });
+      // Plain flags, so n8n's catalogue (truthy conditions only) words messages like RentFlow.
+      Object.assign(vars, paymentFlags(vars));
       return { vars, customerId: doc.customer };
     }
   }
@@ -199,7 +216,7 @@ export async function planEvent(event, { env, owner = env.DELIVERY_OWNER, extern
     reference: vars.reference ?? null,
   };
 
-  if (route.customer && customerId) {
+  if (route.customer && customerId && !customerSilenced(event)) {
     const user = await User.findById(customerId).lean();
     if (user && user.role === 'customer') {
       const channels = customerChannels(user, route.customer, {

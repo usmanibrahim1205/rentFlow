@@ -1,9 +1,7 @@
 [
   {
     "key": "reservation_received",
-    "eventTypes": [
-      "reservation.created"
-    ],
+    "eventTypes": ["reservation.created"],
     "templateName": "RentFlow | Rental Requests | Request Received | V1",
     "subject": "We've received your rental request",
     "sender": {
@@ -22,9 +20,7 @@
   },
   {
     "key": "reservation_confirmed",
-    "eventTypes": [
-      "reservation.confirmed"
-    ],
+    "eventTypes": ["reservation.confirmed"],
     "templateName": "RentFlow | Rental Requests | Rental Approved | V1",
     "subject": "Your RentFlow rental is confirmed!",
     "sender": {
@@ -43,9 +39,7 @@
   },
   {
     "key": "reservation_rejected",
-    "eventTypes": [
-      "reservation.rejected"
-    ],
+    "eventTypes": ["reservation.rejected"],
     "templateName": "RentFlow | Rental Requests | Request Rejected | V1",
     "subject": "Update on your RentFlow rental request",
     "sender": {
@@ -64,9 +58,7 @@
   },
   {
     "key": "reservation_cancelled",
-    "eventTypes": [
-      "reservation.cancelled"
-    ],
+    "eventTypes": ["reservation.cancelled"],
     "templateName": "RentFlow | Rental Requests | Rental Cancelled | V1",
     "subject": "Your RentFlow rental has been cancelled",
     "sender": {
@@ -85,9 +77,7 @@
   },
   {
     "key": "hold_expired",
-    "eventTypes": [
-      "reservation.expired"
-    ],
+    "eventTypes": ["reservation.expired"],
     "templateName": "RentFlow | Rental Requests | Request Expired | V1",
     "subject": "Your RentFlow rental request has expired",
     "sender": {
@@ -106,9 +96,7 @@
   },
   {
     "key": "ready_for_pickup",
-    "eventTypes": [
-      "rental.ready"
-    ],
+    "eventTypes": ["rental.ready"],
     "templateName": "RentFlow | Rental Lifecycle | Ready for Pickup | V1",
     "subject": "Your RentFlow equipment is ready for pickup",
     "sender": {
@@ -127,9 +115,7 @@
   },
   {
     "key": "pickup_reminder",
-    "eventTypes": [
-      "reminder.pickup"
-    ],
+    "eventTypes": ["reminder.pickup"],
     "templateName": "RentFlow | Rental Lifecycle | Pickup Reminder | V1",
     "subject": "Your equipment pickup is coming up",
     "sender": {
@@ -148,9 +134,7 @@
   },
   {
     "key": "checkout_confirmation",
-    "eventTypes": [
-      "rental.checked_out"
-    ],
+    "eventTypes": ["rental.checked_out"],
     "templateName": "RentFlow | Rental Lifecycle | Equipment Collected | V1",
     "subject": "Your RentFlow rental has started",
     "sender": {
@@ -169,9 +153,7 @@
   },
   {
     "key": "return_reminder",
-    "eventTypes": [
-      "reminder.return"
-    ],
+    "eventTypes": ["reminder.return"],
     "templateName": "RentFlow | Rental Lifecycle | Return Reminder | V1",
     "subject": "A reminder about your equipment return",
     "sender": {
@@ -190,10 +172,7 @@
   },
   {
     "key": "overdue_reminder",
-    "eventTypes": [
-      "rental.overdue",
-      "reminder.overdue"
-    ],
+    "eventTypes": ["rental.overdue", "reminder.overdue"],
     "templateName": "RentFlow | Rental Lifecycle | Overdue Return | V1",
     "subject": "Your RentFlow equipment return is overdue",
     "sender": {
@@ -212,10 +191,7 @@
   },
   {
     "key": "return_acknowledgement",
-    "eventTypes": [
-      "rental.unit_returned",
-      "rental.returned"
-    ],
+    "eventTypes": ["rental.unit_returned", "rental.returned"],
     "templateName": "RentFlow | Rental Lifecycle | Equipment Return Recorded | V1",
     "subject": "RentFlow equipment return update",
     "sender": {
@@ -234,9 +210,7 @@
   },
   {
     "key": "rental_completed",
-    "eventTypes": [
-      "rental.completed"
-    ],
+    "eventTypes": ["rental.completed"],
     "templateName": "RentFlow | Rental Lifecycle | Rental Completed | V1",
     "subject": "Thank you for renting with RentFlow",
     "sender": {
@@ -255,9 +229,7 @@
   },
   {
     "key": "extension_confirmation",
-    "eventTypes": [
-      "rental.extended"
-    ],
+    "eventTypes": ["rental.extended"],
     "templateName": "RentFlow | Rental Extensions | Extension Approved | V1",
     "subject": "Your rental extension has been approved",
     "sender": {
@@ -276,9 +248,7 @@
   },
   {
     "key": "extension_revised",
-    "eventTypes": [
-      "extension.revised"
-    ],
+    "eventTypes": ["extension.revised"],
     "templateName": "RentFlow | Rental Extensions | Revised Extension Quotation | V1",
     "subject": "Review your updated rental extension quotation",
     "sender": {
@@ -297,9 +267,7 @@
   },
   {
     "key": "extension_rejected",
-    "eventTypes": [
-      "extension.rejected"
-    ],
+    "eventTypes": ["extension.rejected"],
     "templateName": "RentFlow | Rental Extensions | Extension Rejected | V1",
     "subject": "Update on your rental extension request",
     "sender": {
@@ -318,9 +286,7 @@
   },
   {
     "key": "payment_received",
-    "eventTypes": [
-      "payment.recorded"
-    ],
+    "eventTypes": ["payment.recorded"],
     "templateName": "RentFlow | Payments | Payment Received | V1",
     "subject": "RentFlow payment confirmation",
     "sender": {
@@ -338,10 +304,65 @@
     "brevoTemplateId": 16
   },
   {
+    "key": "payment_correction_requested",
+    "eventTypes": ["payment.correction_requested"],
+    "templateName": "RentFlow | Payments | Payment Details Needed | V1",
+    "subject": "Please check your RentFlow payment details",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_correction_requested.html",
+    "textFile": "payment_correction_requested.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+      "alt": "Payment details needed"
+    },
+    "brevoTemplateId": 30
+  },
+  {
+    "key": "payment_refund_due",
+    "eventTypes": ["payment.refund_due"],
+    "templateName": "RentFlow | Payments | Refund Due | V1",
+    "subject": "Your RentFlow payment will be refunded",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_refund_due.html",
+    "textFile": "payment_refund_due.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b0.png",
+      "alt": "Refund pending"
+    },
+    "brevoTemplateId": 31
+  },
+  {
+    "key": "payment_refunded",
+    "eventTypes": ["payment.refunded"],
+    "templateName": "RentFlow | Payments | Refund Sent | V1",
+    "subject": "Your RentFlow refund has been sent",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_refunded.html",
+    "textFile": "payment_refunded.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdb.png",
+      "alt": "Refund sent"
+    },
+    "brevoTemplateId": 32
+  },
+  {
     "key": "payment_reminder",
-    "eventTypes": [
-      "reminder.settlement"
-    ],
+    "eventTypes": ["reminder.settlement"],
     "templateName": "RentFlow | Payments | Outstanding Payment Reminder | V1",
     "subject": "A reminder about your outstanding RentFlow balance",
     "sender": {
@@ -360,9 +381,7 @@
   },
   {
     "key": "charges_approved",
-    "eventTypes": [
-      "charges.approved"
-    ],
+    "eventTypes": ["charges.approved"],
     "templateName": "RentFlow | Payments | Additional Charges Recorded | V1",
     "subject": "Additional charges recorded for your RentFlow rental",
     "sender": {
@@ -381,9 +400,7 @@
   },
   {
     "key": "deposit_settled",
-    "eventTypes": [
-      "deposit.settled"
-    ],
+    "eventTypes": ["deposit.settled"],
     "templateName": "RentFlow | Payments | Deposit Settled | V1",
     "subject": "Your RentFlow security deposit settlement",
     "sender": {
@@ -402,9 +419,7 @@
   },
   {
     "key": "document_issued",
-    "eventTypes": [
-      "document.issued"
-    ],
+    "eventTypes": ["document.issued"],
     "templateName": "RentFlow | Financial Documents | Document Available | V1",
     "subject": "Your RentFlow document is ready",
     "sender": {
@@ -423,9 +438,7 @@
   },
   {
     "key": "document_issued.invoice",
-    "eventTypes": [
-      "document.issued"
-    ],
+    "eventTypes": ["document.issued"],
     "documentType": "invoice",
     "templateName": "RentFlow | Financial Documents | Invoice Available | V1",
     "subject": "Your RentFlow invoice is ready",
@@ -445,9 +458,7 @@
   },
   {
     "key": "document_issued.extension_invoice",
-    "eventTypes": [
-      "document.issued"
-    ],
+    "eventTypes": ["document.issued"],
     "documentType": "extension_invoice",
     "templateName": "RentFlow | Financial Documents | Supplementary Invoice Available | V1",
     "subject": "Your RentFlow supplementary invoice is ready",
@@ -467,9 +478,7 @@
   },
   {
     "key": "document_issued.billing_adjustment",
-    "eventTypes": [
-      "document.issued"
-    ],
+    "eventTypes": ["document.issued"],
     "documentType": "billing_adjustment",
     "templateName": "RentFlow | Financial Documents | Billing Adjustment Available | V1",
     "subject": "Your RentFlow billing adjustment is ready",
@@ -489,9 +498,7 @@
   },
   {
     "key": "document_issued.deposit_refund_receipt",
-    "eventTypes": [
-      "document.issued"
-    ],
+    "eventTypes": ["document.issued"],
     "documentType": "deposit_refund_receipt",
     "templateName": "RentFlow | Financial Documents | Deposit Refund Receipt Available | V1",
     "subject": "Your RentFlow deposit refund receipt is ready",
@@ -511,9 +518,7 @@
   },
   {
     "key": "waitlist_available",
-    "eventTypes": [
-      "waitlist.available"
-    ],
+    "eventTypes": ["waitlist.available"],
     "templateName": "RentFlow | Availability | Equipment Available | V1",
     "subject": "Good news! Your requested equipment is available",
     "sender": {
@@ -532,9 +537,7 @@
   },
   {
     "key": "waitlist_available.package",
-    "eventTypes": [
-      "waitlist.available"
-    ],
+    "eventTypes": ["waitlist.available"],
     "selection": "includes packages",
     "templateName": "RentFlow | Availability | Package Available | V1",
     "subject": "Your requested RentFlow package is available",
@@ -554,9 +557,7 @@
   },
   {
     "key": "message_unread",
-    "eventTypes": [
-      "message.unread"
-    ],
+    "eventTypes": ["message.unread"],
     "templateName": "RentFlow | Communication | Unread Message | V1",
     "subject": "You have a new message on RentFlow",
     "sender": {
@@ -575,9 +576,7 @@
   },
   {
     "key": "account_email_verification",
-    "eventTypes": [
-      "email_verification (signup, resend, change email)"
-    ],
+    "eventTypes": ["email_verification (signup, resend, change email)"],
     "templateName": "RentFlow | Account and Security | Email Verification | V1",
     "subject": "Verify your RentFlow email address",
     "sender": {
@@ -596,9 +595,7 @@
   },
   {
     "key": "account_password_reset",
-    "eventTypes": [
-      "password_reset"
-    ],
+    "eventTypes": ["password_reset"],
     "templateName": "RentFlow | Account and Security | Password Reset | V1",
     "subject": "Reset your RentFlow password",
     "sender": {

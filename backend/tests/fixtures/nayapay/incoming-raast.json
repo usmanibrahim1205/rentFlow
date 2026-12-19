@@ -1,0 +1,31 @@
+{
+  "_note": "Synthetic message covering the fields and layout handled by the NayaPay parser.",
+  "headers": [
+    {
+      "name": "Delivered-To",
+      "value": "payments-inbox@example.test"
+    },
+    {
+      "name": "Authentication-Results",
+      "value": "mx.google.com; dkim=pass header.i=@nayapay.com; spf=pass smtp.mailfrom=service@nayapay.com; dmarc=pass header.from=nayapay.com"
+    },
+    {
+      "name": "From",
+      "value": "NayaPay <service@nayapay.com>"
+    },
+    {
+      "name": "To",
+      "value": "payments-inbox@example.test"
+    },
+    {
+      "name": "Message-ID",
+      "value": "<synthetic-nayapay-raast@example.test>"
+    },
+    {
+      "name": "Subject",
+      "value": "=?UTF-8?B?WW91IGdvdCBScy4gMSBmcm9tIEFsaSBSYXphIPCfjok=?="
+    }
+  ],
+  "text": "",
+  "html": "<html><body><div>Ali Raza</div><div>JazzCash-4321</div><div>19 Dec 2026, 12:47 AM</div><h2>AMOUNT DETAILS</h2><table><tr><td><p>Amount Received</p></td><td>Rs. 1</td></tr><tr><td><p>Service Fee (Incl. Tax)</p></td><td><!--fixture-->Rs. 0</td></tr><tr><td><p>Total Amount</p></td><td>Rs. 1</td></tr><tr><td><p>Transaction ID</p></td><td>30000000000000000000001234</td></tr><tr><td><p>Source Acc. Title</p></td><td><!--fixture-->Ali Raza</td></tr><tr><td><p>Source Bank</p></td><td>JazzCash - Mobilink Microfinance Bank</td></tr><tr><td><p>Raast ID / IBAN</p></td><td>●●●●4321</td></tr><tr><td><p>Destination Acc. Title</p></td><td><!--fixture-->Ali Raza</td></tr><tr><td><p>Channel</p></td><td>Raast</td></tr></table></body></html>"
+}

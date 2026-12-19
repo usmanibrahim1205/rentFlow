@@ -192,8 +192,8 @@ describe('homepage', () => {
       '/packages/interview-kit',
     );
     const steps = screen.getByRole('heading', { name: 'From idea to reality.' }).closest('section');
-    expect(within(steps).getByText(/The rental team confirms it/)).toBeTruthy();
-    expect(within(steps).getByText(/nothing is charged online/)).toBeTruthy();
+    expect(within(steps).getByText(/You are told the moment it is confirmed/)).toBeTruthy();
+    expect(within(steps).getByText(/no card payment is taken online/)).toBeTruthy();
     expect(within(steps).getByText(/deposit is settled after the return inspection/)).toBeTruthy();
   });
 

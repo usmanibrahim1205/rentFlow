@@ -236,7 +236,7 @@ describe('S1 conversation scope and S3 pass-through', () => {
         signedPath: '/api/v1/integrations/n8n/whatsapp/inbound',
       });
       const route = node(wf, 'Credential scope').parameters.rules.values.map((r) => r.outputKey);
-      expect(route).toEqual(['core', 'receipts', 'conversation']);
+      expect(route).toEqual(['core', 'receipts', 'conversation', 'payments']);
       expect(node(wf, 'Sign (conversation)').credentials.crypto.id).toBe(CRED.conversationHmac.id);
       expect(node(wf, 'Call RentFlow (conversation)').credentials.httpBearerAuth.id).toBe(
         CRED.conversationBearer.id,

@@ -1,4 +1,5 @@
 import { formatDateTime, formatTime } from '../../lib/time.js';
+import { CUSTOMER_PAYMENT_STAGE } from './paymentStage.js';
 
 /**
  * Customer-facing wording per reservation status (Phase 9C). Every sentence
@@ -11,9 +12,14 @@ import { formatDateTime, formatTime } from '../../lib/time.js';
 export const CUSTOMER_STATUS = {
   pending_confirmation: {
     headline: 'Your request is awaiting confirmation.',
-    detail: (r) =>
-      `Your equipment is held until ${formatTime(r.holdExpiresAt)} PKT while the rental team confirms your request.`,
-    next: (r) => `Awaiting confirmation · held until ${formatTime(r.holdExpiresAt)} PKT`,
+    detail: (r) => {
+      const stage = CUSTOMER_PAYMENT_STAGE[r.payment?.stage];
+      return stage
+        ? `${stage.detail} Your equipment is held until ${formatTime(r.holdExpiresAt)} PKT.`
+        : `Your equipment is held until ${formatTime(r.holdExpiresAt)} PKT while the rental team confirms your request.`;
+    },
+    next: (r) =>
+      `${CUSTOMER_PAYMENT_STAGE[r.payment?.stage]?.label ?? 'Awaiting confirmation'} · held until ${formatTime(r.holdExpiresAt)} PKT`,
   },
   confirmed: {
     headline: 'Your reservation is confirmed. See you at pickup.',

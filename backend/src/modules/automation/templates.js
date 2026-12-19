@@ -49,6 +49,21 @@ export const DOCUMENT_LABELS = {
   deposit_refund_receipt: 'Deposit refund receipt',
 };
 
+/** Payment-mode wording flags shared by RentFlow's renderer and the n8n catalogue. */
+export function paymentFlags(v) {
+  const zeroDeposit = v.confirmedVia === 'zero_deposit';
+  return {
+    prepaid: v.paymentMode === 'prepaid',
+    zeroDeposit,
+    prepaidDue: v.paymentMode === 'prepaid' && !zeroDeposit,
+    manualDue: v.paymentMode === 'manual' && Boolean(v.holdExpiresAt) && v.advancePayable > 0,
+    paidAdvance: v.confirmedVia === 'payment',
+    advanceReceived: v.amountReceived ?? v.advancePayable ?? null,
+  };
+}
+
+const f = (v) => paymentFlags(v);
+
 const customerLink = (v) => `/account/reservations/${encodeURIComponent(v.reference)}`;
 const vendorLink = (v) => (v.reservationId ? `/vendor/reservations/${v.reservationId}` : '/vendor');
 
@@ -104,10 +119,20 @@ const T = {
     body: (v) => [
       `We received your reservation request ${v.reference} for ${v.equipment}.`,
       `Rental period: ${when(v.startAt)} → ${when(v.endAt)}.`,
-      // Phase 10B: a pending request holds the equipment only until the hold expires.
-      v.holdExpiresAt
-        ? `This is not yet a confirmed booking. The equipment is held until ${when(v.holdExpiresAt)}; if the rental team has not confirmed it by then, it is released.`
-        : 'This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it.',
+      // Prepaid checkout: the booking is confirmed by the advance payment, not the shop.
+      // Mirrors integrations/n8n/phase2/data/message-templates.json (flags: paymentFlags).
+      f(v).zeroDeposit
+        ? 'No advance payment is needed, so your booking is confirmed.'
+        : f(v).prepaidDue
+          ? v.holdExpiresAt
+            ? `To confirm it, send the advance of ${rs(v.advancePayable)} by ${when(v.holdExpiresAt)}. The exact amount and payment details are on your booking page; it is confirmed automatically once the payment is verified, and the equipment is released if no payment arrives by then.`
+            : `To confirm it, send the advance of ${rs(v.advancePayable)} shown on your booking page. It is confirmed automatically once the payment is verified.`
+          : f(v).manualDue
+            ? `To confirm it, send the advance of ${rs(v.advancePayable)}; the shop verifies the payment. The equipment is held until ${when(v.holdExpiresAt)}.`
+            : // Phase 10B: a pending request holds the equipment only until the hold expires.
+              v.holdExpiresAt
+              ? `This is not yet a confirmed booking. The equipment is held until ${when(v.holdExpiresAt)}; if the rental team has not confirmed it by then, it is released.`
+              : 'This is not yet a confirmed booking. The equipment is held for a limited time while the rental team reviews it.',
     ],
     link: customerLink,
   },
@@ -116,6 +141,11 @@ const T = {
     title: (v) => `Reservation ${v.reference} confirmed`,
     body: (v) => [
       `Your reservation ${v.reference} is confirmed: ${v.equipment}.`,
+      ...(f(v).paidAdvance
+        ? [
+            `We received your advance of ${rs(f(v).advanceReceived)}; it is held as your refundable security deposit.`,
+          ]
+        : []),
       `Pickup: ${when(v.startAt)}. Return by: ${when(v.endAt)}.`,
     ],
     link: customerLink,
@@ -141,10 +171,17 @@ const T = {
   hold_expired: {
     audience: 'customer',
     title: (v) => `Request ${v.reference} expired`,
-    body: (v) => [
-      `Your request ${v.reference} was not confirmed in time, so the equipment was released.`,
-      'You are welcome to submit a new request.',
-    ],
+    body: (v) =>
+      f(v).prepaid
+        ? [
+            `Your booking ${v.reference} was not confirmed because no verified advance payment arrived in time, so the equipment was released.`,
+            'If you already sent a payment, the shop will review it and contact you about a refund or a new booking.',
+            'You are welcome to submit a new request.',
+          ]
+        : [
+            `Your request ${v.reference} was not confirmed in time, so the equipment was released.`,
+            'You are welcome to submit a new request.',
+          ],
     link: customerLink,
   },
   pickup_reminder: {
@@ -261,6 +298,32 @@ const T = {
     body: (v) => [`We recorded a payment of ${rs(v.amount)} for ${v.reference}. Thank you.`],
     link: customerLink,
   },
+  payment_correction_requested: {
+    audience: 'customer',
+    title: (v) => `Please check your payment details for ${v.reference}`,
+    body: (v) => [
+      `The shop needs clearer payment evidence before it can confirm ${v.reference}: ${v.message}`,
+      'Open your booking to upload a clearer receipt or correct the details. Reply to the shop in Messages if you need help.',
+    ],
+    link: (v) => `/checkout/${encodeURIComponent(v.reference)}`,
+  },
+  payment_refund_due: {
+    audience: 'customer',
+    title: (v) => `Your payment of ${rs(v.amount)} will be refunded`,
+    body: (v) => [
+      `The shop could not use your payment of ${rs(v.amount)} for ${v.reference} and will refund it to the account it came from.`,
+      'You will be told when the refund has been sent.',
+    ],
+    link: customerLink,
+  },
+  payment_refunded: {
+    audience: 'customer',
+    title: (v) => `Refund of ${rs(v.amount)} sent`,
+    body: (v) => [
+      `The shop refunded ${rs(v.amount)} for ${v.reference}. Refund reference: ${v.refundReference}.`,
+    ],
+    link: customerLink,
+  },
   payment_reminder: {
     audience: 'customer',
     reminder: true,
@@ -369,7 +432,24 @@ const T = {
     audience: 'vendor',
     title: (v) => `New request ${v.reference}`,
     body: (v) => [
-      `${v.equipment}, ${when(v.startAt)} → ${when(v.endAt)}. Confirm before the hold expires.`,
+      `${v.equipment}, ${when(v.startAt)} → ${when(v.endAt)}.`,
+      // Prepaid checkout: the customer's verified advance confirms it, not the shop.
+      v.confirmedVia === 'zero_deposit'
+        ? 'Confirmed automatically: no advance payment was required.'
+        : v.paymentMode === 'prepaid'
+          ? `It confirms automatically once the advance of ${rs(v.advancePayable)} is verified.`
+          : v.paymentMode === 'manual'
+            ? `Verify the advance of ${rs(v.advancePayable)}, then confirm before the hold expires.`
+            : 'Confirm before the hold expires.',
+    ],
+    link: vendorLink,
+  },
+  vendor_payment_verified: {
+    audience: 'vendor',
+    title: (v) => `Advance received: ${v.reference}`,
+    body: (v) => [
+      `${rs(v.amount)} arrived by NayaPay and matched the customer's receipt, so booking ${v.reference} is confirmed.`,
+      'It is held as a refundable security deposit, not rental revenue.',
     ],
     link: vendorLink,
   },

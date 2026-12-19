@@ -47,6 +47,7 @@ try {
       documents,
       equipmentImages: manifest.uploads.equipment.length,
       evidenceFiles: manifest.uploads.evidence.length,
+      receiptFiles: manifest.uploads.receipts.length,
     }),
   );
 } catch (error) {

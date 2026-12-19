@@ -83,6 +83,7 @@ export const PAYMENT_METHOD_LABELS = {
   bank_transfer: 'Bank transfer',
   card_terminal: 'Card terminal',
   mobile_wallet: 'Mobile wallet',
+  nayapay: 'NayaPay',
   other: 'Other',
 };
 

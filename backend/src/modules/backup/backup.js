@@ -19,6 +19,7 @@ import mongoose from 'mongoose';
  *   collections/<name>.ndjson     one canonical EJSON document per line
  *   uploads/equipment/<key>       public photos (generated names)
  *   uploads/evidence/<key>        PRIVATE evidence — protect the backup like the database
+ *   uploads/receipts/<key>        PRIVATE payment receipts and refund proof
  *
  * Consistency: on a replica set all collections are read inside one snapshot
  * session, so the copy is one point in time. Upload files are copied after the
@@ -27,7 +28,8 @@ import mongoose from 'mongoose';
  */
 
 export const BACKUP_FORMAT = 'rentflow-backup/1';
-export const UPLOAD_AREAS = Object.freeze(['equipment', 'evidence']);
+// receipts: PRIVATE payment receipts and refund proof (backups made before it simply have none).
+export const UPLOAD_AREAS = Object.freeze(['equipment', 'evidence', 'receipts']);
 const { EJSON } = mongoose.mongo.BSON;
 const BATCH = 500;
 const RESTORE_CONCURRENCY = 6;

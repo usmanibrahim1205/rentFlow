@@ -1,3 +1,5 @@
+import { IncomingPayment } from '../payments/incomingPayment.model.js';
+import { approvalFilter, paymentStageFilter } from '../reservations/paymentStage.js';
 import { op } from '../../utils/query.js';
 import { SupportIssue } from '../support/support.js';
 import { reviewCounts } from '../maintenanceIntelligence/intelligence.service.js';
@@ -10,6 +12,7 @@ import {
   NotificationJob,
   WaitlistEntry,
 } from '../automation/automation.models.js';
+import { HOLD_WARNING_MINUTES } from '../payments/reconciliation.service.js';
 
 /**
  * Vendor work queues. Each is a plain filter over reservations, computed from
@@ -74,7 +77,20 @@ export async function vendorDashboard(now = new Date(), previewSize = 5) {
   const dayEnd = businessMidnight(nextDay(today));
 
   const extra = {
-    pending: { status: 'pending_confirmation', holdExpiresAt: op({ $gt: now }) },
+    // Approval queue: only bookings the shop confirms itself (never prepaid ones).
+    pending: approvalFilter(now),
+    // Prepaid bookings by payment stage (confirmed automatically by verified money).
+    awaitingPayment: paymentStageFilter('awaiting_payment', now),
+    verifyingPayment: paymentStageFilter('verifying', now),
+    paymentReviewBookings: paymentStageFilter('needs_review', now),
+    // Payments in review whose hold ends soon: the shop must decide (holds never auto-extend).
+    paymentHoldsEndingSoon: {
+      ...paymentStageFilter('needs_review', now),
+      holdExpiresAt: op({
+        $gt: now,
+        $lte: new Date(now.getTime() + HOLD_WARNING_MINUTES * 60_000),
+      }),
+    },
     pickupsToday: {
       status: op({ $in: ['confirmed', 'preparing', 'ready_for_pickup'] }),
       startAt: op({ $gte: dayStart, $lt: dayEnd }),
@@ -143,6 +159,15 @@ export async function vendorDashboard(now = new Date(), previewSize = 5) {
       counts.openSupportIssues = await SupportIssue.countDocuments({
         status: op({ $in: ['open', 'in_progress'] }),
       });
+    })(),
+    // Phase 6: payment reconciliation work (verified NayaPay money).
+    (async () => {
+      const [review, refunds] = await Promise.all([
+        IncomingPayment.countDocuments({ status: 'needs_review' }),
+        IncomingPayment.countDocuments({ status: 'refund_due' }),
+      ]);
+      counts.paymentsNeedingReview = review;
+      counts.refundsDue = refunds;
     })(),
     (async () => {
       counts.outstandingBalances = await Reservation.countDocuments({

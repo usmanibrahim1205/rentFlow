@@ -103,6 +103,7 @@ describe('vendor shell', () => {
     ).toEqual([
       'Overview',
       'Reservations',
+      'Payments',
       'Calendar',
       'Equipment',
       'Categories',

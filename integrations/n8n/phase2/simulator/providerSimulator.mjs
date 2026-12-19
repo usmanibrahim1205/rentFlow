@@ -44,6 +44,10 @@
  * minutes is refused with 400 `duplicate_parameter` and is not processed. The
  * simulator models exactly that, with a controllable clock (`/__clock`).
  *
+ * Gmail (workflow 05, prepaid Phase 4): GET /gmail/v1/users/me/messages?q=, GET …/messages/:id,
+ * POST …/messages/:id/modify. Messages are seeded with POST /__gmail {messages} (sanitised
+ * fixtures only); the label query is modelled as "not yet labelled by a modify call".
+ *
  * Control endpoints (harness only):
  *   GET  /__report   POST /__reset   POST /__script {channel, behaviours, retryAfterSeconds?}
  *   POST /__session {status}   POST /__clock {offsetMs}   POST /__session-delay {ms}
@@ -240,6 +244,7 @@ export async function startPhase2Simulator({
     }
   }
 
+  const gmail = { messages: [], labels: new Map() };
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk) => (raw += chunk));
@@ -308,6 +313,33 @@ export async function startPhase2Simulator({
           plan: [{ type: 'free', credits: 300 - accepted.email, creditsType: 'sendLimit' }],
         });
       }
+      // ---- Gmail (workflow 05) ----
+      if (route === 'POST /__gmail') {
+        gmail.messages = Array.isArray(body?.messages) ? body.messages : [];
+        gmail.labels.clear();
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname.startsWith('/gmail/v1/users/me/messages')) {
+        if (!/^Bearer \S+/.test(req.headers.authorization ?? ''))
+          return json(res, 401, { error: { code: 401, message: 'Unauthenticated' } });
+        requests.push({ channel: 'gmail', route, at: Date.now() });
+        const one = url.pathname.match(/^\/gmail\/v1\/users\/me\/messages\/([\w-]+)(\/modify)?$/);
+        if (route === 'GET /gmail/v1/users/me/messages') {
+          const open = gmail.messages.filter((m) => !gmail.labels.has(m.id));
+          return json(
+            res,
+            200,
+            open.length ? { messages: open.map(({ id, threadId }) => ({ id, threadId })) } : {},
+          );
+        }
+        const message = one && gmail.messages.find((m) => m.id === one[1]);
+        if (!message) return json(res, 404, { error: { code: 404, message: 'Not Found' } });
+        if (req.method === 'GET' && !one[2]) return json(res, 200, message);
+        if (req.method === 'POST' && one[2]) {
+          gmail.labels.set(message.id, body?.addLabelIds ?? []);
+          return json(res, 200, { id: message.id, labelIds: body?.addLabelIds ?? [] });
+        }
+      }
       // ---- WAHA ----
       const session = url.pathname.match(/^\/api\/sessions\/([\w-]+)$/);
       if (req.method === 'GET' && session) {
@@ -330,6 +362,7 @@ export async function startPhase2Simulator({
     requests,
     accepted,
     state,
+    gmail,
     close: () =>
       new Promise((resolve) => {
         for (const res of held) res.destroy();

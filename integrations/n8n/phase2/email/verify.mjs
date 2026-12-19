@@ -62,6 +62,8 @@ const vars = {
   outstanding: 2000,
   number: 'RF-DOC-SAMPLE',
   conversationId: 'a00000000000000000000000',
+  message: 'The receipt image is blurred; please upload a clearer copy.',
+  refundReference: 'NP-REFUND-SAMPLE',
 };
 
 const output = new URL('./preview/', import.meta.url);
@@ -112,6 +114,19 @@ try {
     if (entry.security)
       assert.doesNotMatch(htmlContent.replace(/href="[^"]*"/g, ''), /sample-only/);
     if (entry.key === 'payment_received') assert.equal(params.highlight_amount, 'Rs 25,000');
+    if (entry.key === 'payment_correction_requested') {
+      assert.equal(params.action_url, `${host}/checkout/RF-SAMPLE`);
+      assert.ok(params.paragraphs[0].endsWith(vars.message));
+      assert.equal(params.highlight_amount, '');
+    }
+    if (entry.key === 'payment_refund_due') assert.equal(params.highlight_amount, 'Rs 25,000');
+    if (entry.key === 'payment_refunded') {
+      assert.equal(params.highlight_amount, 'Rs 25,000');
+      assert.deepEqual(
+        params.details.map(({ value }) => value),
+        ['RF-SAMPLE', 'NP-REFUND-SAMPLE'],
+      );
+    }
     if (entry.key === 'deposit_settled') {
       assert.deepEqual(
         params.details.slice(1).map(({ value }) => value),

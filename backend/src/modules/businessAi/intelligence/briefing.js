@@ -96,6 +96,8 @@ export async function briefingFacts(now = new Date()) {
       rentalsToPrepare: c.rentalsToPrepare,
       readyForPickup: c.readyForPickup,
       pendingRequests: c.pendingRequests,
+      paymentsNeedingReview: c.paymentsNeedingReview ?? 0,
+      refundsDue: c.refundsDue ?? 0,
       pendingExtensionRequests: c.pendingExtensionRequests,
       overdueRentals: c.overdueRentals,
       returnsToInspect: c.returnsToInspect,
@@ -180,7 +182,24 @@ export function briefingRecommendations(f) {
       'medium',
       `Decide ${plural(c.pendingRequests, 'pending request')}`,
       'Requests are held only until their hold expires.',
-      VENDOR_ROUTES.reservations('status=pending_confirmation'),
+      VENDOR_ROUTES.reservations('payment=approval'),
+    );
+  // Prepaid bookings confirm themselves; only payments a person must decide are listed.
+  if (c.paymentsNeedingReview > 0)
+    add(
+      'payments',
+      'medium',
+      `Review ${plural(c.paymentsNeedingReview, 'payment')}`,
+      'Verified NayaPay money that could not be matched to a booking automatically.',
+      VENDOR_ROUTES.payments('review'),
+    );
+  if (c.refundsDue > 0)
+    add(
+      'refunds',
+      'medium',
+      `Send ${plural(c.refundsDue, 'refund')}`,
+      'Payments marked to be returned to the customer. Record each refund once it is sent.',
+      VENDOR_ROUTES.payments('refunds'),
     );
   if (c.pendingExtensionRequests > 0)
     add(
@@ -239,6 +258,8 @@ export function briefingRecommendations(f) {
     shortages: short.length,
     preparation: c.rentalsToPrepare,
     pending: c.pendingRequests,
+    payments: c.paymentsNeedingReview,
+    refunds: c.refundsDue,
     extensions: c.pendingExtensionRequests,
     potential_shortages: potential.length,
     returns: c.returnsDueToday,

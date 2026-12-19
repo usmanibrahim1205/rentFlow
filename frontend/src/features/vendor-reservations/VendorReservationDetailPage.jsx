@@ -58,6 +58,8 @@ import VendorExtensionRequests from '../operations/VendorExtensionRequests.jsx';
 import StatusTimeline from './StatusTimeline.jsx';
 import { vendorReservationsApi } from './vendorReservations.api.js';
 import MessageCustomerButton from '../messaging/MessageCustomerButton.jsx';
+import SelectField from '../../components/form/SelectField.jsx';
+import { PAYMENT_STAGE } from '../payments/paymentLabels.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -142,6 +144,135 @@ function ReasonAction({ label, confirmLabel, title, effect, onSubmit }) {
   );
 }
 
+const ADVANCE_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'mobile_wallet', label: 'Mobile wallet' },
+  { value: 'card_terminal', label: 'Card terminal' },
+  { value: 'other', label: 'Other' },
+];
+
+/**
+ * Small-deposit bookings the shop confirms by hand: confirmation records the advance it
+ * actually received (refundable deposit) in the same step, so it cannot be skipped.
+ * NayaPay money is matched to its verified email under Payments instead.
+ */
+function AdvanceConfirm({ r, onSubmit }) {
+  const required = r.payment.advanceRequired;
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ amount: String(required), method: 'cash', reference: '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const amount = Number(form.amount);
+  const valid =
+    Number.isInteger(amount) &&
+    amount >= required &&
+    amount <= r.payment.depositRequired &&
+    (form.method === 'cash' || form.reference.trim().length >= 3);
+  return (
+    <>
+      <Button className="min-h-9" onClick={() => setOpen(true)}>
+        Record advance and confirm
+      </Button>
+      <Dialog
+        open={open}
+        onClose={() => !busy && setOpen(false)}
+        title={`Confirm ${r.reference}`}
+        size="sm"
+        dismissible={!busy}
+      >
+        {open && (
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setBusy(true);
+              setError(null);
+              try {
+                await onSubmit({ amount, method: form.method, reference: form.reference.trim() });
+                setOpen(false);
+              } catch (caught) {
+                setError(caught.message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <p className="text-sm text-ink-soft">
+              Check the money first. At least {formatPKR(required)} of the{' '}
+              {formatPKR(r.payment.depositRequired)} refundable deposit is required; it is recorded
+              as a deposit, not revenue.
+            </p>
+            <TextField
+              label="Advance received (Rs)"
+              inputMode="numeric"
+              required
+              value={form.amount}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, amount: e.target.value.replace(/\D/g, '') }))
+              }
+            />
+            <SelectField
+              label="Received by"
+              options={ADVANCE_METHODS}
+              value={form.method}
+              onChange={(e) => setForm((f) => ({ ...f, method: e.target.value }))}
+            />
+            <TextField
+              label={form.method === 'cash' ? 'Receipt number (optional)' : 'Transaction reference'}
+              required={form.method !== 'cash'}
+              maxLength={120}
+              value={form.reference}
+              onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))}
+            />
+            {error && <FormMessage>{error}</FormMessage>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
+                Back
+              </Button>
+              <Button type="submit" loading={busy} loadingLabel="Confirming…" disabled={!valid}>
+                Confirm reservation
+              </Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+/** What the pending hold is waiting for: the shop's approval, or the customer's payment. */
+function PendingNotice({ r }) {
+  const stage = r.payment?.stage;
+  if (['awaiting_payment', 'verifying', 'needs_review'].includes(stage)) {
+    return (
+      <Notice tone="warning" icon={Clock}>
+        {stage === 'needs_review'
+          ? 'The advance payment needs your review. '
+          : stage === 'verifying'
+            ? 'The customer sent a receipt; waiting for NayaPay to confirm the money. '
+            : `Waiting for the customer's advance of ${formatPKR(r.payment.advanceRequired)}. `}
+        This prepaid booking confirms itself once the payment is verified; units are held until{' '}
+        {formatTime(r.holdExpiresAt)}.{' '}
+        <Link
+          to={`/vendor/payments?view=all&search=${encodeURIComponent(r.reference)}`}
+          className="font-medium underline underline-offset-2"
+        >
+          Open in Payments
+        </Link>
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="warning" icon={Clock}>
+      Units are held until {formatTime(r.holdExpiresAt)}.{' '}
+      {stage === 'manual_advance'
+        ? `Record the advance of at least ${formatPKR(r.payment.advanceRequired)} and confirm before then, or the request expires automatically.`
+        : 'Confirm before then, or the request expires automatically.'}
+    </Notice>
+  );
+}
+
 // ---- persistent summary ----------------------------------------------------------------
 
 /**
@@ -207,6 +338,11 @@ function Summary({ r, act, actOrThrow, actionError }) {
           <StatusBadge tone={RESERVATION_STATUS_TONES[r.status]}>
             {RESERVATION_STATUS_LABELS[r.status]}
           </StatusBadge>
+          {PAYMENT_STAGE[r.payment?.stage] && (
+            <StatusBadge tone={PAYMENT_STAGE[r.payment.stage].tone} marker={false}>
+              {PAYMENT_STAGE[r.payment.stage].label}
+            </StatusBadge>
+          )}
           <MessageCustomerButton reservationId={r.id} reference={r.reference} />
         </div>
         {(a.confirm || a.startPreparation || r.status === 'preparing' || a.reject || a.cancel) && (
@@ -229,7 +365,15 @@ function Summary({ r, act, actOrThrow, actionError }) {
                 onSubmit={(reason) => actOrThrow(() => vendorReservationsApi.cancel(r.id, reason))}
               />
             )}
-            {a.confirm && (
+            {a.confirm && a.confirmNeedsAdvance && (
+              <AdvanceConfirm
+                r={r}
+                onSubmit={(advance) =>
+                  actOrThrow(() => vendorReservationsApi.confirm(r.id, '', advance))
+                }
+              />
+            )}
+            {a.confirm && !a.confirmNeedsAdvance && (
               <Button
                 className="min-h-9"
                 onClick={() => act(() => vendorReservationsApi.confirm(r.id))}
@@ -299,12 +443,7 @@ function Summary({ r, act, actOrThrow, actionError }) {
         openFlags.length > 0 ||
         actionError) && (
         <div className="mt-4 space-y-2">
-          {r.status === 'pending_confirmation' && (
-            <Notice tone="warning" icon={Clock}>
-              Units are held until {formatTime(r.holdExpiresAt)}. Confirm before then, or the
-              request expires automatically.
-            </Notice>
-          )}
+          {r.status === 'pending_confirmation' && <PendingNotice r={r} />}
           {r.status === 'preparing' && !a.markReady && (
             <p className="text-sm text-ink-soft">
               Prepare every unit under Rental operations; then the rental can be marked ready for
@@ -521,7 +660,9 @@ function NextStepsCard({ r, open }) {
         <p className="mt-2 text-sm text-muted">
           {r.allowedActions.confirm
             ? 'Confirm or reject the request above.'
-            : 'No operational step is waiting on this reservation.'}
+            : r.status === 'pending_confirmation' && r.payment?.mode === 'prepaid'
+              ? 'This prepaid booking confirms itself once its advance payment is verified.'
+              : 'No operational step is waiting on this reservation.'}
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-line">

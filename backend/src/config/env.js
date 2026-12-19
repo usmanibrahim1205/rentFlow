@@ -240,6 +240,32 @@ const envSchema = z
     RESERVATION_HOLD_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
     RESERVATION_SWEEP_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
 
+    // Payment-based booking confirmation (Foundations phase). `manual` keeps the vendor
+    // approval workflow; `prepaid` confirms bookings from verified advance payments.
+    BOOKING_CONFIRMATION_MODE: z.enum(['manual', 'prepaid']).default('manual'),
+    PAYMENT_AUTO_CONFIRM_PAUSED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    // Advance = this share of the refundable security deposit (policy minimum 50%).
+    PAYMENT_ADVANCE_PERCENT: z.coerce.number().int().min(50).max(100).default(50),
+    // Inventory hold while the customer pays (prepaid mode only).
+    PAYMENT_HOLD_MINUTES: z.coerce.number().int().min(5).max(240).default(40),
+    // One-time extension while a receipt submitted before expiry awaits verification.
+    PAYMENT_GRACE_MINUTES: z.coerce.number().int().min(0).max(15).default(15),
+    // How long a released unique payable amount stays quarantined before reuse, so a
+    // late payment can never be mistaken for a newer booking with the same amount.
+    PAYMENT_AMOUNT_COOLDOWN_MINUTES: z.coerce.number().int().min(0).max(10_080).default(1440),
+    // NayaPay account customers pay into (shown at checkout in a later phase).
+    NAYAPAY_PAYEE_TITLE: optional(z.string().trim().min(2).max(120)),
+    NAYAPAY_PAYEE_ACCOUNT: optional(z.string().trim().min(4).max(60)),
+    NAYAPAY_PAYEE_IBAN: optional(
+      z
+        .string()
+        .trim()
+        .regex(/^PK\d{2}[A-Z]{4}\d{16}$/, 'NAYAPAY_PAYEE_IBAN must be a Pakistani IBAN'),
+    ),
+
     // Automation and notifications (Phase 6). See docs/AUTOMATION.md.
     APP_BASE_URL: z.url({ error: 'APP_BASE_URL must be a URL' }).default('http://localhost:5173'),
     AUTOMATION_WORKER_ENABLED: z
@@ -343,6 +369,9 @@ const envSchema = z
     // Vendor AI allowances (per vendor): image analysis and text analysis are separate.
     AI_VENDOR_IMAGE_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(3),
     AI_VENDOR_IMAGE_PER_DAY: z.coerce.number().int().min(1).max(5000).default(20),
+    // Payment receipt reading (prepaid checkout), per customer.
+    AI_RECEIPT_PER_MINUTE: z.coerce.number().int().min(1).max(60).default(3),
+    AI_RECEIPT_PER_DAY: z.coerce.number().int().min(1).max(500).default(15),
     AI_VENDOR_TEXT_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
     AI_VENDOR_TEXT_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(60),
     AI_USER_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
@@ -368,6 +397,21 @@ const envSchema = z
     // Optional n8n credential limited to the `conversation` scope (inbound intake and
     // processing only; it cannot claim notifications or record receipts).
     N8N_CONVERSATION_TOKEN: optional(z.string().trim()),
+    // Optional n8n credential limited to the `payments` scope: it may only hand over
+    // NayaPay notification emails (Gmail → n8n → RentFlow). It cannot confirm anything.
+    N8N_PAYMENTS_TOKEN: optional(z.string().trim()),
+    // Domains NayaPay notification emails are sent from (comma-separated). Only mail whose
+    // From domain is listed AND passes aligned DKIM/DMARC as recorded by Gmail is trusted.
+    // No default: set it from a real NayaPay email's headers.
+    NAYAPAY_EMAIL_DOMAINS: optional(
+      z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9.-]+(,[a-z0-9.-]+)*$/i, 'Comma-separated domains')
+        .transform((v) => v.toLowerCase().split(',')),
+    ),
+    // The Gmail address that receives the notifications (checked against Delivered-To).
+    NAYAPAY_GMAIL_ADDRESS: optional(z.string().trim().toLowerCase().email()),
     FLO_WHATSAPP_MAX_MESSAGE_CHARS: z.coerce.number().int().min(100).max(4000).default(1000),
     FLO_WHATSAPP_MAX_MESSAGE_AGE_MINUTES: z.coerce.number().int().min(1).max(1440).default(360),
     // A reply not sent within this time is cancelled instead of arriving out of context.
@@ -458,6 +502,17 @@ const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    if (env.BOOKING_CONFIRMATION_MODE === 'prepaid') {
+      for (const key of ['NAYAPAY_PAYEE_TITLE', 'NAYAPAY_PAYEE_ACCOUNT']) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Required when BOOKING_CONFIRMATION_MODE=prepaid',
+          });
+        }
+      }
+    }
     if (env.JWT_SECRET === env.CSRF_SECRET) {
       ctx.addIssue({
         code: 'custom',
@@ -524,7 +579,12 @@ const envSchema = z
         });
       }
     }
-    for (const key of ['N8N_RECEIPTS_TOKEN', 'N8N_EVENT_WEBHOOK_TOKEN', 'N8N_CONVERSATION_TOKEN']) {
+    for (const key of [
+      'N8N_RECEIPTS_TOKEN',
+      'N8N_EVENT_WEBHOOK_TOKEN',
+      'N8N_CONVERSATION_TOKEN',
+      'N8N_PAYMENTS_TOKEN',
+    ]) {
       if (env[key] !== undefined && env[key].length < 32) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'Must be at least 32 characters' });
       }
@@ -537,6 +597,7 @@ const envSchema = z
       env.N8N_RECEIPTS_TOKEN,
       env.N8N_EVENT_WEBHOOK_TOKEN,
       env.N8N_CONVERSATION_TOKEN,
+      env.N8N_PAYMENTS_TOKEN,
       env.WAHA_WEBHOOK_HMAC_KEY,
     ];
     const presentTokens = n8nTokens.filter(Boolean);
@@ -723,6 +784,7 @@ function productionIssues(env) {
     ...(env.ACCOUNT_SECURITY_KEY ? [['ACCOUNT_SECURITY_KEY', env.ACCOUNT_SECURITY_KEY]] : []),
     ...(env.N8N_CONVERSATION_TOKEN ? [['N8N_CONVERSATION_TOKEN', env.N8N_CONVERSATION_TOKEN]] : []),
     ...(env.WAHA_WEBHOOK_HMAC_KEY ? [['WAHA_WEBHOOK_HMAC_KEY', env.WAHA_WEBHOOK_HMAC_KEY]] : []),
+    ...(env.N8N_PAYMENTS_TOKEN ? [['N8N_PAYMENTS_TOKEN', env.N8N_PAYMENTS_TOKEN]] : []),
   ];
   for (const [key, value] of secrets) {
     const reason = !PLACEHOLDER_SECRET.test(value) && weakSecretReason(value);
@@ -739,6 +801,7 @@ function productionIssues(env) {
     'N8N_RECEIPTS_TOKEN',
     'N8N_EVENT_WEBHOOK_TOKEN',
     'N8N_CONVERSATION_TOKEN',
+    'N8N_PAYMENTS_TOKEN',
     'WAHA_WEBHOOK_HMAC_KEY',
   ]) {
     if (env[key] && [env.JWT_SECRET, env.CSRF_SECRET].includes(env[key])) {

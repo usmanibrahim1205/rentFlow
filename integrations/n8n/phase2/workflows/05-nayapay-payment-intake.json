@@ -1,0 +1,432 @@
+{
+  "id": "RfP05NayaPayIn00",
+  "name": "RentFlow 05 · nayapay-payment-intake (Gmail → RentFlow)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "n-0485-0000-4000-8000-000000000000",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n-0486-0000-4000-8000-000000000000",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [220, 0],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "rf_settings",
+          "mode": "name"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "profile",
+              "condition": "eq",
+              "keyValue": "default"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "n-0487-0000-4000-8000-000000000000",
+      "name": "Gmail guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function gmailGuard(settings) {\n  const s = settings || {};\n  const mode = String(s.gmail_mode || 'simulated');\n  const base = String(s.gmail_api_base_url || '').replace(/\\/+$/, '');\n  const query = String(s.nayapay_gmail_query || '');\n  const labels = [s.nayapay_ingested_label_id, s.nayapay_attention_label_id].map(String);\n  if (!labels.every((l) => /^[A-Za-z0-9_-]{1,64}$/.test(l)))\n    return { ok: false, reason: 'nayapay label ids must be Gmail label ids' };\n  // The query must be confined to the dedicated label and exclude what was already handled,\n  // so personal mail is never listed and handled mail is never fetched again.\n  if (!/(^|\\s)label:[A-Za-z0-9_/-]+/.test(query) || !/-label:/.test(query) || query.length > 300)\n    return { ok: false, reason: 'nayapay_gmail_query must select a dedicated label' };\n  if (mode === 'live') {\n    return base === 'https://gmail.googleapis.com'\n      ? { ok: true, base, query }\n      : { ok: false, reason: 'live Gmail must use https://gmail.googleapis.com' };\n  }\n  if (mode === 'simulated') {\n    return /^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:\\d+)?$/.test(base)\n      ? { ok: true, base, query }\n      : { ok: false, reason: 'simulated Gmail must be a loopback address' };\n  }\n  return { ok: false, reason: `unknown gmail_mode ${mode}` };\n}\n          // Refuses a query that is not confined to the dedicated label, or a non-Google host.\n          const g = gmailGuard($json);\n          if (!g.ok) throw new Error(`05: ${g.reason}`);\n          return { base: g.base, query: g.query };"
+      }
+    },
+    {
+      "id": "n-0488-0000-4000-8000-000000000000",
+      "name": "List NayaPay emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 0],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "method": "GET",
+        "url": "={{ $json.base }}/gmail/v1/users/me/messages",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "10"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RfCredGmailPay01",
+          "name": "Gmail – NayaPay notifications mailbox (OAuth2)"
+        }
+      }
+    },
+    {
+      "id": "n-0489-0000-4000-8000-000000000000",
+      "name": "Message ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [880, 0],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function gmailMessageIds(answer, limit) {\n  const list = answer && Array.isArray(answer.messages) ? answer.messages : [];\n  return list\n    .map((m) => String((m && m.id) || ''))\n    .filter((id) => /^[A-Za-z0-9_-]{6,64}$/.test(id))\n    .slice(0, limit || 10)\n    .reverse();\n}\n          const base = $('Gmail guard').first().json.base;\n          return gmailMessageIds($input.first().json, 10).map((id) => ({ json: { id, base } }));"
+      }
+    },
+    {
+      "id": "n-0490-0000-4000-8000-000000000000",
+      "name": "Get email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1100, 0],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "method": "GET",
+        "url": "={{ $json.base }}/gmail/v1/users/me/messages/{{ $json.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "full"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RfCredGmailPay01",
+          "name": "Gmail – NayaPay notifications mailbox (OAuth2)"
+        }
+      }
+    },
+    {
+      "id": "n-0491-0000-4000-8000-000000000000",
+      "name": "Payment email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1320, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function paymentEmailPayload(message, options) {\n  const opts = options || {};\n  const maxText = opts.maxText || 60000;\n  const maxHtml = opts.maxHtml || 80000;\n  // RentFlow accepts JSON bodies up to 100 kB; stay under it after JSON escaping.\n  const maxJson = opts.maxJson || 95000;\n  // The headers RentFlow needs to authenticate the email (its allowlist; nothing else leaves).\n  const allowed = [\n    'from',\n    'to',\n    'delivered-to',\n    'subject',\n    'date',\n    'message-id',\n    'authentication-results',\n    'arc-authentication-results',\n    'received-spf',\n    'return-path',\n  ];\n  const m = message || {};\n  const payload = m.payload || {};\n  const headers = (Array.isArray(payload.headers) ? payload.headers : [])\n    .map((h) => ({ name: String(h.name || '').toLowerCase(), value: String(h.value || '') }))\n    .filter((h) => allowed.indexOf(h.name) !== -1)\n    .slice(0, 30)\n    .map((h) => ({ name: h.name, value: h.value.slice(0, 4000) }));\n  const decode = (data) => {\n    const b64 = String(data || '')\n      .replace(/-/g, '+')\n      .replace(/_/g, '/');\n    return Buffer.from(b64, 'base64').toString('utf8');\n  };\n  let text = '';\n  let html = '';\n  const walk = (part, depth) => {\n    if (!part || depth > 8) return;\n    const type = String(part.mimeType || '').toLowerCase();\n    const isAttachment = Boolean(part.filename) || (part.body && part.body.attachmentId);\n    if (!isAttachment && part.body && part.body.data) {\n      if (type === 'text/plain' && !text) text = decode(part.body.data);\n      if (type === 'text/html' && !html) html = decode(part.body.data);\n    }\n    (Array.isArray(part.parts) ? part.parts : []).forEach((p) => walk(p, depth + 1));\n  };\n  walk(payload, 0);\n  // One body is enough: RentFlow reads the text part when there is one.\n  if (text.trim()) html = '';\n  html = html\n    .replace(/<!--[\\s\\S]*?-->/g, '')\n    .replace(/<(head|style|script)\\b[\\s\\S]*?<\\/\\1>/gi, '')\n    .replace(\n      /\\s(style|class|id|width|height|align|valign|bgcolor|cellpadding|cellspacing|border)=\"[^\"]*\"/gi,\n      '',\n    )\n    .replace(/\\s+/g, ' ');\n  let bodyTruncated = false;\n  if (text.length > maxText) {\n    text = text.slice(0, maxText);\n    bodyTruncated = true;\n  }\n  if (html.length > maxHtml) {\n    html = html.slice(0, maxHtml);\n    bodyTruncated = true;\n  }\n  const out = {\n    gmailMessageId: String(m.id || ''),\n    gmailThreadId: m.threadId ? String(m.threadId) : null,\n    internalDate: String(m.internalDate || ''),\n    headers,\n    text: text || null,\n    html: html || null,\n    bodyTruncated,\n  };\n  for (let i = 0; i < 20 && JSON.stringify(out).length > maxJson; i += 1) {\n    const key = out.html ? 'html' : 'text';\n    if (!out[key]) break;\n    out[key] = out[key].slice(0, Math.floor(out[key].length * 0.85));\n    out.bodyTruncated = true;\n  }\n  return out;\n}\n          return paymentEmailPayload($json, {});"
+      }
+    },
+    {
+      "id": "n-0496-0000-4000-8000-000000000000",
+      "name": "Intake request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1540, 0],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a-0492-0000-4000-8000-000000000000",
+              "name": "method",
+              "value": "POST",
+              "type": "string"
+            },
+            {
+              "id": "a-0493-0000-4000-8000-000000000000",
+              "name": "path",
+              "value": "/payments/nayapay/emails",
+              "type": "string"
+            },
+            {
+              "id": "a-0494-0000-4000-8000-000000000000",
+              "name": "body",
+              "value": "={{ $json }}",
+              "type": "object"
+            },
+            {
+              "id": "a-0495-0000-4000-8000-000000000000",
+              "name": "scope",
+              "value": "payments",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0497-0000-4000-8000-000000000000",
+      "name": "Hand over (S1X)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1760, 0],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "RfS1ApiSecure000",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "n-0498-0000-4000-8000-000000000000",
+      "name": "After intake",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 0],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function gmailAfterIntake(result, settings) {\n  const r = result || {};\n  const s = settings || {};\n  if (r.ok) return { modify: true, addLabelIds: [String(s.nayapay_ingested_label_id)] };\n  // Only a refusal of the email itself is final. 401/403 are configuration problems: leave the\n  // email for the next run once the credential is fixed.\n  if (r.kind === 'rejected' && [400, 413, 422].indexOf(Number(r.status)) !== -1)\n    return { modify: true, addLabelIds: [String(s.nayapay_attention_label_id)] };\n  return { modify: false, addLabelIds: [] };\n}\n          const settings = $('Settings').first().json;\n          const next = gmailAfterIntake($json, settings);\n          return {\n            ...next,\n            id: $('Payment email').item.json.gmailMessageId,\n            base: $('Gmail guard').first().json.base,\n            outcome: $json.ok && $json.data ? $json.data.outcome : $json.code,\n          };"
+      }
+    },
+    {
+      "id": "n-0500-0000-4000-8000-000000000000",
+      "name": "Label it?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2200, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c-0499-0000-4000-8000-000000000000",
+              "leftValue": "={{ $json.modify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n-0501-0000-4000-8000-000000000000",
+      "name": "Label email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2420, 0],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "method": "POST",
+        "url": "={{ $json.base }}/gmail/v1/users/me/messages/{{ $json.id }}/modify",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ addLabelIds: $json.addLabelIds }) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "RfCredGmailPay01",
+          "name": "Gmail – NayaPay notifications mailbox (OAuth2)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Gmail guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail guard": {
+      "main": [
+        [
+          {
+            "node": "List NayaPay emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List NayaPay emails": {
+      "main": [
+        [
+          {
+            "node": "Message ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message ids": {
+      "main": [
+        [
+          {
+            "node": "Get email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get email": {
+      "main": [
+        [
+          {
+            "node": "Payment email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payment email": {
+      "main": [
+        [
+          {
+            "node": "Intake request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake request": {
+      "main": [
+        [
+          {
+            "node": "Hand over (S1X)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand over (S1X)": {
+      "main": [
+        [
+          {
+            "node": "After intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After intake": {
+      "main": [
+        [
+          {
+            "node": "Label it?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label it?": {
+      "main": [
+        [
+          {
+            "node": "Label email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "RfW12ErrorHandle",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "rentflowPhase": "2",
+    "rentflowProfile": "production"
+  },
+  "tags": []
+}

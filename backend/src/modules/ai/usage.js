@@ -31,6 +31,7 @@ export const AI_FEATURES = Object.freeze([
 export const FEATURE_GROUP = Object.freeze({
   customer_assistant: 'customer',
   inspection_analysis: 'vendor_image',
+  receipt_extraction: 'customer_receipt',
   maintenance_analysis: 'vendor_text',
   business_insights: 'vendor_text',
   analytics_question: 'vendor_text',

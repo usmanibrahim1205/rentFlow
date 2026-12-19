@@ -1,3 +1,4 @@
+import { approvalFilter } from '../../reservations/paymentStage.js';
 import { z } from 'zod';
 import { op } from '../../../utils/query.js';
 import { FinancialDocument } from '../../billing/document.model.js';
@@ -35,7 +36,13 @@ import { addDays, dayBounds, karachiToday, PERIOD_PARAM, periodView } from '../p
  */
 
 export const STATUS_GROUPS = Object.freeze({
-  pending: (now) => ({ status: 'pending_confirmation', holdExpiresAt: op({ $gt: now }) }),
+  // Requests the shop approves itself; prepaid bookings wait for their verified payment.
+  pending: (now) => approvalFilter(now),
+  awaiting_payment: (now) => ({
+    status: 'pending_confirmation',
+    holdExpiresAt: op({ $gt: now }),
+    'payment.mode': 'prepaid',
+  }),
   approved: () => ({ status: op({ $in: ['confirmed', 'preparing', 'ready_for_pickup'] }) }),
   preparing: () => ({ status: 'preparing' }),
   ready_for_pickup: () => ({ status: 'ready_for_pickup' }),
@@ -58,6 +65,7 @@ export const STATUS_GROUPS = Object.freeze({
 });
 const GROUP_LABELS = {
   pending: 'Pending requests (awaiting your approval)',
+  awaiting_payment: 'Prepaid bookings waiting for their advance payment (confirmed automatically)',
   approved: 'Approved upcoming rentals',
   preparing: 'Rentals being prepared',
   ready_for_pickup: 'Ready for pickup',
@@ -233,7 +241,7 @@ export const rentalTools = [
           count: c.pending,
           tone: 'warning',
           items: preview(pending),
-          link: link('Pending requests', VENDOR_ROUTES.reservations('status=pending_confirmation')),
+          link: link('Pending requests', VENDOR_ROUTES.reservations('payment=approval')),
         },
         {
           key: 'pickupsToday',
@@ -328,6 +336,9 @@ export const rentalTools = [
           counts: {
             overdueRentals: c.overdue,
             pendingRequests: c.pending,
+            prepaidAwaitingPayment: c.awaitingPayment + c.verifyingPayment,
+            paymentsNeedingReview: c.paymentsNeedingReview,
+            refundsDue: c.refundsDue,
             pickupsToday: c.pickupsToday,
             returnsDueToday: c.returnsDueToday,
             pickupsTomorrow: tomorrowPickups,

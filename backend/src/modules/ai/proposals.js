@@ -120,7 +120,21 @@ function billingOf(p) {
  * Batch AI-1: the rental terms shown on the request card. Server-written facts about the
  * existing lifecycle (never model text): shop approval, hold, deposit, cancellation window.
  */
-export function rentalTerms({ holdMinutes = null } = {}) {
+export function rentalTerms({ holdMinutes = null, payment = null } = {}) {
+  // Prepaid checkout: the booking is confirmed by the verified advance, not by the shop.
+  if (payment?.mode === 'prepaid' && payment.verification !== 'manual') {
+    const minutes = payment.holdMinutes ?? holdMinutes;
+    return [
+      payment.verification === 'none'
+        ? 'No advance payment is needed: the booking is confirmed as soon as you submit it.'
+        : `After you submit, the booking is confirmed once your advance payment is verified. Pay at least half of the refundable deposit within ${minutes} minutes; the exact amount is shown on the payment page.`,
+      ...(payment.verification === 'none'
+        ? []
+        : ['If no payment arrives in time, the hold ends and the equipment is released.']),
+      'The security deposit is refundable after the equipment is returned and inspected.',
+      'You can cancel online until the rental starts. Late returns may incur late fees under the shop policy.',
+    ];
+  }
   return [
     'This is a rental REQUEST: the shop reviews and confirms it. It is not a confirmed booking until the shop approves it.',
     holdMinutes
@@ -172,7 +186,7 @@ export function quoteSnapshot(quote, { storage = null, holdMinutes = null } = {}
       additionalCharges: [],
       totalPayable: quote.pricing.totalPayable,
     },
-    terms: rentalTerms({ holdMinutes }),
+    terms: rentalTerms({ holdMinutes, payment: quote.payment }),
   };
 }
 

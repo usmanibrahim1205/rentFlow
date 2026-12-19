@@ -125,7 +125,7 @@ describe('vendor dashboard', () => {
     // name is the row's visible content ("label description count", WCAG 2.5.3).
     const overdue = screen.getByRole('link', { name: /^Overdue rentals .* 1$/ });
     expect(overdue.getAttribute('href')).toBe('/vendor/reservations?queue=overdue&status=all');
-    expect(screen.getByRole('link', { name: /^Awaiting confirmation 2\b/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^Needs your approval 2\b/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /^Returns due today .* 3$/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: /^Open maintenance .* 4$/ })).toBeTruthy();
     // Non-zero urgent signals are listed under "Requires attention".

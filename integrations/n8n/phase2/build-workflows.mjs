@@ -34,6 +34,7 @@ import {
 } from './brevo.mjs';
 import { brandedEmailLayout, emailText } from './email/layout.mjs';
 import { brandedEmailParams, validBrevoTemplateParams } from './email/params.mjs';
+import { gmailAfterIntake, gmailGuard, gmailMessageIds, paymentEmailPayload } from './gmail.mjs';
 import { CRED, WF } from './ids.mjs';
 import {
   classifyWahaAnswer,
@@ -104,6 +105,15 @@ const DEFAULT_SETTINGS = {
   sender_email: 'notifications@rentflow.invalid',
   sender_name: 'RentFlow',
   app_base_url: 'http://127.0.0.1:5173',
+  // Workflow 05 (prepaid Phase 4): "simulated" (loopback simulator) or "live" (Google).
+  gmail_mode: 'simulated',
+  gmail_api_base_url: 'http://127.0.0.1:4010',
+  // Only the dedicated label is ever listed; handled mail carries one of the two labels below.
+  nayapay_gmail_query:
+    'label:rentflow-nayapay -label:rentflow-nayapay-ingested -label:rentflow-nayapay-attention newer_than:14d',
+  // Gmail label IDS (not names) of rentflow-nayapay-ingested / rentflow-nayapay-attention.
+  nayapay_ingested_label_id: 'Label_RentflowIngested',
+  nayapay_attention_label_id: 'Label_RentflowAttention',
   // TEST profile only: an artificial delay (ms) between S5's checkpoint and its WAHA request,
   // to prove the send-window guard (Phase 2B). Never present in the production export.
   ...(PROFILE === 'test' && { test_send_delay_ms: '0' }),
@@ -363,7 +373,9 @@ function s1() {
       const settings = $json;
       const method = String(input.method || '').toUpperCase();
       const path = String(input.path || '');
-      const scope = ['receipts', 'conversation'].includes(input.scope) ? input.scope : 'core';
+      const scope = ['receipts', 'conversation', 'payments'].includes(input.scope)
+        ? input.scope
+        : 'core';
       if (!['GET', 'POST'].includes(method)) throw new Error('S1: unsupported method');
       if (!/^\/[A-Za-z0-9/_-]{1,120}$/.test(path)) throw new Error('S1: invalid path');
       if (scope === 'receipts' && !(method === 'POST' && path === '/receipts')) {
@@ -391,6 +403,17 @@ function s1() {
           status: 0,
           code: 'S1_SCOPE_GUARD',
           message: 'conversation scope: POST /whatsapp/* only',
+          attempts: 0,
+          guard: true,
+        };
+      }
+      if (scope === 'payments' && !(method === 'POST' && path === '/payments/nayapay/emails')) {
+        // Prepaid Phase 4: the payments credential may only hand over NayaPay emails.
+        return {
+          ok: false,
+          status: 0,
+          code: 'S1_SCOPE_GUARD',
+          message: 'payments scope: POST /payments/nayapay/emails only',
           attempts: 0,
           guard: true,
         };
@@ -446,12 +469,19 @@ function s1() {
     { timestamp: ['string', "={{ $json.canonical.split('\\n')[1] }}"] },
     [1320, 100],
   );
+  const keepRule = uid; // the payments rule must not shift the other exports' ids either
+  const paymentsRule = {
+    ...condition('={{ $json.scope }}', 'equals', 'payments'),
+    id: 'p0500003-0000-4000-8000-000000000000',
+  };
+  uid = keepRule;
   const byScope = switchNode(
     'Credential scope',
     [
       ['core', [condition('={{ $json.scope }}', 'equals', 'core')]],
       ['receipts', [condition('={{ $json.scope }}', 'equals', 'receipts')]],
       ['conversation', [condition('={{ $json.scope }}', 'equals', 'conversation')]],
+      ['payments', [paymentsRule]],
     ],
     [1540, 100],
   );
@@ -574,6 +604,14 @@ function s1() {
     [2640, 200],
     { keep: false },
   );
+  // Prepaid Phase 4 nodes get fixed ids (and do not advance the id counter), so adding them
+  // leaves every other workflow's export unchanged.
+  const keep = uid;
+  const paymentsSign = hmac('Sign (payments)', 'paymentsHmac', [1760, 600]);
+  const paymentsCall = http('Call RentFlow (payments)', 'paymentsBearer', [1980, 600]);
+  uid = keep;
+  paymentsSign.id = 'p0500001-0000-4000-8000-000000000000';
+  paymentsCall.id = 'p0500002-0000-4000-8000-000000000000';
   const nodes = [
     subTrigger(),
     settingsRow([220, 0]),
@@ -589,6 +627,8 @@ function s1() {
     http('Call RentFlow (receipts)', 'receiptsBearer', [1980, 200]),
     hmac('Sign (conversation)', 'conversationHmac', [1760, 400]),
     http('Call RentFlow (conversation)', 'conversationBearer', [1980, 400]),
+    paymentsSign,
+    paymentsCall,
     classify,
     retry,
     wait,
@@ -613,6 +653,10 @@ function s1() {
       ['Credential scope', 'Sign (conversation)', 2],
       ['Sign (receipts)', 'Call RentFlow (receipts)'],
       ['Sign (conversation)', 'Call RentFlow (conversation)'],
+      ['Credential scope', 'Sign (payments)', 3],
+      ['Sign (payments)', 'Call RentFlow (payments)'],
+      ['Call RentFlow (payments)', 'Classify response', 0],
+      ['Call RentFlow (payments)', 'Classify response', 1],
       ['Call RentFlow (conversation)', 'Classify response', 0],
       ['Call RentFlow (conversation)', 'Classify response', 1],
       ['Call RentFlow (core)', 'Classify response', 0],
@@ -845,7 +889,8 @@ function s3() {
       if (entry == null) return '';
       if (typeof entry === 'string') return fill(entry);
       const truthy = entry.if ? Boolean(vars[entry.if]) : Number(vars[entry.gt0]) > 0;
-      return truthy ? fill(entry.then) : entry.else ? fill(entry.else) : '';
+      // then/else may be a nested condition (payment-mode wording); depth is bounded by the catalogue.
+      return truthy ? pick(entry.then) : entry.else ? pick(entry.else) : '';
     };
     if (def.passthrough) {
       // Batch E: Flo replies are written and bounded by RentFlow (shared AI engine, grounded,
@@ -2942,6 +2987,133 @@ function f3() {
   );
 }
 
+// ==== 05 NayaPay payment intake (prepaid Phase 4) ===============================================
+// Every minute: list the labelled NayaPay mail not yet handled → fetch each message → forward
+// allowlisted headers + its body to RentFlow (payments credential, S1X: no execution data) →
+// label it handled. A failed run labels nothing, so the next run retries; RentFlow is idempotent
+// per Gmail message and per NayaPay transaction. RentFlow authenticates and parses the email;
+// n8n never decides whether money arrived, and nothing here matches or confirms a booking.
+function p05() {
+  const gmailHttp = (name, pos, parameters) =>
+    N(
+      name,
+      'n8n-nodes-base.httpRequest',
+      4.2,
+      pos,
+      {
+        authentication: 'predefinedCredentialType',
+        nodeCredentialType: 'gmailOAuth2',
+        ...parameters,
+        options: { redirect: { redirect: { followRedirects: false } }, timeout: 20000 },
+      },
+      { credentials: cred('gmailPayments') },
+    );
+  return workflow(
+    'P05',
+    'RentFlow 05 · nayapay-payment-intake (Gmail → RentFlow)',
+    [
+      schedule('Every minute', 'minutes', 1, [0, 0]),
+      testTrigger('nayapay-intake', [0, 200]),
+      settingsRow([220, 0]),
+      code(
+        'Gmail guard',
+        withAdapter([gmailGuard], function () {
+          // Refuses a query that is not confined to the dedicated label, or a non-Google host.
+          const g = gmailGuard($json);
+          if (!g.ok) throw new Error(`05: ${g.reason}`);
+          return { base: g.base, query: g.query };
+        }),
+        [440, 0],
+      ),
+      gmailHttp('List NayaPay emails', [660, 0], {
+        method: 'GET',
+        url: '={{ $json.base }}/gmail/v1/users/me/messages',
+        sendQuery: true,
+        queryParameters: {
+          parameters: [
+            { name: 'q', value: '={{ $json.query }}' },
+            { name: 'maxResults', value: '10' },
+          ],
+        },
+      }),
+      code(
+        'Message ids',
+        withAdapter([gmailMessageIds], function () {
+          const base = $('Gmail guard').first().json.base;
+          return gmailMessageIds($input.first().json, 10).map((id) => ({ json: { id, base } }));
+        }),
+        [880, 0],
+        { each: false },
+      ),
+      gmailHttp('Get email', [1100, 0], {
+        method: 'GET',
+        url: '={{ $json.base }}/gmail/v1/users/me/messages/{{ $json.id }}',
+        sendQuery: true,
+        queryParameters: { parameters: [{ name: 'format', value: 'full' }] },
+      }),
+      code(
+        'Payment email',
+        withAdapter([paymentEmailPayload], function () {
+          return paymentEmailPayload($json, {});
+        }),
+        [1320, 0],
+      ),
+      apiRequest(
+        'Intake request',
+        {
+          method: 'POST',
+          pathExpr: '/payments/nayapay/emails',
+          bodyExpr: '$json',
+          scope: 'payments',
+        },
+        [1540, 0],
+      ),
+      execute('Hand over (S1X)', 'S1X', [1760, 0]),
+      code(
+        'After intake',
+        withAdapter([gmailAfterIntake], function () {
+          const settings = $('Settings').first().json;
+          const next = gmailAfterIntake($json, settings);
+          return {
+            ...next,
+            id: $('Payment email').item.json.gmailMessageId,
+            base: $('Gmail guard').first().json.base,
+            outcome: $json.ok && $json.data ? $json.data.outcome : $json.code,
+          };
+        }),
+        [1980, 0],
+      ),
+      ifNode(
+        'Label it?',
+        [condition('={{ $json.modify }}', 'true', undefined, 'boolean')],
+        [2200, 0],
+      ),
+      gmailHttp('Label email', [2420, 0], {
+        method: 'POST',
+        url: '={{ $json.base }}/gmail/v1/users/me/messages/{{ $json.id }}/modify',
+        sendBody: true,
+        specifyBody: 'json',
+        jsonBody: '={{ JSON.stringify({ addLabelIds: $json.addLabelIds }) }}',
+      }),
+    ].filter(Boolean),
+    connect([
+      ['Every minute', 'Settings'],
+      ...(PROFILE === 'test' ? [['TEST trigger (harness only)', 'Settings']] : []),
+      ['Settings', 'Gmail guard'],
+      ['Gmail guard', 'List NayaPay emails'],
+      ['List NayaPay emails', 'Message ids'],
+      ['Message ids', 'Get email'],
+      ['Get email', 'Payment email'],
+      ['Payment email', 'Intake request'],
+      ['Intake request', 'Hand over (S1X)'],
+      ['Hand over (S1X)', 'After intake'],
+      ['After intake', 'Label it?'],
+      ['Label it?', 'Label email', 0],
+    ]),
+    { extra: WEBHOOK_ENTRY },
+  );
+}
+
 const all = [
   s1(),
   s2(),
@@ -3005,6 +3177,7 @@ const all = [
   f1(),
   f2(),
   f3(),
+  p05(),
   ...(PROFILE === 'test' ? [t1(), t2(), t3(), t4()] : []),
 ];
 const FILE = {
@@ -3033,6 +3206,7 @@ const FILE = {
   F1: 'f1-flo-whatsapp-inbound',
   F2: 'f2-flo-whatsapp-sweep',
   F3: 'f3-flo-whatsapp-replies',
+  P05: '05-nayapay-payment-intake',
   T1: 't1-auth-probe',
   T2: 't2-rule-toggle',
   T3: 't3-env-probe',

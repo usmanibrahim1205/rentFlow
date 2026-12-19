@@ -9,6 +9,7 @@ import { startAutomationWorker } from './modules/automation/runner.js';
 import { startChatwootWorker } from './modules/chatwoot/worker.js';
 import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
+import { startPaymentSweeper } from './modules/payments/matching.service.js';
 
 // `npm run dev` passes --default-env=development; `npm start` passes nothing, so a
 // deployment without NODE_ENV fails instead of silently running in development.
@@ -31,6 +32,7 @@ try {
 let server;
 let app;
 let stopExpirySweeper = () => {};
+let stopPaymentSweeper = () => {};
 let stopOperationsSweeper = () => {};
 let stopAutomationWorker = () => {};
 let stopChatwootWorker = () => {};
@@ -51,6 +53,7 @@ async function shutdown(reason, exitCode = 0) {
 
   try {
     stopExpirySweeper();
+    stopPaymentSweeper();
     stopOperationsSweeper();
     stopAutomationWorker();
     stopChatwootWorker();
@@ -135,6 +138,10 @@ async function start() {
     );
   }
   stopExpirySweeper = startExpirySweeper({ intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000 });
+  // Prepaid payments: grace before expiry, interrupted readings and unmatched payments.
+  stopPaymentSweeper = startPaymentSweeper(app.locals.paymentMatcher, {
+    intervalMs: Math.min(env.RESERVATION_SWEEP_SECONDS, 30) * 1000,
+  });
   // Overdue rentals and booking risks (same cadence; idempotent across servers).
   // Events, notifications, reminders, waitlist (idempotent across processes).
   stopAutomationWorker = startAutomationWorker({

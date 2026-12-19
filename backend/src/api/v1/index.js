@@ -44,6 +44,11 @@ import {
   createVendorReservationRoutes,
 } from '../../modules/reservations/reservation.routes.js';
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
+import { createCheckoutService } from '../../modules/payments/checkout.service.js';
+import { createPaymentMatcher } from '../../modules/payments/matching.service.js';
+import { createReconciliationService } from '../../modules/payments/reconciliation.service.js';
+import { createVendorReconciliationRoutes } from '../../modules/payments/reconciliation.routes.js';
+import { paymentSettings } from '../../modules/payments/payment.config.js';
 import { createUserRoutes } from '../../modules/users/users.routes.js';
 import {
   createCustomerDocumentRoutes,
@@ -69,6 +74,7 @@ export function createApiV1Router(
   {
     imageStorage,
     evidenceStorage,
+    receiptStorage = null,
     providers,
     aiProvider,
     vendorAiProviders,
@@ -83,7 +89,26 @@ export function createApiV1Router(
   const router = Router();
   const csrf = createCsrf(env);
   const authenticate = createAuthenticate(env);
-  const reservations = createReservationService({ holdMinutes: env.RESERVATION_HOLD_MINUTES });
+  // Payment-based confirmation: BOOKING_CONFIRMATION_MODE=manual keeps vendor approval.
+  const payments = paymentSettings(env);
+  const reservations = createReservationService({
+    holdMinutes: env.RESERVATION_HOLD_MINUTES,
+    payments,
+  });
+  // Phase 5: deterministic matching (email ⇄ receipt) and automatic confirmation.
+  let checkout = null;
+  const paymentMatcher = createPaymentMatcher({
+    settings: payments,
+    receipts: () => checkout?.receipts,
+  });
+  checkout = createCheckoutService({
+    env,
+    reservations,
+    payments,
+    matcher: paymentMatcher,
+    storage: receiptStorage,
+    provider: vendorAiProviders?.image ?? null,
+  });
   // Batch C: verified reviews and customer ↔ shop messaging (one service each, shared by
   // the public, customer, vendor and moderation routers).
   const reviews = createReviewService({ env });
@@ -116,7 +141,10 @@ export function createApiV1Router(
   // mounted before the CSRF guard.
   // Batch E: Flo on WhatsApp shares the assistant (one AI engine, two channels).
   const whatsapp = createWhatsappService({ env, assistant, chatwoot });
-  router.use('/integrations/n8n', createN8nRoutes({ env, notifier: eventNotifier, whatsapp }));
+  router.use(
+    '/integrations/n8n',
+    createN8nRoutes({ env, notifier: eventNotifier, whatsapp, paymentMatcher }),
+  );
   // Chatwoot → RentFlow webhooks: HMAC-signed by Chatwoot (per inbox), not a browser endpoint.
   if (chatwoot.enabled) router.use('/chatwoot', chatwoot.webhookRoutes());
 
@@ -141,7 +169,7 @@ export function createApiV1Router(
 
   // Role-restricted areas. The role guard covers every route mounted inside them.
   const customer = createPortalRoutes('customer', { authenticate });
-  customer.use(createCustomerReservationRoutes({ reservations }));
+  customer.use(createCustomerReservationRoutes({ reservations, checkout }));
   customer.use(createCustomerOperationsRoutes());
   // Batch B: invoices and receipts of the customer's own rentals.
   customer.use(createCustomerDocumentRoutes({ env }));
@@ -164,6 +192,16 @@ export function createApiV1Router(
   vendor.use(createVendorInventoryRoutes({ imageStorage }));
   vendor.use(createVendorPackageRoutes());
   vendor.use(createVendorReservationRoutes({ reservations }));
+  // Phase 6: payment reconciliation (verified NayaPay money ⇄ bookings, refunds).
+  vendor.use(
+    createVendorReconciliationRoutes({
+      reconciliation: createReconciliationService({
+        settings: payments,
+        reservations,
+        storage: receiptStorage,
+      }),
+    }),
+  );
   // Mounted before operations: `/maintenance/intelligence` must not reach `/maintenance/:id`.
   vendor.use(
     createVendorIntelligenceRoutes({ env, providers: vendorAiProviders, evidenceStorage }),
@@ -211,5 +249,7 @@ export function createApiV1Router(
   // Batch C: review and conversation moderation (staff with the moderator capability only).
   router.use('/moderation', createModerationRoutes({ authenticate, reviews, messaging, env }));
 
+  // The server starts the matcher's recovery sweep (app.locals.paymentMatcher).
+  router.paymentMatcher = paymentMatcher;
   return router;
 }

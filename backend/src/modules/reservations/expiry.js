@@ -1,6 +1,7 @@
 import { runTransaction } from '../../config/transactions.js';
 import { op } from '../../utils/query.js';
 import { reservationEvent } from '../automation/events.js';
+import { closeIntentForBooking } from '../payments/intents.service.js';
 import { Reservation } from './reservation.model.js';
 
 /**
@@ -46,6 +47,9 @@ export async function expireStaleHolds({ now = new Date(), batchSize = 200 } = {
         { session, returnDocument: 'after' },
       );
       if (!updated) return 0;
+      // A prepaid booking's open payment intent expires with it (a late payment then
+      // goes to reconciliation; the booking is never revived).
+      await closeIntentForBooking(session, updated, 'expired', { actorType: 'system', now });
       await reservationEvent(session, 'reservation.expired', updated, { actorType: 'system' });
       return 1;
     });

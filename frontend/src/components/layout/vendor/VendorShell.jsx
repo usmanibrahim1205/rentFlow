@@ -19,6 +19,7 @@ import {
   Store,
   Tags,
   UserRound,
+  Wallet,
   Workflow,
   Wrench,
 } from 'lucide-react';
@@ -49,6 +50,7 @@ const VENDOR_NAV = [
     items: [
       { to: '/vendor', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/vendor/reservations', label: 'Reservations', icon: ClipboardList },
+      { to: '/vendor/payments', label: 'Payments', icon: Wallet },
       { to: '/vendor/calendar', label: 'Calendar', icon: CalendarDays },
     ],
   },

@@ -4,7 +4,7 @@
  * audit on the restored copy.
  */
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import mongoose from 'mongoose';
@@ -85,6 +85,9 @@ beforeAll(async () => {
     }),
     201,
   );
+  // A stored payment receipt (private area, as the receipt storage writes it).
+  await mkdir(path.join(uploadDir, 'receipts'), { recursive: true });
+  await writeFile(path.join(uploadDir, 'receipts', 'r1.pdf'), Buffer.from('%PDF-1.4 receipt'));
   // Turn the recorded business events into outbox jobs (capture provider; nothing sent).
   await processEvents({ env: testEnv() });
   expect(await NotificationJob.countDocuments({ status: 'pending' })).toBeGreaterThan(0);
@@ -127,6 +130,7 @@ describe('backup and restore', () => {
     }
     expect(manifest.uploads.equipment).toHaveLength(1);
     expect(manifest.uploads.evidence).toHaveLength(1);
+    expect(manifest.uploads.receipts).toHaveLength(1);
     const reservations = manifest.collections.find((c) => c.name === 'reservations');
     expect(reservations.indexes.length).toBeGreaterThan(0);
     // Credentials are stored only as hashes; the backup has no plain password.
@@ -174,7 +178,7 @@ describe('backup and restore', () => {
     }
 
     // Files are byte-identical.
-    for (const area of ['equipment', 'evidence']) {
+    for (const area of ['equipment', 'evidence', 'receipts']) {
       for (const f of backup.manifest.uploads[area]) {
         const original = await readFile(path.join(uploadDir, area, f.name));
         const restored = await readFile(path.join(restoredUploads, area, f.name));

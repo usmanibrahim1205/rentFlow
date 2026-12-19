@@ -40,7 +40,7 @@ COPY backend/package.json backend/package.json
 COPY backend/src backend/src
 COPY backend/scripts/provision-vendor.js backend/scripts/backup.js backend/scripts/restore.js backend/scripts/integrity-audit.js backend/scripts/
 COPY --from=web /app/frontend/dist frontend/dist
-RUN mkdir -p /data/uploads/equipment /data/uploads/evidence && chown -R node:node /data
+RUN mkdir -p /data/uploads/equipment /data/uploads/evidence /data/uploads/receipts && chown -R node:node /data
 USER node
 VOLUME ["/data/uploads"]
 EXPOSE 5000
