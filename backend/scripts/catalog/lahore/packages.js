@@ -8,10 +8,7 @@ const EXCLUDED =
   'Not included: delivery and collection, installation, operators or technicians, fuel, food and drink, and on-site styling. RentFlow is an equipment hire platform; arrange these services separately.';
 const PRICE =
   'The package price is the sum of the day rates of the items listed, and each item keeps its own refundable security deposit. There is no package discount.';
-const DEMO =
-  'Demonstration package: RentFlow is a university project and no paid hire takes place.';
-
-const text = (intro, fit) => [intro, fit, EXCLUDED, PRICE, DEMO].join('\n\n');
+const text = (intro, fit) => [intro, fit, EXCLUDED, PRICE].join('\n\n');
 
 export const PACKAGES = [
   {
