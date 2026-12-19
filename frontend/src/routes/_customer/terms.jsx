@@ -12,8 +12,8 @@ const sections = [
   {
     heading: 'Reservations',
     body: [
-      'Submitting a reservation is a request. A rental is only confirmed once our rental team approves it. Prices are shown up front; the confirmed quote or invoice is the final amount due.',
-      'Availability is not guaranteed until confirmation. If equipment becomes unavailable, we will let you know and you will not be charged for it.',
+      'Checkout shows the booking price, payment requirements, and any advance due. An advance is credited toward the refundable security deposit. When checkout requires payment verification, the booking is confirmed once verification succeeds and your account shows it as confirmed. For manual bookings, the rental team confirms the request.',
+      'Equipment is subject to availability until the booking is confirmed. If we receive a payment and cannot fulfil the booking, contact RentFlow so we can review the payment and arrange any refund due.',
     ],
   },
   {
@@ -53,7 +53,7 @@ function TermsOfServicePage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="12 December 2026"
+      updated="20 December 2026"
       intro="These terms govern your use of the RentFlow website and the rental of equipment through it. By creating an account or making a reservation, you agree to them."
       sections={sections}
     />

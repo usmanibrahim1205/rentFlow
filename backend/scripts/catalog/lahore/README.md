@@ -4,9 +4,8 @@ A complete, Lahore-priced demonstration catalogue for RentFlow: **12 categories,
 707 inventory units, 196 licensed images and 16 event packages**, imported into production on
 13 December 2026 by `backend/scripts/import-catalogue.js`.
 
-RentFlow is a university project. Every listing and package description ends with a
-demonstration notice, prices are illustrative, and no online payment exists, so no genuine paid
-hire can take place. The import created no customers, reviews, reservations or histories.
+The original import used illustrative inventory and pricing. The import created no customers,
+reviews, reservations or histories. Check live stock and pricing before re-importing the source data.
 
 ## Files
 
@@ -14,7 +13,7 @@ hire can take place. The import created no customers, reviews, reservations or h
 |---|---|
 | `categories.js` | The 12 categories (slug, asset-code prefix, name, description) |
 | `items-media.js`, `items-events.js`, `items-services.js` | The 100 listings: specs, units, day rate, deposit, pricing `basis` and `ref` |
-| `items.js` | Merges the listings, appends the demonstration notice and photo credits, attaches images |
+| `items.js` | Merges the listings, appends photo credits, attaches images |
 | `packages.js` | The 16 packages, as `[equipmentSlug, quantity]` components |
 | `images/` | 196 processed images: 1600 × 1200 WebP on Ivory `#F6F5EF`, metadata removed |
 | `images.json` | Image provenance manifest (source page, creator, licence, usage basis, hash) |
