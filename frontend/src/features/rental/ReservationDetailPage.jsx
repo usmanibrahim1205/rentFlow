@@ -133,7 +133,11 @@ export default function ReservationDetailPage() {
     `my-reservation:${reference}`,
   );
 
-  if (resource.status === 'loading') return <LoadingState label="Loading reservation" />;
+  // Payment confirmation refreshes this resource from inside the page. Keep the current
+  // rental mounted so the confirmed payment does not trigger a new refresh on every mount.
+  if (resource.status === 'loading' && resource.data?.reference !== reference) {
+    return <LoadingState label="Loading reservation" />;
+  }
   if (resource.status === 'error') {
     return (
       <div className="space-y-4">

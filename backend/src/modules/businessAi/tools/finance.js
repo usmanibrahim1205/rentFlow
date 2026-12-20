@@ -742,8 +742,8 @@ export const financeTools = [
           metric('paid', 'Paid (incl. from deposit)', s.paid, 'pkr'),
           metric(
             'balance',
-            s.balance >= 0 ? 'Balance owed' : 'Credit due to customer',
-            Math.abs(s.balance),
+            s.expectedBalance >= 0 ? 'Balance owed' : 'Credit due to customer',
+            Math.abs(s.expectedBalance),
             'pkr',
           ),
           metric('depositHeld', 'Deposit held', s.depositHeld, 'pkr', {
@@ -793,11 +793,11 @@ export const financeTools = [
           paymentsReceived: t.rental_payment,
           paidFromDeposit: t.deposit_deduction,
           refunded: t.refund,
-          balance: s.balance,
+          balance: s.expectedBalance,
           rentalChargePosted: s.rentalChargePosted,
           ...(!s.rentalChargePosted &&
             s.expectedBalance !== s.balance && {
-              expectedBalanceOnceRentIsPosted: s.expectedBalance,
+              agreedRentPendingPosting: s.expectedBalance - s.balance,
             }),
           deposit: {
             collected: t.deposit_collected,

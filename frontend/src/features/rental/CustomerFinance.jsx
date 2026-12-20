@@ -38,7 +38,7 @@ function Group({ title, children, id }) {
 export default function CustomerFinance({ reservation }) {
   const charges = useResource(
     (signal) => customerOperationsApi.charges(reservation.reference, { signal }),
-    `charges:${reservation.reference}:${reservation.status}:${reservation.endAt}`,
+    `charges:${reservation.reference}:${reservation.status}:${reservation.endAt}:${reservation.updatedAt ?? ''}`,
   );
   if (charges.status === 'error') {
     return <LoadError error={charges.error} onRetry={charges.reload} what="your charges" />;
@@ -58,6 +58,7 @@ export default function CustomerFinance({ reservation }) {
   const { summary, lateFees, entries } = charges.data;
   const c = summary.charges;
   const owed = summary.expectedBalance;
+  const agreedRentPending = owed - summary.balance;
 
   return (
     <div className="space-y-8 text-sm" data-testid="customer-charges">
@@ -76,7 +77,11 @@ export default function CustomerFinance({ reservation }) {
 
       <div className="grid gap-8 md:grid-cols-2">
         <Group title="Rental charges">
-          <Line label="Rental" hint="Agreed when you reserved" value={formatPKR(c.rental)} />
+          <Line
+            label="Rental"
+            hint="Agreed when you reserved"
+            value={formatPKR(c.rental + agreedRentPending)}
+          />
           {c.extensions > 0 && <Line label="Extensions" value={formatPKR(c.extensions)} />}
           {c.lateFees > 0 && <Line label="Late fees (final)" value={formatPKR(c.lateFees)} />}
           {c.damage > 0 && <Line label="Damage" value={formatPKR(c.damage)} />}
@@ -84,7 +89,7 @@ export default function CustomerFinance({ reservation }) {
             <Line label="Missing accessories" value={formatPKR(c.missingAccessories)} />
           )}
           {c.adjustments !== 0 && <Line label="Adjustments" value={formatPKR(c.adjustments)} />}
-          <Line label="Total charges" value={formatPKR(c.total)} strong />
+          <Line label="Total charges" value={formatPKR(c.total + agreedRentPending)} strong />
         </Group>
 
         <Group title="Security deposit (refundable)">
@@ -150,9 +155,6 @@ export default function CustomerFinance({ reservation }) {
           </ul>
         </details>
       )}
-      <p className="text-xs text-muted">
-        Payments are made at the shop. No card details are stored and nothing is charged online.
-      </p>
     </div>
   );
 }
