@@ -1669,7 +1669,7 @@ function w0() {
   const templates = Object.entries(TEMPLATES.templates).map(([name, t]) => ({
     template: name,
     version: t.version,
-    brevo_template_id: t.brevoTemplateId,
+    brevo_template_id: HOSTED_EMAIL_IDS?.[name] ?? t.brevoTemplateId,
     definition: JSON.stringify({
       title: t.title,
       lines: t.lines,

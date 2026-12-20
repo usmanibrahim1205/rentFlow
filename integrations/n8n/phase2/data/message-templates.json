@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-19.1",
+  "version": "2026-12-20.1",
   "description": "Functional message templates for automation Phase 2 (simulated providers only; final wording and branding are a later phase). Wording mirrors backend/src/modules/automation/templates.js so customer-facing meaning is unchanged. Syntax: {var} plain value, {when:var} Pakistan Standard Time, {rs:var} PKR amount. A line may be an object {if, then, else} (truthy) or {gt0, then, else} (number > 0); then/else may themselves be such objects. Variables listed in `userContent` were typed by people and are neutralised before use. Email is sent as a Brevo template id + params; the ids below are PLACEHOLDERS for the simulator (no Brevo account exists yet).",
   "userContent": [
     "reason",
@@ -63,7 +63,11 @@
       "title": "Reservation {reference} not accepted",
       "lines": [
         "Sorry — the rental team could not accept reservation {reference}.",
-        { "if": "reason", "then": "Reason: {reason}", "else": "The equipment has been released." }
+        {
+          "if": "reason",
+          "then": "Reason: {reason}",
+          "else": "The equipment has been released."
+        }
       ]
     },
     "reservation_cancelled": {
@@ -73,7 +77,10 @@
       "title": "Reservation {reference} cancelled",
       "lines": [
         "Reservation {reference} ({when:startAt}) has been cancelled.",
-        { "if": "reason", "then": "Reason: {reason}" }
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        }
       ]
     },
     "hold_expired": {
@@ -95,13 +102,13 @@
       ]
     },
     "pickup_reminder": {
-      "version": "1",
+      "version": "2",
       "brevoTemplateId": 9006,
       "link": "/account/reservations/{reference}",
       "title": "Pickup reminder: {reference}",
       "lines": [
         "Your rental {reference} ({equipment}) starts {when:startAt}.",
-        "Please bring your ID. Payment and the refundable deposit are settled at the shop."
+        "Please bring your ID. Anything still owed (rental charge or the rest of the refundable deposit) is shown on your rental page: pay it online there or at the shop."
       ]
     },
     "ready_for_pickup": {
@@ -174,7 +181,10 @@
           "then": "Thanks — everything for {reference} is back. We will check the equipment and settle any deposit.",
           "else": "We received {unitsReturned} item(s) for {reference}. {unitsOut} item(s) are still with you."
         },
-        { "gt0": "lateFees", "then": "Late fees recorded: {rs:lateFees}." }
+        {
+          "gt0": "lateFees",
+          "then": "Late fees recorded: {rs:lateFees}."
+        }
       ]
     },
     "charges_approved": {
@@ -184,7 +194,10 @@
       "title": "Additional charges for {reference}",
       "lines": [
         "After inspection, additional charges of {rs:amount} were applied to {reference}.",
-        { "if": "reason", "then": "Reason: {reason}" },
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        },
         "Details are in your account."
       ]
     },
@@ -225,13 +238,13 @@
       ]
     },
     "payment_reminder": {
-      "version": "1",
+      "version": "2",
       "brevoTemplateId": 9015,
       "link": "/account/reservations/{reference}",
       "title": "Balance due for {reference}",
       "lines": [
         "A balance of {rs:balance} is still owed for {reference}.",
-        "Please settle it at the shop. Details are in your account."
+        "You can pay it online from your rental page, or at the shop."
       ]
     },
     "deposit_settled": {
@@ -241,8 +254,14 @@
       "title": "Deposit settled for {reference}",
       "lines": [
         "Your security deposit for {reference} has been settled.",
-        { "gt0": "refunded", "then": "Returned to you: {rs:refunded}." },
-        { "gt0": "deducted", "then": "Used for charges: {rs:deducted}." }
+        {
+          "gt0": "refunded",
+          "then": "Returned to you: {rs:refunded}."
+        },
+        {
+          "gt0": "deducted",
+          "then": "Used for charges: {rs:deducted}."
+        }
       ]
     },
     "rental_completed": {
@@ -324,7 +343,10 @@
       "title": "Extension not approved: {reference}",
       "lines": [
         "The rental team could not extend {reference}.",
-        { "if": "reason", "then": "Reason: {reason}" },
+        {
+          "if": "reason",
+          "then": "Reason: {reason}"
+        },
         "Please return everything by {when:endAt}."
       ]
     },
@@ -373,6 +395,119 @@
       "link": "/vendor",
       "title": "Daily briefing · {day}",
       "lines": ["{message}"]
+    },
+    "rental_settled": {
+      "version": "1",
+      "brevoTemplateId": 9101,
+      "link": "/account/reservations/{reference}",
+      "title": "Balance settled: {reference}",
+      "lines": ["Thank you — nothing is owed for {reference} any more."]
+    },
+    "unit_lost_recorded": {
+      "version": "1",
+      "brevoTemplateId": 9102,
+      "link": "/account/reservations/{reference}",
+      "title": "Equipment recorded as {kindLabel}: {reference}",
+      "lines": [
+        "The shop recorded {equipmentName} from {reference} as {kindLabel}.",
+        {
+          "gt0": "lateFees",
+          "then": "Late fees until then: {rs:lateFees}."
+        },
+        {
+          "gt0": "charge",
+          "then": "Replacement charge: {rs:charge}."
+        },
+        "Contact the shop if you have the item or believe this is wrong."
+      ]
+    },
+    "overdue_escalated": {
+      "version": "1",
+      "brevoTemplateId": 9103,
+      "link": "/account/reservations/{reference}",
+      "title": "Urgent: {reference} is still not returned",
+      "lines": [
+        "Your rental {reference} was due back {when:endAt} and is still outstanding.",
+        "Please return it today or contact the shop. Late fees continue under the rental terms."
+      ]
+    },
+    "extension_payment_due": {
+      "version": "1",
+      "brevoTemplateId": 9104,
+      "link": "/account/reservations/{reference}",
+      "title": "Pay to confirm your extension: {reference}",
+      "lines": [
+        "Your extension of {reference} to {when:requestedEndAt} is held for you until {when:holdUntil}.",
+        "Send {rs:amount} by NayaPay and upload the receipt on your rental page — it is approved as soon as the payment is verified."
+      ]
+    },
+    "extension_expired": {
+      "version": "1",
+      "brevoTemplateId": 9105,
+      "link": "/account/reservations/{reference}",
+      "title": "Extension request expired: {reference}",
+      "lines": [
+        {
+          "if": "reason",
+          "then": "Your extension request for {reference} expired: {reason}.",
+          "else": "Your extension request for {reference} expired."
+        },
+        "Please return everything by {when:endAt}, or ask again from your rental page."
+      ]
+    },
+    "balance_payment_verified": {
+      "version": "1",
+      "brevoTemplateId": 9106,
+      "link": "/account/reservations/{reference}",
+      "title": "Payment verified: {reference}",
+      "lines": [
+        "We verified your NayaPay payment of {rs:amount} for {reference}.",
+        {
+          "gt0": "remaining",
+          "then": "Still owed: {rs:remaining}.",
+          "else": "Nothing more is owed right now."
+        }
+      ]
+    },
+    "payment_receipt_missing": {
+      "version": "1",
+      "brevoTemplateId": 9107,
+      "link": "{paymentPath}",
+      "title": "Upload your payment receipt: {reference}",
+      "lines": [
+        "A NayaPay payment of {rs:amount} arrived. Upload its receipt screenshot on your payment page so we can match it to {reference}."
+      ]
+    },
+    "payment_deadline_near": {
+      "version": "1",
+      "brevoTemplateId": 9108,
+      "link": "{paymentPath}",
+      "title": "Payment window closing: {reference}",
+      "lines": [
+        "Your payment of {rs:amount} for {reference} must arrive by {when:deadline}.",
+        "After you pay, upload the receipt so it can be verified."
+      ]
+    },
+    "refund_due": {
+      "version": "1",
+      "brevoTemplateId": 9109,
+      "link": "/account/reservations/{reference}",
+      "title": "Refund on its way: {reference}",
+      "lines": [
+        {
+          "gt0": "deposit",
+          "then": "{rs:amount} is due back to you for {reference} (including your security deposit).",
+          "else": "{rs:amount} is due back to you for {reference}."
+        },
+        "The shop sends it to you directly; you will be told when it has been sent."
+      ]
+    },
+    "review_request": {
+      "version": "1",
+      "brevoTemplateId": 9110,
+      "link": "/account/reservations/{reference}",
+      "title": "How was {reference}?",
+      "lines": ["Thanks for renting with us. A short review helps other customers choose."]
     }
   }
 }

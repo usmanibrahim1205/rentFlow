@@ -3,18 +3,26 @@ import { join } from 'node:path';
 
 const manifest = JSON.parse(readFileSync(new URL('./manifest.json', import.meta.url)));
 const mode = process.argv[2] ?? 'list';
+const activationKeys = new Set(process.argv.slice(3));
 const apiKey = process.env.BREVO_API_KEY;
 const previewEmail = process.env.RF_LIVE_TEST_RECIPIENT;
 const priorSources = process.env.RF_PREVIOUS_EMAIL_SOURCES;
 // These two dashboard drafts predate provisioning and use the sender's default reply address.
 const originalDrafts = { reservation_received: 1, reservation_confirmed: 2 };
-if (!['list', 'create', 'update', 'preview'].includes(mode) || !apiKey) {
+if (!['list', 'create', 'update', 'preview', 'activate'].includes(mode) || !apiKey) {
   console.error(
-    'Use list, create, update or preview with the existing authenticated BREVO_API_KEY.',
+    'Use list, create, update, preview or activate with the existing authenticated BREVO_API_KEY.',
   );
   process.exit(2);
 }
-if (mode === 'preview' && !previewEmail) {
+if (
+  mode === 'activate' &&
+  (!activationKeys.size || [...activationKeys].some((key) => !manifest.some((e) => e.key === key)))
+) {
+  console.error('Specify the catalogue keys to preview and activate.');
+  process.exit(2);
+}
+if (['preview', 'activate'].includes(mode) && !previewEmail) {
   console.error('Set RF_LIVE_TEST_RECIPIENT to the approved preview contact.');
   process.exit(2);
 }
@@ -35,10 +43,9 @@ async function request(path, body, method = body ? 'POST' : 'GET') {
 
 const normalized = (html) => html?.replaceAll('\r\n', '\n').trim();
 try {
-  const samples =
-    mode === 'preview'
-      ? JSON.parse(readFileSync(new URL('./preview/sample-params.json', import.meta.url)))
-      : null;
+  const samples = ['preview', 'activate'].includes(mode)
+    ? JSON.parse(readFileSync(new URL('./preview/sample-params.json', import.meta.url)))
+    : null;
   const existing = new Map();
   const limit = 100;
   for (let offset = 0; ; offset += limit) {
@@ -64,12 +71,16 @@ try {
     if (entry.brevoTemplateId != null && entry.brevoTemplateId !== id) {
       throw new Error(`Recorded template ID no longer matches ${entry.templateName}`);
     }
-    if ((samples || mode === 'update') && id == null) {
+    const activate = mode === 'activate' && activationKeys.has(entry.key);
+    const checkPreview = mode === 'preview' || activate;
+    if ((checkPreview || mode === 'update') && id == null) {
       throw new Error(`Missing draft for ${entry.templateName}`);
     }
     let needsUpdate = false;
+    let needsActivation = false;
     if (id != null) {
       const remote = await request(`smtp/templates/${id}`);
+      needsActivation = activate && remote.isActive !== true;
       const metadataMatches =
         remote.subject === entry.subject &&
         remote.sender?.email?.toLowerCase() === entry.sender.email &&
@@ -93,7 +104,7 @@ try {
           throw new Error(`Draft ${id} differs from the reviewed previous template HTML`);
         }
       }
-      if (samples) {
+      if (checkPreview) {
         const params = samples[entry.key];
         const preview = await request('smtp/template/preview', {
           templateId: id,
@@ -112,11 +123,11 @@ try {
         }
       }
     }
-    verified.push({ entry, id, htmlContent, needsUpdate });
+    verified.push({ entry, id, htmlContent, needsUpdate, needsActivation });
   }
 
   const ids = {};
-  for (const { entry, id: existingId, htmlContent, needsUpdate } of verified) {
+  for (const { entry, id: existingId, htmlContent, needsUpdate, needsActivation } of verified) {
     let id = existingId;
     if (id == null && mode === 'create') {
       const { sender, replyTo, subject, templateName } = entry;
@@ -138,6 +149,11 @@ try {
       if (stored.isActive !== false || normalized(stored.htmlContent) !== normalized(htmlContent)) {
         throw new Error(`Read-back check failed for draft ${id}`);
       }
+    }
+    if (needsActivation) {
+      await request(`smtp/templates/${id}`, { isActive: true }, 'PUT');
+      const stored = await request(`smtp/templates/${id}`);
+      if (stored.isActive !== true) throw new Error(`Activation read-back failed for ${id}`);
     }
     if (id != null) ids[entry.key] = id;
     console.log(`${entry.key}  ${id ?? 'missing'}`);

@@ -611,5 +611,195 @@
       "alt": "Password reset lock"
     },
     "brevoTemplateId": 29
+  },
+  {
+    "key": "rental_settled",
+    "eventTypes": ["rental.settled"],
+    "templateName": "RentFlow | Payments | Balance Settled | V1",
+    "subject": "Your RentFlow balance is settled",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "rental_settled.html",
+    "textFile": "rental_settled.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
+      "alt": "Payment received"
+    },
+    "brevoTemplateId": 33
+  },
+  {
+    "key": "unit_lost_recorded",
+    "eventTypes": ["rental.unit_lost"],
+    "templateName": "RentFlow | Returns | Missing Equipment Recorded | V1",
+    "subject": "An equipment status update for your RentFlow rental",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "unit_lost_recorded.html",
+    "textFile": "unit_lost_recorded.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdc.png",
+      "alt": "Overdue return clock"
+    },
+    "brevoTemplateId": 34
+  },
+  {
+    "key": "overdue_escalated",
+    "eventTypes": ["rental.overdue_escalated"],
+    "templateName": "RentFlow | Returns | Overdue Return Escalated | V1",
+    "subject": "Your RentFlow rental is overdue",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "overdue_escalated.html",
+    "textFile": "overdue_escalated.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdc.png",
+      "alt": "Overdue return clock"
+    },
+    "brevoTemplateId": 35
+  },
+  {
+    "key": "extension_payment_due",
+    "eventTypes": ["extension.payment_due"],
+    "templateName": "RentFlow | Extensions | Extension Payment Due | V1",
+    "subject": "Payment is needed for your RentFlow extension",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "extension_payment_due.html",
+    "textFile": "extension_payment_due.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fda.png",
+      "alt": "Revised extension dates"
+    },
+    "brevoTemplateId": 36
+  },
+  {
+    "key": "extension_expired",
+    "eventTypes": ["extension.expired"],
+    "templateName": "RentFlow | Extensions | Extension Expired | V1",
+    "subject": "Your RentFlow extension request expired",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "extension_expired.html",
+    "textFile": "extension_expired.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdf.png",
+      "alt": "Rental hold expired"
+    },
+    "brevoTemplateId": 37
+  },
+  {
+    "key": "balance_payment_verified",
+    "eventTypes": ["payment.balance_verified"],
+    "templateName": "RentFlow | Payments | Balance Payment Verified | V1",
+    "subject": "Your RentFlow payment was verified",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "balance_payment_verified.html",
+    "textFile": "balance_payment_verified.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
+      "alt": "Payment received"
+    },
+    "brevoTemplateId": 38
+  },
+  {
+    "key": "payment_receipt_missing",
+    "eventTypes": ["payment.receipt_missing"],
+    "templateName": "RentFlow | Payments | Payment Receipt Needed | V1",
+    "subject": "Upload your RentFlow payment receipt",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_receipt_missing.html",
+    "textFile": "payment_receipt_missing.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+      "alt": "Payment details needed"
+    },
+    "brevoTemplateId": 39
+  },
+  {
+    "key": "payment_deadline_near",
+    "eventTypes": ["payment.deadline_near"],
+    "templateName": "RentFlow | Payments | Payment Window Closing | V1",
+    "subject": "Your RentFlow payment window is closing",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "payment_deadline_near.html",
+    "textFile": "payment_deadline_near.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+      "alt": "Outstanding payment warning"
+    },
+    "brevoTemplateId": 40
+  },
+  {
+    "key": "refund_due",
+    "eventTypes": ["refund.due"],
+    "templateName": "RentFlow | Payments | Rental Refund Due | V1",
+    "subject": "A refund is due for your RentFlow rental",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "refund_due.html",
+    "textFile": "refund_due.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b0.png",
+      "alt": "Refund pending"
+    },
+    "brevoTemplateId": 41
+  },
+  {
+    "key": "review_request",
+    "eventTypes": ["review.requested"],
+    "templateName": "RentFlow | Reviews | Review Requested | V1",
+    "subject": "How was your RentFlow rental?",
+    "sender": {
+      "name": "RentFlow",
+      "email": "no-reply@rentflow.software"
+    },
+    "replyTo": "support@rentflow.software",
+    "security": false,
+    "htmlFile": "review_request.html",
+    "textFile": "review_request.txt",
+    "illustration": {
+      "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fde.png",
+      "alt": "Unread message bubble"
+    },
+    "brevoTemplateId": 42
   }
 ]

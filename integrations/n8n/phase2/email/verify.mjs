@@ -6,6 +6,7 @@ import { chromium } from '@playwright/test';
 import { validBrevoTemplateParams } from './params.mjs';
 
 const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+const captureScreenshots = !process.argv.includes('--params-only');
 const manifest = load('./manifest.json');
 await Promise.all(
   manifest.map(async ({ key, illustration }) => {
@@ -52,6 +53,13 @@ const vars = {
   startAt: '2026-12-20T10:00:00Z',
   endAt: '2026-12-22T10:00:00Z',
   requestedEndAt: '2026-12-24T10:00:00Z',
+  holdUntil: '2026-12-23T10:00:00Z',
+  deadline: '2026-12-20T09:30:00Z',
+  paymentPath: '/checkout/RF-SAMPLE',
+  equipmentName: 'Sony Alpha A7 IV',
+  kindLabel: 'not returned',
+  remaining: 1500,
+  deposit: 10000,
   amount: 25000,
   balance: 12345,
   charge: 6000,
@@ -174,10 +182,12 @@ try {
           .getAttribute('href'),
         params.action_url,
       );
-      await page.screenshot({
-        path: fileURLToPath(new URL(`${entry.key}-${width}.png`, output)),
-        fullPage: true,
-      });
+      if (captureScreenshots) {
+        await page.screenshot({
+          path: fileURLToPath(new URL(`${entry.key}-${width}.png`, output)),
+          fullPage: true,
+        });
+      }
     }
   }
 
@@ -209,9 +219,11 @@ try {
   assert.equal(await page.locator('h1').textContent(), 'A new message is waiting');
   assert.equal(omitted.params.has_details, false);
   assert.equal(omitted.params.highlight_amount, '');
-  await page.screenshot({
-    path: fileURLToPath(new URL('message-unread-images-blocked.png', output)),
-  });
+  if (captureScreenshots) {
+    await page.screenshot({
+      path: fileURLToPath(new URL('message-unread-images-blocked.png', output)),
+    });
+  }
   writeFileSync(
     new URL('sample-params.json', output),
     JSON.stringify(sampleParams, null, 2) + '\n',
