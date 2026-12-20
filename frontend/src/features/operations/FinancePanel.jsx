@@ -469,14 +469,11 @@ export default function FinancePanel({ reservation, onChange }) {
           <Category icon={Wallet} tone="success" title="Payments and balance">
             <Row label="Payments received" value={formatPKR(summary.paid)} />
             <Row
-              label={summary.balance < 0 ? 'Refund due' : 'Balance due'}
-              value={formatPKR(Math.abs(summary.balance))}
+              label={summary.expectedBalance < 0 ? 'Refund due' : 'Balance due'}
+              value={formatPKR(Math.abs(summary.expectedBalance))}
               strong
-              tone={summary.balance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
+              tone={summary.expectedBalance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
             />
-            {!summary.rentalChargePosted && (
-              <Row label="Expected at pickup" value={formatPKR(summary.expectedBalance)} />
-            )}
           </Category>
           <Category
             icon={ShieldCheck}

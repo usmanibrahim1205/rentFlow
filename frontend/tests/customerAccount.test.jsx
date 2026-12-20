@@ -204,6 +204,28 @@ describe('customer account', () => {
 });
 
 describe('reservation details', () => {
+  it('keeps the rental and payment confirmation visible after refreshing the paid booking', async () => {
+    const fetchMock = renderReservation(
+      customerReservation({ status: 'confirmed', canPayOnline: true }),
+      charges(),
+      {
+        'GET /customer/reservations/RF-ABC234/payments': {
+          body: {
+            available: true,
+            payable: { total: 0 },
+            intent: { state: 'confirmed', purpose: 'balance', amount: 2485 },
+          },
+        },
+      },
+    );
+    await screen.findByText(/Payment of Rs 2,485 verified/);
+    await waitFor(() => {
+      expect(callsTo(fetchMock, 'GET /customer/reservations/RF-ABC234')).toHaveLength(2);
+      expect(screen.queryByText('Loading reservation')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'RF-ABC234' })).toBeTruthy();
+    });
+  });
+
   it('describes a pending request accurately, without claiming confirmation', async () => {
     renderReservation(customerReservation());
     expect(

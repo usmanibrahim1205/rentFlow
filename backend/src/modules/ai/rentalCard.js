@@ -50,6 +50,7 @@ export function createRentalCardBuilder({ extensionRequests, documents, storage 
       equipment.map((e) => [e.slug, e.images?.[0]?.key ? storage?.urlFor(e.images[0].key) : null]),
     );
     const handover = handoverPurposeFor(r.status);
+    const charges = summary.charges.total + summary.expectedBalance - summary.balance;
     const extension = requests.slice(0, 3).map((raw) => {
       const e = customerExtensionRequest(raw);
       return {
@@ -85,16 +86,16 @@ export function createRentalCardBuilder({ extensionRequests, documents, storage 
         rentalCharge: r.pricing.rentalSubtotal,
         refundableDeposit: r.pricing.depositTotal,
         totalPayable: r.pricing.totalPayable,
-        charges: summary.charges.total,
+        charges,
         paid: summary.paid,
-        balance: summary.balance,
+        balance: summary.expectedBalance,
         // 'none': nothing charged or paid yet (e.g. a request the shop has not approved).
         paymentStatus:
-          !summary.charges.total && !summary.paid
+          !charges && !summary.paid
             ? 'none'
-            : summary.balance > 0
+            : summary.expectedBalance > 0
               ? 'balance_due'
-              : summary.balance < 0
+              : summary.expectedBalance < 0
                 ? 'credit'
                 : 'settled',
         deposit: summary.deposit ?? null,

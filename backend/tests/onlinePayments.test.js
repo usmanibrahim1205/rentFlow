@@ -5,7 +5,9 @@ import sharp from 'sharp';
 import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedAiProvider } from '../src/modules/ai/providers.js';
+import { executeTool } from '../src/modules/ai/tools.js';
 import { runExtensionAutomation } from '../src/modules/autopilot/extensions.js';
+import { financeTools } from '../src/modules/businessAi/tools/finance.js';
 import { ExtensionRequest } from '../src/modules/operations/extensionRequest.model.js';
 import { LedgerEntry } from '../src/modules/operations/ledger.model.js';
 import { ingestNayapayEmail } from '../src/modules/payments/emailIngestion.js';
@@ -13,7 +15,7 @@ import { chooseAmount } from '../src/modules/payments/online.service.js';
 import { PaymentIntent } from '../src/modules/payments/paymentIntent.model.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
 import { paymentEmailPayload } from '../../integrations/n8n/phase2/gmail.mjs';
-import { createAiApp } from './aiHelpers.js';
+import { createAiApp, toolContext } from './aiHelpers.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus, signedIn } from './inventoryHelpers.js';
 import { checkoutBody, HOUR, idem, MINUTE, shiftPeriod } from './lifecycleHelpers.js';
@@ -290,6 +292,22 @@ describe('balance payments', () => {
     // Only the disclosed identification shortfall (if any) remains, on the deposit.
     expect(view.payable.charges).toBe(0);
     expect(view.payable.deposit).toBe(intent.identificationShortfall);
+
+    const booking = await Reservation.findById(b.id).lean();
+    const details = await executeTool(
+      { name: 'getMyRentalDetails', args: { reference: b.reference } },
+      toolContext(ctx.app, { _id: booking.customer, role: 'customer' }, ctx.env),
+    );
+    expect(details).toMatchObject({ ok: true, data: { balance: 0, paymentStatus: 'settled' } });
+    const financials = financeTools.find(({ name }) => name === 'rentalFinancials');
+    const vendorDetails = await financials.run(
+      { reference: b.reference },
+      { remember() {}, blocks: { add() {} } },
+    );
+    expect(vendorDetails).toMatchObject({
+      ok: true,
+      data: { balance: 0, rentalChargePosted: false, paymentsReceived: intent.charges },
+    });
   });
 });
 

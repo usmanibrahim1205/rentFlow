@@ -777,6 +777,7 @@ const TOOLS = [
         const view = await ctx.services.finance.customerView(ctx.user, reference, ctx.now);
         const r = customerReservation(view.reservation, ctx.now);
         const summary = customerSummary(view.summary);
+        const agreedRentPending = summary.expectedBalance - summary.balance;
         ctx.verified.references.add(r.reference);
         const data = {
           reference: r.reference,
@@ -802,9 +803,13 @@ const TOOLS = [
             returned: l.returned,
           })),
           extensions: r.extensions.map((e) => ({ toEndAt: e.toEndAt, charge: e.charge })),
-          charges: summary.charges,
+          charges: {
+            ...summary.charges,
+            rental: summary.charges.rental + agreedRentPending,
+            total: summary.charges.total + agreedRentPending,
+          },
           paid: summary.paid,
-          balance: summary.balance,
+          balance: summary.expectedBalance,
           deposit: summary.deposit,
           lateFees: {
             finalized: view.lateFees.finalized,
@@ -814,7 +819,11 @@ const TOOLS = [
           completion: r.completion,
           // The customer's statement (the same entries as the reservation's Charges tab).
           paymentStatus:
-            summary.balance > 0 ? 'balance_due' : summary.balance < 0 ? 'credit' : 'settled',
+            summary.expectedBalance > 0
+              ? 'balance_due'
+              : summary.expectedBalance < 0
+                ? 'credit'
+                : 'settled',
           statement: view.entries
             .slice(-12)
             .map(customerEntry)
@@ -843,7 +852,7 @@ const TOOLS = [
           refundableDeposit: r.pricing.depositTotal,
           totalPayable: r.pricing.totalPayable,
           reason: ['rejected', 'cancelled'].includes(r.status) ? data.statusReason || null : null,
-          balance: summary.balance,
+          balance: data.balance,
           paymentStatus: data.paymentStatus,
           advancePayment: data.advancePayment,
         });

@@ -729,10 +729,10 @@ function FinanceFigures({ r }) {
       <MoneyLine label="Charges to date" icon={ReceiptText} value={formatPKR(summary.charges)} />
       <MoneyLine label="Payments received" icon={Wallet} value={formatPKR(summary.paid)} />
       <MoneyLine
-        label={summary.balance < 0 ? 'Refund due' : 'Outstanding balance'}
+        label={summary.expectedBalance < 0 ? 'Refund due' : 'Outstanding balance'}
         icon={Scale}
-        value={formatPKR(Math.abs(summary.balance))}
-        tone={summary.balance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
+        value={formatPKR(Math.abs(summary.expectedBalance))}
+        tone={summary.expectedBalance !== 0 ? 'text-danger-ink' : 'text-success-ink'}
       />
       <MoneyLine
         label="Deposit held"
