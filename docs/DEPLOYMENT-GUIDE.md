@@ -30,8 +30,8 @@
 > production release. Cloudflare Pages builds `main` as its production branch (automatic
 > deployments on, preview branches off). Azure releases are built from a commit on `main`:
 > upload that commit's source to `/srv/rentflow/deploy/<name>-<full-sha>/` and tag the image
-> `rentflow:<name>-<full-sha>`, as the existing releases do. No script on the VM pulls a
-> branch, so nothing there needs a branch name.
+> `rentflow:api-<full-sha>` with `deploy/azure/Dockerfile`, which builds the API only (no
+> frontend). No script on the VM pulls a branch, so nothing there needs a branch name.
 
 ## 0. Release blockers to clear first
 
