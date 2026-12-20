@@ -18,6 +18,13 @@ import { securityDeliveryBlock } from '../accountSecurity/challenges.js';
 import { openPayload } from '../accountSecurity/secrets.js';
 import { evaluateWaitlist, unpublishedReason } from './waitlist.js';
 import { conversationBlock, prepareConversationMessage } from '../whatsapp/conversationPolicy.js';
+import {
+  dueAt,
+  isHeld,
+  notificationPriority,
+  ROUTINE_MAX_AGE_MS,
+  WHATSAPP_MAX_AGE_MS,
+} from './priority.js';
 
 /**
  * Background processing, safe to run in several processes at once:
@@ -320,6 +327,39 @@ export async function recoverExpiredJobs(now = new Date()) {
 
 const sameTime = (a, b) => a && b && new Date(a).getTime() === new Date(b).getTime();
 
+const PRE_CHECKOUT = ['confirmed', 'preparing', 'ready_for_pickup'];
+const ENDED = ['completed', 'rejected', 'cancelled', 'expired'];
+
+/**
+ * Held messages (deferred, or waiting long past their due time) are re-validated before they
+ * go out: a routine message held over a day is expired, and a proactive WhatsApp update held
+ * over a day is expired when the same event's e-mail copy exists (the e-mail carries the
+ * record — receipts and confirmations are never lost this way).
+ */
+async function heldExpiry(job, now) {
+  if (!isHeld(job)) return null;
+  const age = now.getTime() - dueAt(job).getTime();
+  if (notificationPriority(job) === 'routine' && age > ROUTINE_MAX_AGE_MS) {
+    return 'Expired: routine notification held over 24 hours';
+  }
+  if (
+    job.origin === 'dispatch' &&
+    job.channel === 'whatsapp' &&
+    job.event &&
+    age > WHATSAPP_MAX_AGE_MS
+  ) {
+    const emailCopy = await NotificationJob.exists({
+      event: job.event,
+      recipient: job.recipient,
+      channel: 'email',
+      status: op({ $nin: ['suppressed', 'failed'] }),
+    });
+    if (emailCopy)
+      return 'Expired: WhatsApp update held over 24 hours (the e-mail copy carries it)';
+  }
+  return null;
+}
+
 /** Re-checks, at delivery time, that the message still makes sense. Returns a reason to suppress, or null. */
 export async function suppressionReason(job, now = new Date()) {
   // Account-security messages (Milestones A/C): only while their challenge is active and
@@ -330,6 +370,8 @@ export async function suppressionReason(job, now = new Date()) {
   }
   // Batch E: a Flo WhatsApp reply (stale, superseded, opted out, link revoked…).
   if (job.origin === 'conversation') return conversationBlock(job, now);
+  const expired = await heldExpiry(job, now);
+  if (expired) return expired;
   // Batch AI-4: a held daily briefing is only sent on its own day, to the configured recipient.
   if (job.template === 'vendor_daily_briefing') {
     const { briefingSuppression } = await import('../businessAi/intelligence/delivery.js');
@@ -372,19 +414,35 @@ export async function suppressionReason(job, now = new Date()) {
   const doc = await Reservation.findById(job.reservation);
   if (!doc) return 'Reservation no longer exists';
   const status = effectiveStatus(doc, now);
+  // A status update that has waited (quiet hours, limits, an outage) is re-validated on every
+  // channel; a prompt e-mail keeps its existing behaviour. Financial records (receipts,
+  // verified payments, settlements, documents) are never superseded by later progress.
+  const held = job.channel === 'whatsapp' || isHeld(job);
   switch (job.template) {
     // A WhatsApp lifecycle update can be held for hours (quiet hours, pacing, channel
     // budget). Once the rental has moved on, the held message only repeats news the
     // customer already has (a later update follows on its own), so it is not sent.
     // E-mail is sent at once and keeps its existing behaviour.
     case 'reservation_received':
-      if (job.channel === 'whatsapp' && status !== 'pending_confirmation')
-        return `Superseded: reservation is ${status}`;
+      if (held && status !== 'pending_confirmation') return `Superseded: reservation is ${status}`;
       return null;
     case 'reservation_confirmed':
       if (job.channel === 'whatsapp' && !['confirmed', 'preparing'].includes(status))
         return `Superseded: reservation is ${status}`;
+      // A held e-mail confirmation still carries the booking details until pickup.
+      if (held && !PRE_CHECKOUT.includes(status)) return `Superseded: reservation is ${status}`;
       return null;
+    case 'checkout_confirmation':
+      if (isHeld(job) && ENDED.includes(status)) return `Superseded: rental is ${status}`;
+      return null;
+    case 'payment_receipt_missing':
+    case 'payment_deadline_near':
+    case 'extension_payment_due': {
+      if (!isHeld(job)) return null;
+      if (ENDED.includes(status) && status !== 'completed') return `Reservation is ${status}`;
+      const summary = await financialSummary(doc);
+      return summary.balance > 0 ? null : 'Nothing is owed any more';
+    }
     case 'pickup_reminder':
     case 'ready_for_pickup':
       if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(status))

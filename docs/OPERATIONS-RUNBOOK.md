@@ -70,6 +70,36 @@ process) recovers the job **[verified: P10]**. Signs of a stalled worker: jobs s
   "possible duplicate" acknowledgement **[documented, Phase 10B]**.
 - `suppressed` with reason `restored_from_backup…`: held by a restore (§9).
 
+### Notification priority and per-recipient limits (2026-12-20)
+
+`backend/src/modules/automation/priority.js` sorts every message into a tier:
+
+| Tier         | Templates                                                                                                                                        | Per-recipient rolling 24 h limit                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| security     | verification links and codes                                                                                                                     | none here: the challenge service's own cooldowns and caps      |
+| conversation | Flo WhatsApp replies                                                                                                                             | none here: the conversational circuit breakers                 |
+| essential    | booking (received, confirmed, rejected, cancelled, expired), pickup ready, checkout, extensions, return, completion, payments, refunds, receipts | abuse cap only: `essentialPerDay` (email 60, WhatsApp 30)      |
+| routine      | reminders, review requests, availability alerts, unread-message nudges, anything else                                                            | `perDay` (email 25, WhatsApp 10); counts routine messages only |
+
+Channel provider caps, pacing, consent, audience, the live-send gates, event-level job keys and
+retry limits apply to every tier. Quiet hours still hold every proactive WhatsApp message.
+
+Held messages (deferred at least once) are re-validated before they go out: superseded status
+updates (`reservation_received` once confirmed, `reservation_confirmed` once checked out,
+`checkout_confirmation` once ended, payment nudges once nothing is owed) are suppressed;
+routine messages held over 24 h expire; a WhatsApp copy held over 24 h expires when the same
+event's e-mail copy exists. Receipts, verified payments, settlements and documents are never
+suppressed because the rental moved on. A recovered backlog drips out one held message per
+recipient and channel per claim.
+
+```bash
+npm run automation:control -w backend -- limits email --routine 25 --essential 60
+npm run automation:control -w backend -- limits whatsapp --routine 10 --essential 30
+# One-off WhatsApp delivery test during quiet hours, for ONE customer account (≤ 60 min, ≤ 10 messages):
+npm run automation:control -w backend -- quiet-exception <customer email> --minutes 15 --max 3 --reason "delivery test"
+npm run automation:control -w backend -- quiet-exception clear
+```
+
 ## 8. Backup
 
 **What:** MongoDB (all collections, with indexes), `uploads/equipment`, `uploads/evidence`,

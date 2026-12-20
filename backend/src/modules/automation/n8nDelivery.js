@@ -3,11 +3,20 @@ import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { NotificationJob, PROVIDER_STATUS_RANK } from './automation.models.js';
 import {
+  activeQuietHoursException,
   channelBlock,
   getDeliveryControl,
   providerHealthByChannel,
+  quietHoursExceptionApplies,
+  useQuietHoursException,
   CONTROL_ID,
 } from './control.js';
+import {
+  ESSENTIAL_TEMPLATES,
+  isHeld,
+  notificationPriority,
+  RECIPIENT_LIMIT_DEFAULTS,
+} from './priority.js';
 import { liveEmailRecipients, liveWhatsappRecipients } from '../../config/env.js';
 import { audienceBlock } from './dispatch.js';
 import {
@@ -366,9 +375,23 @@ async function releaseUnsent(job, claimToken, reason, until) {
   return { proceed: false, status: 'paced', reason, retryAt: until, attemptUsed: false };
 }
 
-/** Per-recipient daily limit: when the recipient may next be messaged, or null. */
-async function recipientLimitUntil(control, job, now) {
-  const perDay = control.recipientLimits?.[job.channel]?.perDay;
+/**
+ * Per-recipient rolling 24-hour limits by priority (priority.js): when the recipient may next
+ * be sent a message of this job's tier, or null. Routine messages count and are held by
+ * `perDay`; essential transactional messages count and are held only by their own abuse cap
+ * `essentialPerDay`. Account-security messages (own challenge caps) and Flo replies (own
+ * circuit breakers) are neither held nor counted here.
+ */
+export async function recipientLimitUntil(control, job, now) {
+  const tier = notificationPriority(job);
+  if (tier === 'security' || tier === 'conversation') return null;
+  const limits = {
+    ...RECIPIENT_LIMIT_DEFAULTS[job.channel],
+    ...Object.fromEntries(
+      Object.entries(control.recipientLimits?.[job.channel] ?? {}).filter(([, v]) => v != null),
+    ),
+  };
+  const perDay = tier === 'essential' ? limits.essentialPerDay : limits.perDay;
   if (!perDay) return null;
   const since = new Date(now - DAY);
   const rows = await NotificationJob.aggregate([
@@ -377,6 +400,9 @@ async function recipientLimitUntil(control, job, now) {
         recipient: job.recipient,
         channel: job.channel,
         _id: { $ne: job._id },
+        origin: { $nin: ['security', 'conversation'] },
+        template:
+          tier === 'essential' ? { $in: ESSENTIAL_TEMPLATES } : { $nin: ESSENTIAL_TEMPLATES },
         'attempts.providerCalledAt': { $gte: since },
       },
     },
@@ -394,6 +420,11 @@ async function recipientLimitUntil(control, job, now) {
 const PRIVATE_VAR = /email|phone|password|token|secret|address/i;
 const safeVars = (vars) =>
   Object.fromEntries(Object.entries(vars ?? {}).filter(([key]) => !PRIVATE_VAR.test(key)));
+
+/** The exception applies only during quiet hours, to proactive WhatsApp of its one account. */
+const quietExceptionFor = (control, job, now) =>
+  quietHoursExceptionApplies(control, job, now) &&
+  channelBlock(control, 'whatsapp', { now })?.reason === 'QUIET_HOURS';
 
 const deferJob = (job, code, until, message) =>
   finalizeJob(job, job.claimToken, {
@@ -433,9 +464,19 @@ export async function claimMessages({
   // Batch E: `origin: 'conversation'` (F3) claims ONLY Flo WhatsApp replies; every other
   // claim excludes them.
   const conversationOnly = origin === 'conversation';
+  // A one-off operator exception (control.js): during quiet hours, proactive WhatsApp messages
+  // of exactly one account may still be claimed; everyone else's stay held.
+  let quietException = null;
   for (const channel of wanted) {
     // Batch F: Flo replies are not held by quiet hours (pause, switch and health still apply).
-    const block = channelBlock(control, channel, { health, now, quietHours: !conversationOnly });
+    let block = channelBlock(control, channel, { health, now, quietHours: !conversationOnly });
+    if (block?.reason === 'QUIET_HOURS' && !securityOnly && !conversationOnly) {
+      const exception = activeQuietHoursException(control, now);
+      if (exception) {
+        quietException = exception;
+        block = channelBlock(control, channel, { health, now, quietHours: false });
+      }
+    }
     // Legacy jobs: only the administrative pause holds them back (unchanged behaviour).
     // `origin: 'dispatch'` (Phase 2 workflows) excludes them entirely.
     if (block?.reason !== 'PAUSED' && !origin) legacyChannels.push(channel);
@@ -525,9 +566,20 @@ export async function claimMessages({
               origin: op({ $nin: ['dispatch', 'security', 'conversation'] }),
               channel: op({ $in: legacyChannels }),
             },
-            { origin: 'dispatch', channel: op({ $in: dispatchChannels }) },
+            quietException && dispatchChannels.includes('whatsapp')
+              ? {
+                  origin: 'dispatch',
+                  $or: [
+                    { channel: op({ $in: dispatchChannels.filter((c) => c !== 'whatsapp') }) },
+                    { channel: 'whatsapp', recipient: quietException.recipient },
+                  ],
+                }
+              : { origin: 'dispatch', channel: op({ $in: dispatchChannels }) },
           ],
   });
+  // Backlog drip: at most one HELD (previously deferred or long-waiting) proactive message per
+  // recipient and channel per claim, so a recovered backlog arrives spaced, not as a burst.
+  const heldThisClaim = new Set();
   for (let i = 0; i < limit * 3 && items.length < limit; i += 1) {
     const job = await claimJob({ owner: 'n8n', worker: 'n8n', filter: filterFor(), now });
     if (!job) break;
@@ -592,11 +644,32 @@ export async function claimMessages({
         await deferJob(job, cap.reason, cap.until, 'Conversational reply safety limit reached');
         continue;
       }
-    } else {
+    } else if (!isSecurity) {
       const until = await recipientLimitUntil(control, job, now);
       if (until) {
-        await deferJob(job, 'RECIPIENT_LIMIT', until, 'Per-recipient daily limit reached');
+        const essential = notificationPriority(job) === 'essential';
+        await deferJob(
+          job,
+          essential ? 'ESSENTIAL_RECIPIENT_LIMIT' : 'RECIPIENT_LIMIT',
+          until,
+          essential
+            ? 'Per-recipient abuse cap for transactional messages reached'
+            : 'Per-recipient daily limit reached',
+        );
         continue;
+      }
+      if (isHeld(job)) {
+        const key = `${job.recipient}:${job.channel}`;
+        if (heldThisClaim.has(key)) {
+          await releaseUnsent(
+            job,
+            job.claimToken,
+            'BACKLOG_PACING',
+            new Date(now.getTime() + 60_000),
+          );
+          continue;
+        }
+        heldThisClaim.add(key);
       }
     }
     items.push({
@@ -623,6 +696,9 @@ export async function claimMessages({
           ? { ...safeVars(job.vars), ...prepared.payload }
           : safeVars(job.vars),
       ...(isConversation && { conversation: true }),
+      // n8n's channel precheck lets this one message past QUIET_HOURS; RentFlow's checkpoint
+      // re-decides (and takes one message from the exception's budget).
+      ...(quietExceptionFor(control, job, now) && { quietHoursException: true }),
       ...(isSecurity && {
         security: true,
         purpose: job.security?.purpose ?? null,
@@ -745,8 +821,14 @@ export async function checkpoint(
   }
   const isConversation = job.origin === 'conversation';
   const health = await providerHealthByChannel(now);
-  // Batch F: quiet hours hold proactive WhatsApp messages only, never Flo replies.
-  const block = channelBlock(control, job.channel, { health, now, quietHours: !isConversation });
+  // Batch F: quiet hours hold proactive WhatsApp messages only, never Flo replies. The one-off
+  // operator exception lifts them for one account only, within its time and message budget.
+  const excepted = quietExceptionFor(control, job, now);
+  const block = channelBlock(control, job.channel, {
+    health,
+    now,
+    quietHours: !isConversation && !excepted,
+  });
   if (block?.disabled) return stop('suppressed', block.reason);
   if (block) return stop('deferred', block.reason, { deferUntil: block.until });
   if (await parkIfWindowClosed(job, now))
@@ -780,6 +862,13 @@ export async function checkpoint(
     if (cap) return releaseUnsent(job, claimToken, cap, new Date(now.getTime() + 15 * 60_000));
     const slot = await acquireWhatsappSlot(control, job, now, env);
     if (!slot.ok) return releaseUnsent(job, claimToken, 'PACING', new Date(slot.until));
+    if (excepted && channelBlock(control, 'whatsapp', { health, now })?.reason === 'QUIET_HOURS') {
+      // Inside quiet hours only by the exception: take one message from its budget.
+      if (!(await useQuietHoursException(job, now))) {
+        const quiet = channelBlock(control, 'whatsapp', { health, now });
+        return stop('deferred', 'QUIET_HOURS', { deferUntil: quiet.until });
+      }
+    }
   }
 
   const recorded = await markProviderCalled(job, sendAt, { provider, policy: policyName });

@@ -1079,7 +1079,11 @@ describe('message claims and the pre-send checkpoint', () => {
     const customer = await newCustomer();
     const events = [await readyEvent(customer), await readyEvent(customer)];
     for (const event of events) await claimAndDispatch(event, ['whatsapp']);
-    await updateDeliveryControl({ recipientLimits: { whatsapp: { perDay: 1 } } }, { env: ctx.env });
+    // "Ready for pickup" is essential: only its own abuse cap holds it (priority.js).
+    await updateDeliveryControl(
+      { recipientLimits: { whatsapp: { essentialPerDay: 1 } } },
+      { env: ctx.env },
+    );
     const first = await claimMessage(undefined, 'whatsapp');
     await expectStatus(
       n8n('post', `/jobs/${first.jobId}/sending`, {
@@ -1104,9 +1108,12 @@ describe('message claims and the pre-send checkpoint', () => {
       event: op({ $in: events.map((e) => e._id) }),
       _id: op({ $ne: first.jobId }),
     }).lean();
-    expect(limited).toMatchObject({ status: 'deferred', deferral: { reason: 'RECIPIENT_LIMIT' } });
+    expect(limited).toMatchObject({
+      status: 'deferred',
+      deferral: { reason: 'ESSENTIAL_RECIPIENT_LIMIT' },
+    });
     await updateDeliveryControl(
-      { recipientLimits: { whatsapp: { perDay: 50 } } },
+      { recipientLimits: { whatsapp: { essentialPerDay: 50 } } },
       { env: ctx.env },
     );
 
@@ -1655,5 +1662,211 @@ describe('provider policy and quiet hours', () => {
     expect(redact('Bearer abc.def token=xyz jane@x.io')).toBe(
       'Bearer [redacted] token=[redacted] [email]',
     );
+  });
+});
+
+// ---- notification priority (rental lifecycle automation) -------------------------------------
+
+describe('notification priority and held-message relevance', () => {
+  /** A dispatched job for a fresh booking of `customer`, optionally re-labelled. */
+  async function dispatchedJob(customer, channel, set = {}) {
+    const event = await readyEvent(customer);
+    await claimAndDispatch(event, [channel]);
+    const job = await NotificationJob.findOne({ event: event._id, channel }).lean();
+    if (Object.keys(set).length) await NotificationJob.updateOne({ _id: job._id }, { $set: set });
+    return { event, job };
+  }
+  const sentNow = () => ({
+    status: 'delivered',
+    attempts: [
+      { worker: 'n8n', owner: 'n8n', startedAt: new Date(), providerCalledAt: new Date() },
+    ],
+    attemptCount: 1,
+  });
+  const resetLimits = () =>
+    updateDeliveryControl(
+      {
+        recipientLimits: {
+          email: { perDay: 100, essentialPerDay: 200 },
+          whatsapp: { perDay: 50, essentialPerDay: 100 },
+        },
+      },
+      { env: ctx.env },
+    );
+
+  it('holds routine messages at the general limit while essential ones still go out', async () => {
+    await isolate();
+    const customer = await newCustomer();
+    await updateDeliveryControl(
+      { recipientLimits: { email: { perDay: 1, essentialPerDay: 50 } } },
+      { env: ctx.env },
+    );
+    // One routine message already sent today: the general limit (1) is used up.
+    await dispatchedJob(customer, 'email', { template: 'review_request', ...sentNow() });
+    const routine = await dispatchedJob(customer, 'email', { template: 'review_request' });
+    const essential = await dispatchedJob(customer, 'email');
+
+    const items = [];
+    for (let i = 0; i < 2; i += 1) {
+      const item = await claimMessage(undefined, 'email');
+      if (item) items.push(item);
+    }
+    expect(items.map((i) => i.jobId)).toEqual([String(essential.job._id)]);
+    expect(await NotificationJob.findById(routine.job._id).lean()).toMatchObject({
+      status: 'deferred',
+      deferral: { reason: 'RECIPIENT_LIMIT' },
+    });
+    await resetLimits();
+  });
+
+  it('does not count essential or security messages against the routine limit', async () => {
+    await isolate();
+    const customer = await newCustomer();
+    await updateDeliveryControl(
+      { recipientLimits: { email: { perDay: 1, essentialPerDay: 50 } } },
+      { env: ctx.env },
+    );
+    await dispatchedJob(customer, 'email', sentNow());
+    await dispatchedJob(customer, 'email', sentNow());
+    const routine = await dispatchedJob(customer, 'email', { template: 'review_request' });
+    const item = await claimMessage(undefined, 'email');
+    expect(item?.jobId).toBe(String(routine.job._id));
+    await resetLimits();
+  });
+
+  it('re-validates held messages: superseded status updates go, financial records stay', async () => {
+    await isolate();
+    const customer = await newCustomer();
+    const held = { 'deferral.count': 1, 'deferral.reason': 'RECIPIENT_LIMIT' };
+    const received = await dispatchedJob(customer, 'email', held);
+    await Reservation.updateOne(
+      { _id: received.event.reservation },
+      { $set: { status: 'ready_for_pickup' } },
+    );
+    const receipt = await dispatchedJob(customer, 'email', {
+      ...held,
+      template: 'payment_received',
+    });
+    await Reservation.updateOne(
+      { _id: receipt.event.reservation },
+      { $set: { status: 'completed' } },
+    );
+    const stale = await dispatchedJob(customer, 'email', {
+      ...held,
+      template: 'review_request',
+      createdAt: new Date(Date.now() - 25 * 3600_000),
+      notBefore: new Date(Date.now() - 25 * 3600_000),
+    });
+
+    const item = await claimMessage(undefined, 'email');
+    expect(item?.jobId).toBe(String(receipt.job._id));
+    const after = async (id) => NotificationJob.findById(id).lean();
+    expect(await after(received.job._id)).toMatchObject({ status: 'suppressed' });
+    expect((await after(received.job._id)).attempts.at(-1).outcome).toBe('suppressed');
+    expect(await after(stale.job._id)).toMatchObject({ status: 'suppressed' });
+  });
+
+  it('expires a day-old held WhatsApp copy when the e-mail copy carries the event', async () => {
+    await isolate();
+    const customer = await newCustomer();
+    const event = await readyEvent(customer);
+    await claimAndDispatch(event, ['email', 'whatsapp']);
+    const old = new Date(Date.now() - 25 * 3600_000);
+    await NotificationJob.updateMany(
+      { event: event._id },
+      { $set: { createdAt: old, notBefore: old, 'deferral.count': 1 } },
+    );
+    await NotificationJob.updateOne({ event: event._id, channel: 'email' }, { $set: sentNow() });
+    expect(await claimMessage(undefined, 'whatsapp')).toBeUndefined();
+    const wa = await NotificationJob.findOne({ event: event._id, channel: 'whatsapp' }).lean();
+    expect(wa.status).toBe('suppressed');
+  });
+
+  it('drips a held backlog: one held message per recipient and channel per claim', async () => {
+    await isolate();
+    const customer = await newCustomer();
+    const held = { 'deferral.count': 1, 'deferral.reason': 'RECIPIENT_LIMIT' };
+    const a = await dispatchedJob(customer, 'email', { ...held, template: 'payment_received' });
+    const b = await dispatchedJob(customer, 'email', { ...held, template: 'payment_received' });
+    const res = await expectStatus(
+      n8n('post', '/jobs/claim', { limit: 5, channels: ['email'] }),
+      200,
+    );
+    expect(res.body.items).toHaveLength(1);
+    const ids = [String(a.job._id), String(b.job._id)];
+    const other = ids.find((id) => id !== res.body.items[0].jobId);
+    const waiting = await NotificationJob.findById(other).lean();
+    expect(waiting).toMatchObject({ status: 'deferred', deferral: { reason: 'BACKLOG_PACING' } });
+    expect(waiting.attemptCount).toBe(0);
+  });
+
+  it('lets a one-off quiet-hours exception reach only its own account, within its budget', async () => {
+    await isolate();
+    const { setQuietHoursException, clearQuietHoursException } =
+      await import('../src/modules/automation/control.js');
+    const owner = await newCustomer();
+    const other = await newCustomer();
+    const theirs = await dispatchedJob(other, 'whatsapp');
+    const mine = await dispatchedJob(owner, 'whatsapp');
+    // Quiet hours that cover "now" in Karachi.
+    const hhmm = (d) =>
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Karachi',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).format(d);
+    await updateDeliveryControl(
+      {
+        quietHours: {
+          enabled: true,
+          start: hhmm(new Date(Date.now() - 3600_000)),
+          end: hhmm(new Date(Date.now() + 3600_000)),
+        },
+      },
+      { env: ctx.env },
+    );
+    try {
+      expect(await claimMessage(undefined, 'whatsapp')).toBeUndefined();
+      await setQuietHoursException(
+        { recipient: String(owner.id), minutes: 10, maxMessages: 1, reason: 'delivery test' },
+        { env: ctx.env },
+      );
+      const item = await claimMessage(undefined, 'whatsapp');
+      expect(item).toMatchObject({ jobId: String(mine.job._id), quietHoursException: true });
+      const sent = await expectStatus(
+        n8n('post', `/jobs/${item.jobId}/sending`, {
+          claimToken: item.claimToken,
+          provider: 'waha',
+        }),
+        200,
+      );
+      expect(sent.body.proceed).toBe(true);
+      const control = await getDeliveryControl(ctx.env);
+      expect(control.quietHoursException.remaining).toBe(0);
+      // Budget used: nobody else (and nothing more) gets through quiet hours.
+      expect(await claimMessage(undefined, 'whatsapp')).toBeUndefined();
+      expect((await NotificationJob.findById(theirs.job._id).lean()).status).toBe('pending');
+    } finally {
+      await clearQuietHoursException({ env: ctx.env });
+      await updateDeliveryControl({ quietHours: { enabled: false } }, { env: ctx.env });
+    }
+  });
+
+  it('refuses an exception that is too long or too large', async () => {
+    const { setQuietHoursException } = await import('../src/modules/automation/control.js');
+    const customer = await newCustomer();
+    await expect(
+      setQuietHoursException(
+        { recipient: String(customer.id), minutes: 120, maxMessages: 1 },
+        { env: ctx.env },
+      ),
+    ).rejects.toThrow();
+    await expect(
+      setQuietHoursException(
+        { recipient: String(customer.id), minutes: 10, maxMessages: 50 },
+        { env: ctx.env },
+      ),
+    ).rejects.toThrow();
   });
 });
