@@ -96,12 +96,29 @@ function useAccountItems() {
     : VISITOR_LINKS;
 }
 
+const initials = (name = '') =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+
 function AccountControl({ items, user }) {
+  const letters = initials(user?.fullName);
   return (
     <DropdownMenu
       label={user?.fullName ? `Profile for ${user.fullName}` : 'Profile'}
       iconOnly
-      trigger={<UserRound aria-hidden="true" className="size-5" />}
+      trigger={
+        letters ? (
+          <span aria-hidden="true" className="text-sm font-semibold tracking-wide">
+            {letters}
+          </span>
+        ) : (
+          <UserRound aria-hidden="true" className="size-5" />
+        )
+      }
       triggerClassName="inline-flex size-10 items-center justify-center rounded-full bg-forest text-ivory transition-colors hover:bg-pine"
       items={items}
     />
