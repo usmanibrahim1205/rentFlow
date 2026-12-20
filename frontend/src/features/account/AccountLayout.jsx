@@ -13,6 +13,7 @@ import { Outlet, useMatchRoute } from '@tanstack/react-router';
 import DropdownMenu from '../../components/ui/DropdownMenu.jsx';
 import Link from '../../components/ui/Link.jsx';
 import { linkTo, navLinkProps } from '../../lib/routing.js';
+import { STICKY_PANEL_CLASS, useStickyPanel } from '../../lib/useStickyPanel.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { useUnreadMessages } from '../messaging/useMessaging.js';
 import AccountFloHelp from './AccountFloHelp.jsx';
@@ -67,6 +68,7 @@ export default function AccountLayout() {
   const current = items.find((item) => item.active);
   const CurrentIcon = current?.icon ?? UserRound;
   const inbox = current?.to === '/account/messages';
+  const panelRef = useStickyPanel(!inbox);
   return (
     <div
       data-workspace="customer"
@@ -99,7 +101,10 @@ export default function AccountLayout() {
         />
       </div>
       {!inbox && (
-        <div className="rf-scrollbar-hidden hidden min-w-0 lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain">
+        <div
+          ref={panelRef}
+          className={`hidden min-w-0 lg:block ${STICKY_PANEL_CLASS}`}
+        >
           <div className="rounded-2xl border border-line bg-surface p-4 shadow-card lg:p-5">
             <div className="hidden lg:block">
               <p className="type-overline text-muted">Your account</p>

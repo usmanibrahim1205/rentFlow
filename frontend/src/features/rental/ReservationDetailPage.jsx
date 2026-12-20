@@ -25,6 +25,7 @@ import {
 } from '../../lib/format.js';
 import { formatDateTime, formatTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
+import { STICKY_PANEL_CLASS, useStickyPanel } from '../../lib/useStickyPanel.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
 import ContactShopButton from '../messaging/ContactShopButton.jsx';
 import { customerOperationsApi } from '../operations/operations.api.js';
@@ -132,6 +133,7 @@ export default function ReservationDetailPage() {
     (signal) => rentalApi.myReservation(reference, { signal }).then((r) => r.reservation),
     `my-reservation:${reference}`,
   );
+  const progressRef = useStickyPanel(Boolean(resource.data));
 
   // Payment confirmation refreshes this resource from inside the page. Keep the current
   // rental mounted so the confirmed payment does not trigger a new refresh on every mount.
@@ -418,8 +420,9 @@ export default function ReservationDetailPage() {
 
         {/* 5: progress (and the raw history) */}
         <aside
+          ref={progressRef}
           aria-label="Progress"
-          className="rf-scrollbar-hidden rf-panel min-w-0 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+          className={`rf-panel min-w-0 space-y-6 ${STICKY_PANEL_CLASS}`}
         >
           <section aria-labelledby="progress-heading">
             <h2 id="progress-heading" className="type-overline text-muted">
