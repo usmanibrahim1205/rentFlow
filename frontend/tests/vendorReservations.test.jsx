@@ -431,7 +431,14 @@ describe('Phase R3 reservation workspace', () => {
       },
       [`GET /vendor/reservations/${RID}/finance`]: {
         body: financeView({
-          summary: { ...financeView().summary, charges: 53200, paid: 13200, balance: 40000 },
+          summary: {
+            ...financeView().summary,
+            charges: 53200,
+            paid: 13200,
+            balance: 40000,
+            // Rent is already charged on an overdue rental, so nothing agreed is still pending.
+            expectedBalance: 40000,
+          },
           lateFees: {
             finalized: 0,
             estimated: 900,

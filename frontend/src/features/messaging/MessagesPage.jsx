@@ -581,7 +581,7 @@ function Thread({ portal, conversationId, liveTick, onChanged }) {
           setNearBottom(bottom);
           if (bottom) setShowJump(false);
         }}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#F5F7F2] px-4 py-4 [overflow-anchor:none] sm:px-6"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sf-chat px-4 py-4 [overflow-anchor:none] sm:px-6"
         tabIndex={0}
         aria-label="Messages"
       >
@@ -789,7 +789,7 @@ export default function MessagesPage({ portal }) {
           />
         </div>
         <div
-          className={`min-h-0 min-w-0 flex-col bg-[#F5F7F2] ${selectedId ? 'flex' : 'max-md:hidden md:flex'}`}
+          className={`min-h-0 min-w-0 flex-col bg-sf-chat ${selectedId ? 'flex' : 'max-md:hidden md:flex'}`}
         >
           {selectedId ? (
             <Thread

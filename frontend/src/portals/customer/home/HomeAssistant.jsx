@@ -95,7 +95,7 @@ export default function HomeAssistant() {
       >
         <div className="absolute -top-[46%] -left-[34%] h-[155%] w-[100%] -rotate-14 rounded-[49%] bg-porcelain/35" />
         <div className="absolute top-[18%] -right-[50%] hidden h-[105%] w-[79%] -rotate-18 rounded-[48%] bg-forest/30 lg:block" />
-        <div className="absolute -right-[15%] -bottom-[72%] h-[93%] w-[114%] -rotate-9 rounded-[50%] border-t-4 border-[#d2dfb3] bg-[#a8bd91]/65 lg:-bottom-[82%] lg:h-[104%]" />
+        <div className="absolute -right-[15%] -bottom-[72%] h-[93%] w-[114%] -rotate-9 rounded-[50%] border-t-4 border-sf-sage-rim bg-sf-sage-swoosh/65 lg:-bottom-[82%] lg:h-[104%]" />
       </div>
 
       <div className="mx-auto grid w-full max-w-[100rem] items-center gap-x-6 gap-y-6 px-5 py-10 sm:px-8 md:grid-cols-2 md:py-12 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1fr)_minmax(0,1.42fr)] lg:gap-x-3 lg:px-[4%] lg:py-14 xl:gap-x-5">
@@ -116,7 +116,7 @@ export default function HomeAssistant() {
           </h2>
           <span
             aria-hidden="true"
-            className="mt-3 block h-2 w-32 -rotate-3 rounded-[50%] border-t-[3px] border-[#a9c94a] sm:mt-4 lg:w-38"
+            className="mt-3 block h-2 w-32 -rotate-3 rounded-[50%] border-t-[3px] border-sf-sage-underline sm:mt-4 lg:w-38"
           />
           <p className="mt-3 max-w-[23rem] text-sm leading-relaxed text-ink-soft sm:text-base">
             Describe your shoot or event and Flo suggests real equipment from the catalogue, builds

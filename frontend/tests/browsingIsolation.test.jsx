@@ -53,7 +53,8 @@ describe('browsing data across account switches', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Alice Account/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
-    await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' });
+    // Signed out: the profile button no longer names the account.
+    await within(screen.getByRole('banner')).findByRole('button', { name: 'Profile' });
 
     await router.navigate({ to: '/login' });
     fireEvent.change(await screen.findByLabelText('Email'), {

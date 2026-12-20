@@ -497,7 +497,9 @@ describe('entry points and cart context', () => {
     unmount();
     mockApi(signedInVendor);
     renderApp('/');
-    await screen.findByRole('link', { name: /Vendor portal|Portal/ });
+    // Staff reach their portal from the profile menu.
+    fireEvent.click(await screen.findByRole('button', { name: /^Profile for / }));
+    screen.getByRole('menuitem', { name: 'Vendor portal' });
     expect(screen.queryByRole('link', { name: 'Help me choose equipment' })).toBeNull();
   });
 });

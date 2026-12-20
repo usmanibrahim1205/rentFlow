@@ -41,17 +41,21 @@ describe('notification bell', () => {
     expect(within(bell).getByTestId('unread-count').textContent).toBe('3');
   });
 
-  it('links vendors to the vendor notifications page and is hidden when signed out', async () => {
+  it('links vendors to vendor notifications and guests to the customer page without polling', async () => {
     mockApi({ ...signedInVendor, 'GET /notifications/unread-count': { body: { unread: 0 } } });
     const { unmount } = renderApp('/');
     expect((await screen.findByRole('link', { name: 'Notifications' })).getAttribute('href')).toBe(
       '/vendor/notifications',
     );
     unmount();
-    mockApi({});
+    const fetchMock = mockApi({});
     renderApp('/');
-    await screen.findByRole('link', { name: 'Equipment' });
-    expect(screen.queryByRole('link', { name: /^Notifications/ })).toBeNull();
+    await screen.findByRole('link', { name: 'Equipments' });
+    // The storefront shows guests the bell; the customer page asks them to sign in.
+    expect(screen.getByRole('link', { name: 'Notifications' }).getAttribute('href')).toBe(
+      '/account/notifications',
+    );
+    expect(callsTo(fetchMock, 'GET /notifications/unread-count')).toHaveLength(0);
   });
 });
 

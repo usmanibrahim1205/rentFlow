@@ -14,6 +14,7 @@ import { buttonClass } from '../../components/ui/styles.js';
 import { formatPKR } from '../../lib/format.js';
 import { checkPeriod, formatDateTime } from '../../lib/time.js';
 import { useResource } from '../../lib/useResource.js';
+import { STICKY_PANEL_CLASS, useStickyPanel } from '../../lib/useStickyPanel.js';
 import AssistantEntry from '../assistant/AssistantEntry.jsx';
 import { cartContext } from '../assistant/assistant.api.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -146,6 +147,8 @@ export default function RentalPage() {
   // One idempotency key per reviewed quotation: retries of the same submission
   // reuse it (the server returns the same reservation), a new quote gets a new one.
   const submission = useRef({ version: null, key: null });
+  // The quotation moves with the page until its bottom is in view, then sticks.
+  const quotePanelRef = useStickyPanel(!cart.isEmpty);
 
   const period = checkPeriod(cart.period);
   const ready = period.valid && !cart.isEmpty;
@@ -368,8 +371,9 @@ export default function RentalPage() {
         </div>
 
         <section
+          ref={quotePanelRef}
           aria-labelledby="quote-heading"
-          className="rf-scrollbar-hidden min-w-0 lg:sticky lg:top-[calc(var(--sf-header-h)+1rem)] lg:max-h-[calc(100dvh-var(--sf-header-h)-2rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain"
+          className={`min-w-0 ${STICKY_PANEL_CLASS}`}
         >
           <div className="overflow-hidden rounded-xl border border-linen bg-porcelain shadow-card">
             <div className="border-b border-linen px-4 py-4 sm:px-5">
