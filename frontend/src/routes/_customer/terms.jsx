@@ -17,16 +17,40 @@ const sections = [
     ],
   },
   {
-    heading: 'Cancellations',
+    heading: 'Payments',
     body: [
-      'You may cancel a reservation from your account before it is handed over. Any cancellation charges that apply will be shown before you confirm the cancellation.',
+      'Your rental page shows everything still owed: the rest of the refundable deposit, the rental charge, any extension charges, late fees and charges approved after inspection. You can pay it online by NayaPay from that page (send the exact amount shown and upload the receipt) or at the shop. Online payments count only after the payment and its receipt are verified.',
+      'To identify your transfer, an online amount may differ from the total by a few rupees. Any difference is shown before you pay and is never charged as a fee: it either reduces the deposit collected or stays as a small balance, which is settled from your deposit or at the shop.',
+    ],
+  },
+  {
+    heading: 'Cancellations and pickup',
+    body: [
+      'You may cancel a reservation from your account until its rental period starts. No cancellation fee is charged. Any deposit you paid is refunded to you.',
+      'If you cannot collect on time, contact the shop. A booking that is not picked up may be cancelled and its equipment released only if the shop has published a no-show policy, which then applies without any fee unless the policy states one.',
+    ],
+  },
+  {
+    heading: 'Pickup, extensions and returns',
+    body: [
+      'At pickup you can review the recorded condition, accessories and amounts owed on your own device and confirm them. The shop records the handover itself; generating a pickup code does not mean the equipment was handed over.',
+      'You can ask to extend an active rental from your account. The price and availability are calculated at that moment and shown to you first. If payment is needed, the extra time is held for you briefly while your payment is verified; the extension applies once it is. If the equipment is booked by someone else, earlier return times are suggested instead.',
+      'Late returns are charged by the hour under the late-fee policy in force when your booking was confirmed, after a grace period. Both are shown in your rental details.',
     ],
   },
   {
     heading: 'Care of equipment',
     body: [
       'Rented equipment remains our property. You must use it with reasonable care, follow any instructions provided and return it on time, complete and in the same condition.',
-      'Equipment is inspected on return. You are responsible for loss, theft or damage beyond normal wear, and late returns may incur additional charges.',
+      'Equipment is inspected by our staff on return. Charges for damage beyond normal wear, or for missing accessories at the replacement prices the shop has set, are decided by staff and shown in your account with the reason. Automated photo analysis may assist staff but never decides a charge.',
+      'If equipment is lost, stolen or not returned, the shop records it as such with the evidence, including how you were contacted. Late fees stop at that point, and a replacement charge decided by staff may apply. If the equipment is found, it is inspected and the charges are reviewed.',
+    ],
+  },
+  {
+    heading: 'Deposits and refunds',
+    body: [
+      'The security deposit is refundable. After the final inspection it is first applied to charges you still owe, and the rest is refunded to you. Overpayments are refunded too. The shop sends refunds directly to you and records the transfer reference; your account shows when a refund is due and when it was sent.',
+      'A rental can be closed with a balance still owed. That balance remains payable online or at the shop, and you are told when it is settled.',
     ],
   },
   {

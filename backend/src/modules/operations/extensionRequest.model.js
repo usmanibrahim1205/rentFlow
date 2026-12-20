@@ -84,6 +84,20 @@ const extensionRequestSchema = new mongoose.Schema(
     extension: { type: ObjectId, default: null },
     appliedAt: { type: Date, default: null },
     idempotencyKey: { type: String, required: true },
+    // Phase 5 automation: the online payment that approves the request automatically once
+    // verified, and the bounded hold that keeps the extra time free while it is paid.
+    automated: { type: Boolean, default: false },
+    payment: {
+      intent: { type: ObjectId, ref: 'PaymentIntent', default: null },
+      amount: { type: Number, default: null },
+      dueAt: { type: Date, default: null },
+    },
+    hold: {
+      units: { type: [ObjectId], default: undefined },
+      fromAt: { type: Date, default: null },
+      toAt: { type: Date, default: null },
+      until: { type: Date, default: null },
+    },
     history: { type: [historySchema], default: [] },
   },
   { timestamps: true },
@@ -96,6 +110,10 @@ extensionRequestSchema.index(
 extensionRequestSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 extensionRequestSchema.index({ reservation: 1, createdAt: 1 });
 extensionRequestSchema.index({ open: 1, createdAt: 1 }); // vendor queue
+extensionRequestSchema.index(
+  { 'hold.units': 1, 'hold.until': 1 },
+  { partialFilterExpression: { 'hold.until': { $type: 'date' } } },
+);
 
 export const ExtensionRequest =
   mongoose.models.ExtensionRequest ?? mongoose.model('ExtensionRequest', extensionRequestSchema);

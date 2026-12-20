@@ -244,7 +244,7 @@ export default function EquipmentForm({
 
       <FormSection
         title="Included accessories"
-        description="What comes with every rental; staff check these at preparation and return."
+        description="What comes with every rental; staff check these at preparation and return. A replacement price lets a missing item be charged automatically; without one, staff decide."
       >
         <FormMessage>{errors.includedAccessories}</FormMessage>
         {form.includedAccessories.length === 0 && (
@@ -256,7 +256,7 @@ export default function EquipmentForm({
             return (
               <li
                 key={row.rowId}
-                className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-start gap-2"
+                className="grid grid-cols-[minmax(0,1fr)_7rem_2.5rem] items-start gap-2"
               >
                 <div className="min-w-0">
                   <input
@@ -272,6 +272,16 @@ export default function EquipmentForm({
                   />
                   <RowError id={`acc-${row.rowId}`} message={error} />
                 </div>
+                <input
+                  aria-label={`Replacement price of accessory ${index + 1} (PKR)`}
+                  placeholder="Price (Rs)"
+                  inputMode="numeric"
+                  className={rowInput}
+                  value={row.price ?? ''}
+                  onChange={(e) =>
+                    setRow('includedAccessories', row.rowId, { price: e.target.value })
+                  }
+                />
                 <IconButton
                   icon={X}
                   label={`Remove accessory ${index + 1}`}
@@ -285,7 +295,7 @@ export default function EquipmentForm({
           variant="secondary"
           size="sm"
           icon={Plus}
-          onClick={() => addRow('includedAccessories', { value: '' })}
+          onClick={() => addRow('includedAccessories', { value: '', price: '' })}
         >
           Add accessory
         </Button>

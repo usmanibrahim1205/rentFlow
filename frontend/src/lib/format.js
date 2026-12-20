@@ -69,6 +69,7 @@ export const LEDGER_TYPE_LABELS = {
   late_fee: 'Late fee',
   damage_charge: 'Damage charge',
   missing_accessory_charge: 'Missing accessory charge',
+  loss_charge: 'Lost / unreturned equipment',
   adjustment_charge: 'Adjustment (charge)',
   adjustment_credit: 'Adjustment (credit)',
   rental_payment: 'Payment received',
@@ -93,6 +94,7 @@ export const ALLOCATION_STATE_LABELS = {
   checked_out: 'With customer',
   returned: 'Returned',
   inspected: 'Inspected',
+  lost: 'Lost / not returned',
 };
 
 export const MAINTENANCE_STATUS_LABELS = {

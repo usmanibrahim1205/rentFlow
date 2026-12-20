@@ -127,6 +127,15 @@ const equipmentFields = {
   description: paragraph('Description', 5000),
   specifications: specificationsSchema,
   includedAccessories: accessoriesSchema,
+  accessoryReplacementPrices: z
+    .array(
+      z.strictObject({
+        name: line('Accessory', { min: 1, max: 120 }),
+        price: z.number().int().min(0).max(MAX_PRICE_PKR),
+      }),
+    )
+    .max(MAX_ACCESSORIES, `At most ${MAX_ACCESSORIES} accessory prices`)
+    .superRefine(rejectDuplicates((item) => item.name.toLowerCase(), 'Each accessory once')),
 };
 
 export const equipmentCreateSchema = z.strictObject({
@@ -136,6 +145,7 @@ export const equipmentCreateSchema = z.strictObject({
   description: equipmentFields.description.default(''),
   specifications: specificationsSchema.default([]),
   includedAccessories: accessoriesSchema.default([]),
+  accessoryReplacementPrices: equipmentFields.accessoryReplacementPrices.default([]),
   slug: slug(80).optional(),
   pricing: z.strictObject({
     ...pricingFields,

@@ -14,6 +14,7 @@ import {
 import { ExtensionRequest, OPEN_EXTENSION_REQUEST_STATUSES } from './extensionRequest.model.js';
 import { effectiveStatus, ensureAllocations } from './lifecycle.js';
 import { getOperationalSettings } from './settings.model.js';
+import { releaseAutomation } from '../autopilot/extensionHold.js';
 import { extensionQuoteView } from './serializers.js';
 
 /**
@@ -30,7 +31,7 @@ import { extensionQuoteView } from './serializers.js';
 
 const isOpen = (request) => OPEN_EXTENSION_REQUEST_STATUSES.includes(request.status);
 
-function snapshot(quote, now) {
+export function snapshot(quote, now) {
   return {
     fromEndAt: quote.fromEndAt,
     toEndAt: quote.toEndAt,
@@ -52,7 +53,7 @@ function snapshot(quote, now) {
   };
 }
 
-function setRequestStatus(request, status, { at, actorType, actor = null, note = '' }) {
+export function setRequestStatus(request, status, { at, actorType, actor = null, note = '' }) {
   request.status = status;
   request.open = OPEN_EXTENSION_REQUEST_STATUSES.includes(status);
   request.history.push({ status, at, actorType, actor, note });
@@ -85,7 +86,7 @@ async function conflictsFor(doc, { from, to, units, bufferMs, now, session = nul
   }));
 }
 
-async function quoteNow(doc, endAt, { session = null, now }) {
+export async function quoteNow(doc, endAt, { session = null, now }) {
   const settings = await getOperationalSettings(session);
   const lateFeePolicy = doc.policy?.lateFee ?? settings.lateFee;
   const quote = extensionQuote(doc, endAt, { now, lateFeePolicy });
@@ -100,8 +101,22 @@ async function quoteNow(doc, endAt, { session = null, now }) {
   return { quote: { ...quote, available: conflicts.length === 0 }, conflicts };
 }
 
+/**
+ * Phase 5: the latest return time before the first conflicting booking (turnaround kept),
+ * rounded down to the hour, when it still extends the rental by at least an hour. Only a
+ * suggestion: the customer requests (and is quoted) it like any other time.
+ */
+async function latestFreeEnd(doc, conflicts, { session = null } = {}) {
+  const settings = await getOperationalSettings(session);
+  const first = Math.min(...conflicts.map((c) => new Date(c.startAt).getTime()));
+  const HOUR = 3_600_000;
+  const latest = Math.floor((first - settings.turnaroundMinutes * 60_000) / HOUR) * HOUR;
+  if (latest - doc.endAt.getTime() < HOUR) return null;
+  return { endAt: new Date(latest), additionalHours: Math.floor((latest - doc.endAt) / HOUR) };
+}
+
 /** Why an open request can no longer be applied, or null. */
-function inapplicable(doc, request, now) {
+export function inapplicable(doc, request, now) {
   const status = effectiveStatus(doc, now);
   if (!VENDOR_EXTENDABLE.includes(status)) {
     return `The rental is ${status.replaceAll('_', ' ')}, so it can no longer be extended`;
@@ -193,10 +208,14 @@ export function createExtensionRequestService() {
         );
       }
       if (conflicts.length > 0) {
+        const alternative = await latestFreeEnd(doc, conflicts, { session });
         throw new ApiError(
           409,
           'EXTENSION_CONFLICT',
-          'The equipment is booked by another customer for part of that time. Choose an earlier return time.',
+          alternative
+            ? 'The equipment is booked by another customer for part of that time. A shorter extension is possible.'
+            : 'The equipment is booked by another customer for part of that time. Choose an earlier return time.',
+          { alternative },
         );
       }
       const [request] = await ExtensionRequest.create(
@@ -244,6 +263,7 @@ export function createExtensionRequestService() {
         );
       }
       const doc = await loadReservation({ _id: request.reservation }, session);
+      await releaseAutomation(session, request, { now, reason: 'Request withdrawn' });
       setRequestStatus(request, 'withdrawn', { at: now, actorType: 'customer', actor: user._id });
       await request.save({ session });
       await reservationEvent(session, 'extension.withdrawn', doc, {
@@ -284,6 +304,7 @@ export function createExtensionRequestService() {
    */
   async function decideInTx(session, request, doc, expected, ctx) {
     const { now, actor, by } = ctx;
+    await releaseAutomation(session, request, { now, reason: 'Decided by the shop' });
     const reason = inapplicable(doc, request, now);
     if (reason) {
       setRequestStatus(request, 'expired', { at: now, actorType: 'system', note: reason });
@@ -441,6 +462,7 @@ export function createExtensionRequestService() {
         );
       }
       const doc = await loadReservation({ _id: request.reservation }, session);
+      await releaseAutomation(session, request, { now, reason: 'Request rejected' });
       request.reason = reason;
       request.decidedBy = vendor._id;
       request.decidedAt = now;
@@ -539,12 +561,21 @@ export function customerExtensionRequest(r) {
     decidedAt: r.decidedAt ?? null,
     appliedAt: r.appliedAt ?? null,
     createdAt: r.createdAt,
+    // Phase 5: approved automatically once this online payment is verified.
+    payment:
+      r.payment?.intent && OPEN_EXTENSION_REQUEST_STATUSES.includes(r.status)
+        ? { amount: r.payment.amount, dueAt: r.payment.dueAt, holdUntil: r.hold?.until ?? null }
+        : null,
+    automatic: r.history?.some((h) => h.actorType === 'system' && h.status === 'approved') ?? false,
     history: (r.history ?? []).map((h) => ({
       status: h.status,
       at: h.at,
       by: h.actorType,
       note:
-        h.actorType === 'customer' || h.status === 'rejected' || h.status === 'expired'
+        h.actorType === 'customer' ||
+        h.actorType === 'system' ||
+        h.status === 'rejected' ||
+        h.status === 'expired'
           ? h.note
           : '',
     })),

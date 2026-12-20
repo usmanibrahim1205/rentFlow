@@ -17,7 +17,13 @@ import { LedgerEntry } from '../src/modules/operations/ledger.model.js';
 import { MaintenanceRecord } from '../src/modules/operations/maintenance.model.js';
 import { EquipmentUnit } from '../src/modules/inventory/unit.model.js';
 import { Reservation } from '../src/modules/reservations/reservation.model.js';
-import { InspectionAnalysis } from '../src/modules/vendorAi/inspection.js';
+import {
+  createInspectionAssistant,
+  InspectionAnalysis,
+} from '../src/modules/vendorAi/inspection.js';
+import { runPendingAnalyses } from '../src/modules/autopilot/autoAnalysis.js';
+import { LifecyclePolicy } from '../src/modules/autopilot/policy.js';
+import { createLocalImageStorage } from '../src/storage/localImageStorage.js';
 import { createMockVendorAiProvider } from '../src/modules/vendorAi/vendorMock.js';
 import { connectTestDatabase, dropTestDatabase } from './helpers.js';
 import { expectStatus } from './inventoryHelpers.js';
@@ -783,3 +789,110 @@ describe('AI business insights and analytics questions', () => {
 
 // keep the helper import used even when tests are filtered
 void writeFile;
+
+// ---- Phase 6: automatic analysis after return photos ---------------------------------
+
+describe('automatic inspection analysis', () => {
+  const assistant = () =>
+    createInspectionAssistant({
+      env: ctx.env,
+      provider: vendorAi,
+      storage: createLocalImageStorage({
+        directory: path.join(ctx.env.uploadDir, 'evidence'),
+        publicPath: null,
+      }),
+    });
+
+  it('runs once per evidence version as suggestions only, within the policy and daily cap', async () => {
+    vendorAi.use(mock);
+    const r = await returnedWithEvidence();
+    const auto = assistant();
+    const first = await auto.autoAnalyse(vendor.user, r.id, r.unitId);
+    expect(first.analysis).toBeTruthy();
+    const stored = await InspectionAnalysis.findById(first.analysis._id).lean();
+    expect(stored.automatic).toBe(true);
+    expect(stored.status).toBe('completed');
+    // Findings wait for staff review; nothing about the rental was decided.
+    expect(
+      stored.findings.every((f) => !f.review?.decision || f.review.decision === 'pending'),
+    ).toBe(true);
+    const doc = await Reservation.findById(r.id).lean();
+    expect(doc.allocations[0].state).toBe('returned');
+    expect(await Inspection.countDocuments({ reservation: r.id })).toBe(0);
+    expect(await LedgerEntry.countDocuments({ reservation: r.id, type: 'damage_charge' })).toBe(0);
+
+    // Same evidence → not analysed again.
+    expect(await auto.autoAnalyse(vendor.user, r.id, r.unitId)).toEqual({
+      skipped: 'already_analysed',
+    });
+
+    // Daily cap and policy switch are respected.
+    const r2 = await returnedWithEvidence();
+    await LifecyclePolicy.updateOne(
+      { _id: 'lifecycle' },
+      { $set: { 'inspection.maxAutoAnalysesPerDay': 1 } },
+      { upsert: true },
+    );
+    expect(await auto.autoAnalyse(vendor.user, r2.id, r2.unitId)).toEqual({ skipped: 'daily_cap' });
+    await LifecyclePolicy.updateOne(
+      { _id: 'lifecycle' },
+      { $set: { 'inspection.maxAutoAnalysesPerDay': 40, 'inspection.autoAnalyze': false } },
+    );
+    expect(await auto.autoAnalyse(vendor.user, r2.id, r2.unitId)).toEqual({ skipped: 'policy' });
+    await LifecyclePolicy.updateOne(
+      { _id: 'lifecycle' },
+      { $set: { 'inspection.autoAnalyze': true } },
+    );
+  });
+
+  it('persists the queued analysis, survives a restart and runs it exactly once', async () => {
+    vendorAi.use(mock);
+    const r = await returnedWithEvidence();
+    // The return photo queued an analysis in the database (no in-memory timer).
+    let doc = await Reservation.findById(r.id).lean();
+    const queued = doc.allocations[0].autoAnalysis;
+    expect(queued).toMatchObject({ attempts: 0 });
+    expect(String(queued.requestedBy)).toBe(String(vendor.user._id));
+
+    const later = new Date(queued.dueAt.getTime() + 1000);
+    // Not due yet → nothing happens.
+    expect((await runPendingAnalyses({ inspection: assistant(), now: new Date() })).ran).toBe(0);
+    // "After a restart": a brand-new assistant instance, two servers sweeping at once.
+    const [a, b] = await Promise.all([
+      runPendingAnalyses({ inspection: assistant(), now: later }),
+      runPendingAnalyses({ inspection: assistant(), now: later }),
+    ]);
+    expect(a.ran + b.ran).toBeGreaterThanOrEqual(1); // other queued rentals may also run
+    expect(await InspectionAnalysis.countDocuments({ reservation: r.id, automatic: true })).toBe(1);
+    doc = await Reservation.findById(r.id).lean();
+    expect(doc.allocations[0].autoAnalysis).toBeNull();
+    // Unchanged evidence is never analysed again.
+    expect((await runPendingAnalyses({ inspection: assistant(), now: later })).ran).toBe(0);
+  });
+
+  it('waits for the return to be recorded and retries a failed run a bounded number of times', async () => {
+    vendorAi.use(mock);
+    const rental = await checkedOutRental(vendor.api, alice.api, { hoursLeft: 10 });
+    const unitId = unitIdsOf(rental.reservation)[0];
+    await upload(rental.id, unitId, 'return', await png('#00aa00', true));
+    let doc = await Reservation.findById(rental.id).lean();
+    const due = new Date(doc.allocations[0].autoAnalysis.dueAt.getTime() + 1000);
+    expect((await runPendingAnalyses({ inspection: assistant(), now: due })).waiting).toBe(1);
+    doc = await Reservation.findById(rental.id).lean();
+    expect(doc.allocations[0].autoAnalysis.dueAt > due).toBe(true); // still queued
+
+    const failing = { autoAnalyse: async () => Promise.reject(new Error('provider down')) };
+    await expectStatus(
+      vendor.api.post(`/vendor/reservations/${rental.id}/returns`, returnBody([unitId]), idem()),
+      200,
+    );
+    let at = new Date(Date.now() + 60 * 60_000);
+    for (let i = 0; i < 3; i += 1) {
+      await runPendingAnalyses({ inspection: failing, now: at });
+      at = new Date(at.getTime() + 60 * 60_000);
+    }
+    doc = await Reservation.findById(rental.id).lean();
+    expect(doc.allocations[0].autoAnalysis).toBeNull(); // gave up; staff can start it
+    expect(await InspectionAnalysis.countDocuments({ reservation: rental.id })).toBe(0);
+  });
+});

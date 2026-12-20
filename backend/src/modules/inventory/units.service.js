@@ -39,8 +39,21 @@ export async function recountUnits(equipmentId) {
     { $match: { equipment: new mongoose.Types.ObjectId(String(equipmentId)) } },
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
-  const counts = { available: 0, maintenance: 0, retired: 0 };
+  const counts = { available: 0, maintenance: 0, retired: 0, lost: 0 };
   for (const row of rows) counts[row._id] = row.count;
+  // Units declared lost on a rental are not stock until recovered.
+  const equipment = new mongoose.Types.ObjectId(String(equipmentId));
+  counts.lost = await EquipmentUnit.countDocuments({
+    equipment,
+    status: op({ $ne: 'retired' }),
+    physicalState: 'lost',
+  });
+  const lostInService = await EquipmentUnit.countDocuments({
+    equipment,
+    status: 'available',
+    physicalState: 'lost',
+  });
+  counts.available = Math.max(0, counts.available - lostInService);
   await Equipment.updateOne({ _id: equipmentId }, { $set: { unitCounts: counts } });
   return counts;
 }

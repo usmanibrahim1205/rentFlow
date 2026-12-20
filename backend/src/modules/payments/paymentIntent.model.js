@@ -66,6 +66,14 @@ const paymentIntentSchema = new mongoose.Schema(
   {
     reservation: { type: ObjectId, ref: 'Reservation', required: true },
     customer: { type: ObjectId, ref: 'User', required: true },
+    // What the money is for. `advance` (missing on older records) confirms a prepaid
+    // booking; `balance` / `extension` pay what is owed later (online.service.js).
+    purpose: { type: String, enum: ['advance', 'balance', 'extension'], default: 'advance' },
+    // Non-advance intents: the fixed accounting split posted when the money is verified
+    // { depositPart, chargesPart, shortfall, shortfallFrom, postDeposit, postCharges,
+    //   components }. Never changed after creation.
+    settlement: { type: mongoose.Schema.Types.Mixed, default: null },
+    extensionRequest: { type: ObjectId, ref: 'ExtensionRequest', default: null },
     provider: { type: String, enum: ['nayapay'], default: 'nayapay' },
     currency: { type: String, default: 'PKR' },
     depositRequired: pkr,
@@ -130,7 +138,17 @@ const paymentIntentSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-paymentIntentSchema.index({ reservation: 1 }, { unique: true });
+// One advance per booking (missing purpose = legacy advance); later online payments
+// (balance, extension) are separate intents of the same booking.
+paymentIntentSchema.index(
+  { reservation: 1, purpose: 1 },
+  {
+    unique: true,
+    name: 'reservation_advance_unique',
+    partialFilterExpression: { purpose: 'advance' },
+  },
+);
+paymentIntentSchema.index({ reservation: 1, createdAt: -1 });
 paymentIntentSchema.index(
   { amountLock: 1 },
   { unique: true, partialFilterExpression: { amountLock: { $type: 'number' } } },
@@ -158,3 +176,30 @@ paymentIntentSchema.index(
 
 export const PaymentIntent =
   mongoose.models.PaymentIntent ?? mongoose.model('PaymentIntent', paymentIntentSchema);
+
+/**
+ * Startup migration: older databases have a unique `{reservation: 1}` index that allows
+ * only one intent per booking. Legacy intents get `purpose: 'advance'` (so the partial
+ * unique index covers them) and the old index is dropped. Idempotent.
+ */
+export async function ensurePaymentIntentIndexes() {
+  const collection = PaymentIntent.collection;
+  // 1. Legacy intents are booking advances.
+  await collection.updateMany({ purpose: { $exists: false } }, { $set: { purpose: 'advance' } });
+  // 2. Build the new one-advance-per-booking index BEFORE dropping the old one, so a crash
+  //    or restart at any point never leaves advances without a uniqueness guarantee. The
+  //    old index allowed one intent per booking, so this build cannot meet duplicates.
+  await collection.createIndex(
+    { reservation: 1, purpose: 1 },
+    {
+      unique: true,
+      name: 'reservation_advance_unique',
+      partialFilterExpression: { purpose: 'advance' },
+    },
+  );
+  // 3. Only now allow several intents per booking (balance / extension payments).
+  const indexes = await collection.indexes().catch(() => []);
+  if (indexes.some((i) => i.name === 'reservation_1' && i.unique)) {
+    await collection.dropIndex('reservation_1');
+  }
+}

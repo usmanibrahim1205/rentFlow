@@ -6,6 +6,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Undo2,
+  Wallet,
   ArchiveX,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -112,20 +113,21 @@ function ActionForm({
 }
 
 /** Choose the booking the verified money is for (default: the one it was evaluated against). */
-function BookingPicker({ caseId, amount, value, onChange }) {
+function BookingPicker({ caseId, amount, value, onChange, purpose = 'booking' }) {
+  const balance = purpose === 'balance';
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [state, setState] = useState({ status: 'loading', items: [] });
   useEffect(() => {
     const controller = new AbortController();
     paymentsApi
-      .candidates(caseId, query, { signal: controller.signal })
+      .candidates(caseId, query, { signal: controller.signal }, purpose)
       .then((res) => setState({ status: 'ready', items: res.items }))
       .catch((error) => {
         if (error.name !== 'AbortError') setState({ status: 'error', items: [], error });
       });
     return () => controller.abort();
-  }, [caseId, query]);
+  }, [caseId, query, purpose]);
   return (
     <div className="space-y-2">
       <form
@@ -155,7 +157,9 @@ function BookingPicker({ caseId, amount, value, onChange }) {
       {state.status === 'error' && <FormMessage>{state.error.message}</FormMessage>}
       {state.status === 'ready' && state.items.length === 0 && (
         <p className="text-sm text-muted">
-          No open booking found. Only live holds can be confirmed.
+          {balance
+            ? 'No rental with an amount owed found.'
+            : 'No open booking found. Only live holds can be confirmed.'}
         </p>
       )}
       <fieldset className="space-y-1.5">
@@ -190,19 +194,30 @@ function BookingPicker({ caseId, amount, value, onChange }) {
               <span className="mt-0.5 block text-sm break-words text-ink-soft">
                 {b.customer.name}
               </span>
-              <span className="block text-xs text-muted tabular-nums">
-                Due {formatPKR(b.expectedAmount)} · at least {formatPKR(b.minimumAdvance)} · held
-                until {formatDateTime(b.holdExpiresAt)}
-              </span>
+              {balance ? (
+                <span className="block text-xs text-muted tabular-nums">
+                  Owes {formatPKR(b.payable.total)} · deposit {formatPKR(b.payable.deposit)} ·
+                  charges {formatPKR(b.payable.charges)}
+                </span>
+              ) : (
+                <span className="block text-xs text-muted tabular-nums">
+                  Due {formatPKR(b.expectedAmount)} · at least {formatPKR(b.minimumAdvance)} · held
+                  until {formatDateTime(b.holdExpiresAt)}
+                </span>
+              )}
               {!b.eligible && (
-                <span className="mt-1 block text-xs text-danger-ink">{b.problems[0]}</span>
+                <span className="mt-1 block text-xs text-danger-ink">
+                  {String(b.problems[0]).replaceAll('_', ' ')}
+                </span>
               )}
             </span>
           </label>
         ))}
       </fieldset>
       <p className="text-xs text-muted">
-        {formatPKR(amount)} will be posted as a refundable security deposit (never revenue).
+        {balance
+          ? `${formatPKR(amount)} is applied to the deposit still due and the charges owed — only when that split is unambiguous.`
+          : `${formatPKR(amount)} will be posted as a refundable security deposit (never revenue).`}
       </p>
     </div>
   );
@@ -267,6 +282,19 @@ export default function PaymentDecisions({ detail, onChanged }) {
             }}
           >
             Confirm booking with this payment
+          </Button>
+        )}
+        {a.applyToBalance && (
+          <Button
+            variant="secondary"
+            icon={Wallet}
+            className="w-full min-w-0 justify-start py-2 text-left whitespace-normal!"
+            onClick={() => {
+              setBookingId(null);
+              setOpen('balance');
+            }}
+          >
+            Apply to a rental’s balance
           </Button>
         )}
         {a.replace && (
@@ -396,6 +424,29 @@ export default function PaymentDecisions({ detail, onChanged }) {
       >
         {open === 'confirm' && (
           <BookingPicker caseId={id} amount={c.amount} value={bookingId} onChange={setBookingId} />
+        )}
+      </ActionDialog>
+
+      <ActionDialog
+        open={open === 'balance'}
+        onClose={close}
+        title="Apply this payment to a rental's balance"
+        effect={`Posts ${formatPKR(c.amount)} to the remaining deposit and/or the rental, extension or other charges owed, in one step — the same postings an automatic match makes. Nothing else needs entering in Finance.`}
+        submitLabel="Apply payment"
+        canSubmit={Boolean(bookingId)}
+        onSubmit={run(
+          (reason) => paymentsApi.applyToBalance(id, { reservationId: bookingId, reason }),
+          'Payment applied',
+        )}
+      >
+        {open === 'balance' && (
+          <BookingPicker
+            caseId={id}
+            amount={c.amount}
+            value={bookingId}
+            onChange={setBookingId}
+            purpose="balance"
+          />
         )}
       </ActionDialog>
 

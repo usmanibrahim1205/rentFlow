@@ -62,12 +62,17 @@ export function vendorEquipment(doc, storage) {
     description: doc.description,
     specifications: doc.specifications.map(({ key, value }) => ({ key, value })),
     includedAccessories: [...doc.includedAccessories],
+    accessoryReplacementPrices: (doc.accessoryReplacementPrices ?? []).map(({ name, price }) => ({
+      name,
+      price,
+    })),
     pricing: pricing(doc),
     images: images(doc, storage),
     unitCounts: {
       available: doc.unitCounts?.available ?? 0,
       maintenance: doc.unitCounts?.maintenance ?? 0,
       retired: doc.unitCounts?.retired ?? 0,
+      lost: doc.unitCounts?.lost ?? 0,
     },
     status: doc.status,
     archivedAt: doc.archivedAt,

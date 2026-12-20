@@ -9,6 +9,7 @@ import { buttonClass } from '../../components/ui/styles.js';
 import { assetUrl } from '../../lib/config.js';
 import { ALLOCATION_STATE_LABELS, formatPKR } from '../../lib/format.js';
 import { formatDateTime } from '../../lib/time.js';
+import { useResource } from '../../lib/useResource.js';
 import { operationsApi } from './operations.api.js';
 import { OperationError, Panel } from './shared.jsx';
 import { CONDITION_OPTIONS, useOperation } from './operations.utils.js';
@@ -19,9 +20,22 @@ const STATE_TONES = {
   checked_out: 'warning',
   returned: 'warning',
   inspected: 'positive',
+  lost: 'negative',
 };
 
-const EVIDENCE_STAGE = { prepared: 'checkout', checked_out: 'return', returned: 'inspection' };
+/** The three things only a person can confirm after a physical check (AI never does). */
+const CONFIRMATIONS = [
+  ['condition', 'I checked its physical condition'],
+  ['functional', 'I tested it and it works'],
+  ['safe', 'It is safe to rent again'],
+];
+
+const EVIDENCE_STAGE = {
+  prepared: 'checkout',
+  checked_out: 'return',
+  returned: 'inspection',
+  lost: 'loss',
+};
 
 function ReplaceUnit({ reservation, allocation, onDone }) {
   const [open, setOpen] = useState(false);
@@ -95,6 +109,30 @@ function ReplaceUnit({ reservation, allocation, onDone }) {
 }
 
 function InspectionForm({ reservation, allocation, onDone, draft }) {
+  const server = useResource(
+    (signal) => operationsApi.inspectionDraft(reservation.id, allocation.unit.id, { signal }),
+    `inspection-draft:${reservation.id}:${allocation.unit.id}:${reservation.updatedAt}`,
+  );
+  const prefill = server.data?.draft ?? null;
+  if (!draft && !prefill && server.status === 'loading') {
+    return <p className="mt-3 text-xs text-muted">Loading the inspection details…</p>;
+  }
+  return (
+    <InspectionFormBody
+      reservation={reservation}
+      allocation={allocation}
+      onDone={onDone}
+      draft={
+        draft ??
+        (prefill?.damageDescription ? { damageDescription: prefill.damageDescription } : null)
+      }
+      prefill={prefill}
+    />
+  );
+}
+
+function InspectionFormBody({ reservation, allocation, onDone, draft, prefill }) {
+  const [confirmed, setConfirmed] = useState({ condition: false, functional: false, safe: false });
   const [form, setForm] = useState({
     result: 'pass',
     conditionGrade: allocation.outgoingCondition?.grade ?? 'good',
@@ -113,7 +151,13 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
       className="mt-3 w-full space-y-3 rounded-lg bg-sunken/60 p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        op.run(() => operationsApi.inspect(reservation.id, allocation.unit.id, form));
+        op.run(() =>
+          operationsApi.inspect(reservation.id, allocation.unit.id, {
+            ...form,
+            confirmations: confirmed,
+            ...(prefill?.ai?.analysis && { aiAnalysis: prefill.ai.analysis }),
+          }),
+        );
       }}
     >
       <p className="text-xs text-ink-soft">
@@ -124,6 +168,19 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
         {allocation.customerReportedIssues &&
           ` Customer reported: ${allocation.customerReportedIssues}.`}
       </p>
+      {(prefill?.missingAccessoryCharge?.priced?.length > 0 ||
+        prefill?.missingAccessoryCharge?.unpriced?.length > 0) && (
+        <p className="text-xs text-ink-soft">
+          {prefill.missingAccessoryCharge.priced.length > 0 &&
+            `Replacement prices on file: ${prefill.missingAccessoryCharge.priced
+              .map((p) => `${p.name} ${formatPKR(p.price)}`)
+              .join(', ')}. `}
+          {prefill.missingAccessoryCharge.complete
+            ? 'Charged automatically after a pass with no damage.'
+            : `Not priced: ${prefill.missingAccessoryCharge.unpriced.join(', ')} — you decide the charge.`}
+        </p>
+      )}
+
       {draft && (
         <p role="status" className="text-xs text-warning-ink">
           Pre-filled from accepted AI suggestions. Check the unit yourself, then choose the result —
@@ -199,10 +256,235 @@ function InspectionForm({ reservation, allocation, onDone, draft }) {
         value={form.notes}
         onChange={set('notes')}
       />
-      <button type="submit" className={buttonClass('primary')} disabled={op.busy}>
+      <fieldset className="space-y-1 text-sm">
+        <legend className="text-xs font-medium">Your confirmation</legend>
+        {CONFIRMATIONS.map(([key, label]) => (
+          <label key={key} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-carbon"
+              checked={confirmed[key]}
+              onChange={(e) => setConfirmed((c) => ({ ...c, [key]: e.target.checked }))}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <button
+        type="submit"
+        className={buttonClass('primary')}
+        disabled={op.busy || (form.result === 'pass' && !Object.values(confirmed).every(Boolean))}
+      >
         {op.busy ? 'Saving…' : 'Record inspection'}
       </button>
     </form>
+  );
+}
+
+/** One confirmation for every returned unit with nothing to report. */
+function InspectUnchanged({ reservation: r, onChange }) {
+  const candidates = r.allocations.filter(
+    (a) => a.state === 'returned' && a.missingAccessories.length === 0 && !a.customerReportedIssues,
+  );
+  const [confirmed, setConfirmed] = useState({ condition: false, functional: false, safe: false });
+  const [result, setResult] = useState(null);
+  const op = useOperation((doc, res) => {
+    setResult(res);
+    onChange(doc);
+  });
+  if (candidates.length === 0) return null;
+  return (
+    <div className="mb-3 rounded-lg border border-line p-3 sm:p-4">
+      <p className="text-sm font-medium">
+        {candidates.length} returned unit{candidates.length === 1 ? '' : 's'} with nothing reported
+      </p>
+      <p className="mt-0.5 text-xs text-muted">
+        Check each one physically. If nothing changed since checkout, confirm once for all.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {CONFIRMATIONS.map(([key, label]) => (
+          <label key={key} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-carbon"
+              checked={confirmed[key]}
+              onChange={(e) => setConfirmed((c) => ({ ...c, [key]: e.target.checked }))}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <OperationError error={op.error} />
+      <button
+        type="button"
+        className={`${buttonClass('primary', 'sm')} mt-3`}
+        disabled={op.busy || !Object.values(confirmed).every(Boolean)}
+        onClick={() =>
+          op.run(() =>
+            operationsApi.inspectUnchanged(r.id, {
+              units: candidates.map((a) => a.unit.id),
+              confirmCondition: true,
+              confirmFunctional: true,
+              confirmSafe: true,
+            }),
+          )
+        }
+      >
+        {op.busy ? 'Recording…' : `Pass ${candidates.length} unchanged`}
+      </button>
+      {result?.skipped?.length > 0 && (
+        <p role="status" className="mt-2 text-xs text-warning-ink">
+          Needs a full inspection: {result.skipped.map((s) => s.assetCode).join(', ')} (AI findings
+          or other notes to review).
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Staff-authorised loss / theft / non-return of a unit still with the customer. */
+function DeclareLoss({ reservation: r, allocation: a, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({
+    kind: 'not_returned',
+    summary: '',
+    contactAttempts: '',
+    policeReportReference: '',
+    customerStatement: '',
+    chargeAmount: '',
+    chargeReason: '',
+    chargeLateFee: true,
+    confirmAuthorization: false,
+  });
+  const op = useOperation((doc) => {
+    setOpen(false);
+    onDone(doc);
+  });
+  const set = (field) => (event) => setForm((f) => ({ ...f, [field]: event.target.value }));
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={buttonClass('secondary', 'sm')}
+        onClick={() => setOpen(true)}
+      >
+        Report lost / not returned
+      </button>
+    );
+  }
+  const amount = Number.parseInt(form.chargeAmount, 10);
+  return (
+    <form
+      aria-label={`Report ${a.unit.assetCode} lost`}
+      className="mt-3 w-full basis-full space-y-3 rounded-lg border border-danger/40 bg-danger-soft/40 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        op.run(() =>
+          operationsApi.declareLoss(
+            r.id,
+            a.unit.id,
+            {
+              kind: form.kind,
+              summary: form.summary.trim(),
+              contactAttempts: form.contactAttempts.trim(),
+              policeReportReference: form.policeReportReference.trim(),
+              customerStatement: form.customerStatement.trim(),
+              chargeLateFee: form.chargeLateFee,
+              ...(amount > 0 && { charge: { amount, reason: form.chargeReason.trim() } }),
+              confirmAuthorization: form.confirmAuthorization,
+            },
+            op.key(),
+          ),
+        );
+      }}
+    >
+      <p className="text-xs text-danger-ink">
+        This records the unit as lost — it is never treated as returned. Add photos or documents
+        with “Add photo” (loss stage) for the record. Any charge is your decision.
+      </p>
+      <OperationError error={op.error} />
+      <SelectField
+        label="What happened"
+        value={form.kind}
+        onChange={set('kind')}
+        options={[
+          { value: 'not_returned', label: 'Not returned (rental overdue)' },
+          { value: 'lost', label: 'Lost by the customer' },
+          { value: 'stolen', label: 'Stolen' },
+        ]}
+      />
+      <TextAreaField label="Summary" rows={2} value={form.summary} onChange={set('summary')} />
+      <TextAreaField
+        label="Customer contact attempts"
+        hint={form.kind === 'not_returned' ? 'Required for a non-return' : 'Optional'}
+        rows={2}
+        value={form.contactAttempts}
+        onChange={set('contactAttempts')}
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField
+          label="Police report reference"
+          value={form.policeReportReference}
+          onChange={set('policeReportReference')}
+        />
+        <TextField
+          label="Customer statement"
+          value={form.customerStatement}
+          onChange={set('customerStatement')}
+        />
+        <TextField
+          label="Replacement charge (Rs, optional)"
+          inputMode="numeric"
+          value={form.chargeAmount}
+          onChange={set('chargeAmount')}
+        />
+        <TextField label="Charge reason" value={form.chargeReason} onChange={set('chargeReason')} />
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-carbon"
+          checked={form.chargeLateFee}
+          onChange={(e) => setForm((f) => ({ ...f, chargeLateFee: e.target.checked }))}
+        />
+        Charge the late fee accrued so far (shop policy)
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-carbon"
+          checked={form.confirmAuthorization}
+          onChange={(e) => setForm((f) => ({ ...f, confirmAuthorization: e.target.checked }))}
+        />
+        I am authorised to declare this loss
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          className={buttonClass('danger')}
+          disabled={op.busy || !form.confirmAuthorization}
+        >
+          {op.busy ? 'Recording…' : 'Record loss'}
+        </button>
+        <button type="button" className={buttonClass('secondary')} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RecoverLost({ reservation: r, allocation: a, onDone }) {
+  const op = useOperation(onDone);
+  return (
+    <button
+      type="button"
+      className={buttonClass('secondary', 'sm')}
+      disabled={op.busy}
+      onClick={() => op.run(() => operationsApi.recoverLoss(r.id, a.unit.id, { note: '' }))}
+    >
+      {op.busy ? 'Recording…' : 'Unit recovered'}
+    </button>
   );
 }
 
@@ -316,7 +598,12 @@ function PrepareAll({ reservation: r, busy, onChange }) {
   );
 }
 
-const STAGE_LABELS = { checkout: 'At checkout', return: 'At return', inspection: 'At inspection' };
+const STAGE_LABELS = {
+  checkout: 'At checkout',
+  return: 'At return',
+  inspection: 'At inspection',
+  loss: 'Loss record',
+};
 
 /** Every allocated unit with its physical state and the actions its state allows. */
 export default function UnitsPanel({ reservation, onChange }) {
@@ -343,6 +630,7 @@ export default function UnitsPanel({ reservation, onChange }) {
         <PrepareAll reservation={r} busy={prep.busy} onChange={onChange} />
       )}
       <OperationError error={prep.error} />
+      <InspectUnchanged reservation={r} onChange={onChange} />
       {notice && (
         <p
           role="status"
@@ -375,6 +663,11 @@ export default function UnitsPanel({ reservation, onChange }) {
                     </span>
                   )}
                   {a.inspection && <span>Inspection: {a.inspection.result}</span>}
+                  {a.loss && (
+                    <span className="font-medium text-danger-ink">
+                      {a.loss.kind.replace('_', ' ')} · {formatDateTime(a.loss.declaredAt)}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -414,6 +707,12 @@ export default function UnitsPanel({ reservation, onChange }) {
                 {r.allowedActions.reassign && (
                   <ReplaceUnit reservation={r} allocation={a} onDone={onChange} />
                 )}
+                {r.allowedActions.declareLoss && a.state === 'checked_out' && (
+                  <DeclareLoss reservation={r} allocation={a} onDone={onChange} />
+                )}
+                {a.state === 'lost' && !a.loss?.recoveredAt && (
+                  <RecoverLost reservation={r} allocation={a} onDone={onChange} />
+                )}
                 {a.id && EVIDENCE_STAGE[a.state] && (
                   <EvidenceUpload
                     reservation={r}
@@ -426,7 +725,7 @@ export default function UnitsPanel({ reservation, onChange }) {
             </div>
             {a.evidence.length > 0 && (
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {['checkout', 'return', 'inspection']
+                {['checkout', 'return', 'inspection', 'loss']
                   .filter((stage) => a.evidence.some((e) => e.stage === stage))
                   .map((stage) => (
                     <figure key={stage} className="min-w-0">

@@ -20,10 +20,12 @@ export function toFormState(equipment) {
       ...spec,
       rowId: newRowId(),
     })),
-    includedAccessories: (equipment?.includedAccessories ?? []).map((value) => ({
-      value,
-      rowId: newRowId(),
-    })),
+    includedAccessories: (equipment?.includedAccessories ?? []).map((value) => {
+      const price = (equipment?.accessoryReplacementPrices ?? []).find(
+        (p) => p.name.toLowerCase() === value.toLowerCase(),
+      )?.price;
+      return { value, price: price == null ? '' : String(price), rowId: newRowId() };
+    }),
   };
 }
 
@@ -75,6 +77,7 @@ export function validateEquipmentForm(form) {
   }
 
   const includedAccessories = [];
+  const accessoryReplacementPrices = [];
   const accessoryRows = [];
   const seenAccessories = new Set();
   for (const row of form.includedAccessories) {
@@ -86,6 +89,11 @@ export function validateEquipmentForm(form) {
     seenAccessories.add(value.toLowerCase());
     includedAccessories.push(value);
     accessoryRows.push(row.rowId);
+    // Optional replacement price: missing items are charged automatically only when priced.
+    const price = parseAmount(row.price ?? '', 'Replacement price', { required: false, min: 1 });
+    if (price.error) errors[`acc:${row.rowId}`] = price.error;
+    else if (price.value != null)
+      accessoryReplacementPrices.push({ name: value, price: price.value });
   }
 
   return {
@@ -99,6 +107,7 @@ export function validateEquipmentForm(form) {
       description: form.description.trim(),
       specifications,
       includedAccessories,
+      accessoryReplacementPrices,
       pricing: {
         dailyRate: daily.value,
         hourlyRate: hourly.value ?? null,

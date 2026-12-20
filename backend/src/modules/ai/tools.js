@@ -619,13 +619,15 @@ const TOOLS = [
           cancellation:
             'Customers can cancel online before the rental starts; after that, contact the shop.',
           extension:
-            'Active rentals can request an extension online while not overdue; the shop quotes the extra charge and availability first.',
+            'Active rentals can be extended online while not overdue, on the rental page or through Flo. The extra charge is priced from the rental’s own rates. If the equipment is free and the price unchanged, the extension is approved automatically: at once when nothing is due, otherwise once the online payment is verified (the extra time is held for a short window while the customer pays). If the time is not free, a shorter alternative may be suggested; otherwise the shop decides.',
+          payments:
+            'Amounts still owed (remaining deposit, rental, extension, late or other approved charges, or a balance after completion) can be paid online by NayaPay from the rental page, or at the shop. RentFlow verifies each payment from NayaPay’s own confirmation together with the receipt; a receipt alone proves nothing. The amount to send may be up to Rs 99 less than the total so the payment can be identified — never more than what is owed.',
           // Phase 10B policy (LIFECYCLE.md "Overdue extensions"), stated so the assistant never
           // repeats the old overlapping-charge behaviour.
           overdueExtension:
             'An overdue rental cannot be extended online; the customer must contact the shop. If the shop extends it, the time already overdue is charged ONLY as late fees (not again as extension rent), and extension rent starts when the shop approves the extension. The late fee shown while a rental is still out is an estimate until the return or extension is recorded.',
           deposit:
-            'The security deposit is separate from the rental charge and is settled after return and inspection.',
+            'The security deposit is separate from the rental charge. After return and inspection, approved charges are deducted from it and the rest is refunded by the shop (a refund is a transfer the shop sends; it is recorded once sent).',
           waitlist: {
             cooldownHours: automation.waitlist.cooldownHours,
             rule: 'Joining the waitlist holds nothing; a notice means equipment looked available, not that it is reserved.',

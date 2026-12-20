@@ -26,6 +26,11 @@ export function ensureAllocations(doc) {
   return doc;
 }
 
+/** Allocation states in which the unit is no longer with the customer. */
+export const CLOSED_ALLOCATION_STATES = new Set(['returned', 'inspected', 'lost']);
+/** Allocation states that are final for completion. */
+export const SETTLED_ALLOCATION_STATES = new Set(['inspected', 'lost']);
+
 export const outstandingAllocations = (doc) =>
   (doc.allocations ?? []).filter((a) => a.state === 'checked_out');
 
@@ -40,7 +45,9 @@ export const outstandingAllocations = (doc) =>
 export function deriveRentalStatus(doc, now = new Date()) {
   const allocations = doc.allocations ?? [];
   const out = allocations.filter((a) => a.state === 'checked_out').length;
-  const back = allocations.filter((a) => a.state === 'returned' || a.state === 'inspected').length;
+  // A unit declared lost is no longer out with the customer: its custody ended with the
+  // documented declaration (it never counts as returned or inspected).
+  const back = allocations.filter((a) => CLOSED_ALLOCATION_STATES.has(a.state)).length;
   if (out > 0) {
     if (doc.endAt <= now) return 'overdue';
     return back > 0 ? 'partially_returned' : 'active';
@@ -142,6 +149,7 @@ export function summarizeLedger(entries, reservation) {
     totals.late_fee +
     totals.damage_charge +
     totals.missing_accessory_charge +
+    totals.loss_charge +
     totals.adjustment_charge -
     totals.adjustment_credit;
   const paid = totals.rental_payment + totals.deposit_deduction - totals.refund;

@@ -254,7 +254,11 @@ describe('review views and evidence', () => {
       id: c.caseId,
       amount: c.amount,
       authenticated: true,
-      booking: { reference: c.reference, paymentStatus: 'needs_review', paymentStage: 'needs_review' },
+      booking: {
+        reference: c.reference,
+        paymentStatus: 'needs_review',
+        paymentStage: 'needs_review',
+      },
     });
     expect(list.items[0].reasons).toContainEqual({
       code: 'sender_title_mismatch',
@@ -279,6 +283,46 @@ describe('review views and evidence', () => {
     });
     expect(detail.actions).toMatchObject({ confirm: true, markRefundDue: true, replace: false });
     expect(detail.eligibility).toEqual([]);
+  });
+});
+
+describe('applying verified money to a balance (Phase 2)', () => {
+  it('lists rentals that owe money and posts an unambiguous split once', async () => {
+    // Its own staff member, so the per-user action limit is not shared with other tests.
+    const staff = await signedIn(ctx.app, 'vendor');
+    const act = (id, action, body) => staff.post(`/vendor/payments/${id}/${action}`, body);
+    const c = await reviewCase(customer);
+    await expectStatus(
+      act(c.caseId, 'confirm', { reservationId: String(c.reservation._id), reason: REASON }),
+      200,
+    );
+    // A second verified payment for the rental charge arrives without an open intent.
+    const rentalDue = c.reservation.pricing.rentalSubtotal;
+    const caseId = await nayapayEmail(rentalDue, nextMinute());
+    await matcher.matchIncoming(caseId);
+    expect((await IncomingPayment.findById(caseId)).status).toBe('needs_review');
+
+    const listed = await expectStatus(
+      staff.get(`/vendor/payments/${caseId}/candidates?purpose=balance&search=${c.reference}`),
+      200,
+    );
+    const row = listed.body.items.find((i) => i.reference === c.reference);
+    expect(row).toMatchObject({ eligible: true });
+    expect(row.payable.charges).toBe(rentalDue);
+
+    const res = await expectStatus(
+      act(caseId, 'apply-to-balance', { reservationId: String(c.reservation._id), reason: REASON }),
+      200,
+    );
+    expect(res.body.case.case.status).toBe('matched');
+    const posted = await LedgerEntry.find({ incomingPayment: caseId }).lean();
+    expect(posted.map((e) => [e.type, e.amount])).toEqual([['rental_payment', rentalDue]]);
+    // Replays are safe; nothing is posted twice.
+    await expectStatus(
+      act(caseId, 'apply-to-balance', { reservationId: String(c.reservation._id), reason: REASON }),
+      200,
+    );
+    expect(await LedgerEntry.countDocuments({ incomingPayment: caseId })).toBe(1);
   });
 });
 

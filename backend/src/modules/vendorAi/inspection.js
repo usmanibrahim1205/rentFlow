@@ -10,6 +10,7 @@ import { AiProviderError } from '../ai/providers.js';
 import { sanitizeText } from '../ai/responses.js';
 import { finishUsage, reserveUsage } from '../ai/usage.js';
 import { prepareImage } from './images.js';
+import { getLifecyclePolicy } from '../autopilot/policy.js';
 
 /**
  * AI-ASSISTED INSPECTION (Phase 8). Vendor-only, explicitly requested, and
@@ -71,6 +72,8 @@ const analysisSchema = new mongoose.Schema(
     includeNotes: { type: Boolean, default: true },
     // Snapshot of the allocation's evidence + condition notes at analysis time.
     evidenceVersion: { type: String, required: true },
+    // Phase 6: started automatically after return photos (counts toward the daily cap).
+    automatic: { type: Boolean, default: false },
     // Set while pending: one analysis of the same input at a time.
     inFlightKey: { type: String, default: undefined },
     idempotencyKey: { type: String, default: null },
@@ -617,7 +620,49 @@ export function createInspectionAssistant({ env, provider, storage }) {
     return { analysis: updated, currentVersion };
   }
 
-  return { analyse, list, get, review };
+  /**
+   * Phase 6: analyse a returned unit automatically once staff have added return photos —
+   * within the shop's daily cap and the usual per-user AI limits, on behalf of the staff
+   * member who uploaded them. The result is only a set of suggestions waiting for staff
+   * review: it never decides condition, safety, charges or loss.
+   */
+  async function autoAnalyse(vendor, reservationId, unitId, { now = new Date() } = {}) {
+    if (provider.kind === 'disabled') return { skipped: 'ai_disabled' };
+    const policy = await getLifecyclePolicy();
+    if (policy.paused || !policy.inspection.autoAnalyze) return { skipped: 'policy' };
+    const since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const today = await InspectionAnalysis.countDocuments({
+      automatic: true,
+      createdAt: op({ $gte: since }),
+    });
+    if (today >= policy.inspection.maxAutoAnalysesPerDay) return { skipped: 'daily_cap' };
+    const { allocation } = await loadAllocation(reservationId, unitId);
+    if (allocation.state !== 'returned') return { skipped: 'not_returned' };
+    const version = evidenceVersionOf(allocation);
+    if (await InspectionAnalysis.exists({ allocation: allocation._id, evidenceVersion: version })) {
+      return { skipped: 'already_analysed' };
+    }
+    const evidence = allocation.evidence ?? [];
+    const after = evidence.filter((e) => ['return', 'inspection'].includes(e.stage));
+    if (!after.length) return { skipped: 'no_return_photos' };
+    const maxImages = env.AI_MAX_IMAGES;
+    const afterKeys = after.slice(-Math.max(1, maxImages - 1)).map((e) => e.key);
+    const beforeKeys = evidence
+      .filter((e) => e.stage === 'checkout')
+      .slice(-Math.max(0, maxImages - afterKeys.length))
+      .map((e) => e.key);
+    const result = await analyse(
+      vendor,
+      reservationId,
+      unitId,
+      { before: beforeKeys, after: afterKeys, includeNotes: true },
+      { idempotencyKey: `auto-${String(allocation._id)}-${version}`.slice(0, 100) },
+    );
+    await InspectionAnalysis.updateOne({ _id: result.analysis._id }, { $set: { automatic: true } });
+    return { analysis: result.analysis };
+  }
+
+  return { analyse, autoAnalyse, list, get, review };
 }
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);

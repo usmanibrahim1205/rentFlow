@@ -526,7 +526,7 @@ describe('Mark All as Prepared (manual)', () => {
   const prepareAllRoute = (id, api = vendor.api) =>
     api.post(`/vendor/reservations/${id}/preparation/prepare-all`, {});
 
-  it('prepares every eligible unit atomically and never moves the rental past preparation', async () => {
+  it('prepares every eligible unit atomically; the last one marks the rental ready (auto-ready policy), never handed over', async () => {
     const rental = await confirmedRental(vendor.api, customer.api, { units: 3 });
     await expectStatus(
       vendor.api.post(`/vendor/reservations/${rental.id}/preparation/start`, {}),
@@ -547,9 +547,9 @@ describe('Mark All as Prepared (manual)', () => {
     expect(res.body.alreadyPrepared).toHaveLength(1);
     expect(res.body.skipped).toEqual([]);
     expect(res.body.progress).toEqual({ prepared: 3, total: 3 });
-    expect(res.body.reservation.status).toBe('preparing');
+    expect(res.body.reservation.status).toBe('ready_for_pickup');
     const after = await reservationOf(rental.id);
-    expect(after.status).toBe('preparing');
+    expect(after.status).toBe('ready_for_pickup');
     expect(after.allocations.every((a) => a.state === 'prepared')).toBe(true);
     // Already prepared unit unchanged.
     const again = after.allocations.find((a) => String(a.unit) === first);
@@ -560,7 +560,7 @@ describe('Mark All as Prepared (manual)', () => {
     const repeat = await expectStatus(prepareAllRoute(rental.id), 200);
     expect(repeat.body.prepared).toEqual([]);
     expect(repeat.body.alreadyPrepared).toHaveLength(3);
-    expect((await reservationOf(rental.id)).status).toBe('preparing');
+    expect((await reservationOf(rental.id)).status).toBe('ready_for_pickup');
   });
 
   it('skips units that cannot be prepared and explains why', async () => {
@@ -599,7 +599,7 @@ describe('Mark All as Prepared (manual)', () => {
     expect(preparedTotal).toBe(3);
     const after = await reservationOf(rental.id);
     expect(after.allocations.every((a) => a.state === 'prepared')).toBe(true);
-    expect(after.status).toBe('preparing');
+    expect(after.status).toBe('ready_for_pickup');
   });
 });
 
@@ -610,12 +610,14 @@ describe('conversational preparation', () => {
     const { action } = await propose('preparePreparation', { reference: ref, all: true });
     expect(action.kind).toBe('prepare_units');
     expect(action.preview.progress).toMatchObject({ current: 0, proposed: 2, total: 2 });
-    expect(JSON.stringify(action.preview.effects)).toMatch(/NOT marked ready/);
+    expect(JSON.stringify(action.preview.effects)).toMatch(
+      /marked ready for pickup automatically.*NOT handed over/,
+    );
     expect((await reservationOf(rental.id)).status).toBe('confirmed');
     const done = await expectStatus(confirm(action), 201);
     expect(done.body.action.result.progress).toEqual({ prepared: 2, total: 2 });
     const after = await reservationOf(rental.id);
-    expect(after.status).toBe('preparing');
+    expect(after.status).toBe('ready_for_pickup');
     expect(after.allocations.every((a) => a.state === 'prepared')).toBe(true);
   });
 

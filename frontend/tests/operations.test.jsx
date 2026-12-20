@@ -179,7 +179,7 @@ describe('vendor preparation and checkout', () => {
     expect(screen.getByRole('button', { name: 'Mark ready for pickup' }).disabled).toBe(true);
   });
 
-  it('checks out every unit with condition, acknowledgement, payment and an idempotency key', async () => {
+  it('checks out from the prefilled draft, sending only discrepancies, with an idempotency key', async () => {
     const prepared = {
       allocations: [
         allocation('u1', 'CAM-001', { state: 'prepared', accessoriesVerified: ['Battery'] }),
@@ -197,6 +197,47 @@ describe('vendor preparation and checkout', () => {
       ...signedInVendor,
       ...finance(),
       [`GET ${URL_}`]: { body: { reservation: current } },
+      // Phase 4: the checkout form is prefilled from preparation and the live ledger.
+      [`GET ${URL_}/checkout-draft`]: {
+        body: {
+          draft: {
+            reference: current.reference,
+            status: 'ready_for_pickup',
+            units: [
+              {
+                unit: 'u1',
+                assetCode: 'CAM-001',
+                equipmentName: 'Camera',
+                state: 'prepared',
+                conditionGrade: 'good',
+                conditionNotes: '',
+                accessories: ['Battery'],
+              },
+              {
+                unit: 'u2',
+                assetCode: 'CAM-002',
+                equipmentName: 'Camera',
+                state: 'prepared',
+                conditionGrade: 'good',
+                conditionNotes: '',
+                accessories: [],
+              },
+            ],
+            money: {
+              rentalCharge: 5000,
+              rentalDue: 5000,
+              depositRequired: 40000,
+              depositDue: 40000,
+            },
+            onlinePayments: [],
+            requirements: {},
+            unmetRequirements: [],
+            blockers: [],
+            acknowledgement: null,
+            snapshotHash: 'h1',
+          },
+        },
+      },
       [`POST ${URL_}/checkout`]: {
         status: 409,
         body: { error: { code: 'UNIT_NOT_READY', message: 'A unit is no longer on the shelf.' } },
@@ -208,12 +249,14 @@ describe('vendor preparation and checkout', () => {
     const submit = within(form).getByRole('button', { name: 'Complete checkout' });
     expect(submit.disabled).toBe(true); // acknowledgement required
 
+    // Only the unit that differs from preparation is edited and sent.
+    expect(within(form).queryByLabelText('Condition of CAM-002')).toBeNull();
+    fireEvent.click(within(form).getAllByRole('button', { name: 'Something differs' })[1]);
     fireEvent.change(within(form).getByLabelText('Condition of CAM-002'), {
       target: { value: 'fair' },
     });
-    fireEvent.change(within(form).getByLabelText('Payment amount (Rs)'), {
-      target: { value: '5000' },
-    });
+    // Payment and deposit are prefilled with what is still due.
+    expect(within(form).getByLabelText('Payment amount (Rs)').value).toBe('5000');
     fireEvent.click(within(form).getByRole('checkbox'));
     fireEvent.click(submit);
 
@@ -225,7 +268,6 @@ describe('vendor preparation and checkout', () => {
     const body = bodyOf(first);
     expect(body.customerAcknowledged).toBe(true);
     expect(body.units).toEqual([
-      { unit: 'u1', conditionGrade: 'good', conditionNotes: '', accessories: ['Battery'] },
       { unit: 'u2', conditionGrade: 'fair', conditionNotes: '', accessories: [] },
     ]);
     expect(body.payment).toEqual({ amount: 5000, method: 'cash', reference: '' });
@@ -299,6 +341,15 @@ describe('vendor returns, inspection and settlement', () => {
       ...signedInVendor,
       ...finance(),
       [`GET ${URL_}`]: { body: { reservation: current } },
+      [`GET ${URL_}/units/u1/inspection-draft`]: {
+        body: {
+          draft: {
+            result: 'pass',
+            missingAccessoryCharge: { priced: [], unpriced: ['Charger'], complete: false },
+            ai: null,
+          },
+        },
+      },
       [`POST ${URL_}/units/u1/inspection`]: {
         status: 201,
         body: {
@@ -314,8 +365,9 @@ describe('vendor returns, inspection and settlement', () => {
     renderApp(URL_);
     await openTab('Rental operations');
     fireEvent.click(await screen.findByRole('button', { name: 'Inspect' }));
-    const form = screen.getByRole('form', { name: 'Inspect CAM-001' });
+    const form = await screen.findByRole('form', { name: 'Inspect CAM-001' });
     expect(within(form).getByText(/Missing at return: Charger/)).toBeTruthy();
+    expect(within(form).getByText(/Not priced: Charger — you decide the charge/)).toBeTruthy();
     fireEvent.change(within(form).getByLabelText('Result'), { target: { value: 'fail' } });
     fireEvent.change(within(form).getByLabelText(/Fault/), { target: { value: 'Sensor dead' } });
     fireEvent.change(within(form).getByLabelText('Internal notes'), {
@@ -710,7 +762,7 @@ describe('customer rental view', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Check price' }));
     const shown = await screen.findByTestId('extension-quote');
     expect(within(shown).getByText(/Additional charge: Rs\s?6,500/)).toBeTruthy();
-    expect(within(shown).getByText(/does not extend your rental/)).toBeTruthy();
+    expect(within(shown).getByText(/extended only once it is approved/)).toBeTruthy();
     fireEvent.change(within(shown).getByLabelText('Note for the rental team (optional)'), {
       target: { value: 'Shoot runs late' },
     });

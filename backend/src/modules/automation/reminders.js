@@ -6,6 +6,8 @@ import { financialSummary } from '../operations/common.js';
 import { recordEvent } from './events.js';
 import { getAutomationSettings } from './settings.js';
 import { runScheduledBriefing } from '../businessAi/intelligence/runtime.js';
+import { getLifecyclePolicy } from '../autopilot/policy.js';
+import { runContextualReminders } from '../autopilot/contextualReminders.js';
 
 /**
  * Reminder scheduling. Reminders are not stored ahead of time: each run looks
@@ -96,7 +98,7 @@ async function returnReminders(now, r) {
 }
 
 /** Overdue: the first notice is the rental.overdue event; then one per repeat period. */
-async function overdueReminders(now, r) {
+async function overdueReminders(now, r, cap) {
   if (!r.overdueReminders) return 0;
   const repeat = r.overdueRepeatHours * HOUR;
   const docs = await Reservation.find(
@@ -113,6 +115,8 @@ async function overdueReminders(now, r) {
     if (effectiveStatus(doc, now) !== 'overdue') continue;
     const n = Math.floor((now.getTime() - doc.endAt.getTime()) / repeat);
     if (n < 1) continue;
+    // Phase 1: bounded — after `cap` repeats the case is escalated to staff instead.
+    if (cap > 0 && n > cap) continue;
     const slot = doc.endAt.getTime() + n * repeat;
     if (now.getTime() - slot > r.maxDelayMinutes * MINUTE) continue;
     count += await emit('reminder.overdue', doc, {
@@ -123,7 +127,7 @@ async function overdueReminders(now, r) {
 }
 
 /** Customer balance reminders (completed with money owed) and vendor settlement alerts. */
-async function settlementReminders(now, r) {
+async function settlementReminders(now, r, cap) {
   if (!r.settlementReminders) return 0;
   const repeat = r.settlementRepeatHours * HOUR;
   const due = (anchor) => {
@@ -139,6 +143,7 @@ async function settlementReminders(now, r) {
   for (const doc of owing) {
     const n = due(doc.completion.at);
     if (n === null) continue;
+    if (cap > 0 && n > cap) continue; // bounded: no endless balance reminders
     const { balance } = await financialSummary(doc);
     if (balance <= 0) continue;
     count += await emit('reminder.settlement', doc, {
@@ -186,11 +191,15 @@ async function deliveryFailureAlert(now) {
 
 export async function runReminders({ now = new Date() } = {}) {
   const { reminders } = await getAutomationSettings();
+  const { monitoring } = await getLifecyclePolicy();
+  const cap = monitoring.maxRepeatReminders;
   const counts = {
     pickup: await pickupReminders(now, reminders),
     return: await returnReminders(now, reminders),
-    overdue: await overdueReminders(now, reminders),
-    settlement: await settlementReminders(now, reminders),
+    overdue: await overdueReminders(now, reminders, cap),
+    settlement: await settlementReminders(now, reminders, cap),
+    // Phase 8: contextual reminders (missing receipt, payment deadline, refunds, reviews).
+    contextual: await runContextualReminders(now),
     deliveryFailures: await deliveryFailureAlert(now),
     // Batch AI-4: at most one daily briefing per Karachi day (when enabled and due).
     dailyBriefing: await runScheduledBriefing(now),

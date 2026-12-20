@@ -313,5 +313,7 @@ export function createVendorAiRoutes({ env, providers, evidenceStorage }) {
     });
   });
 
+  // Phase 6: the autopilot sweep runs persisted automatic analyses with it.
+  router.inspection = inspection;
   return router;
 }

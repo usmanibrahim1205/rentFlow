@@ -337,7 +337,7 @@ describe('reservation details', () => {
       }),
     );
     expect(
-      await screen.findByText('Rental closed. A balance is still owed — see charges below.'),
+      await screen.findByText('Rental closed. A balance is still owed — you can pay it online below or at the shop.'),
     ).toBeTruthy();
     const money = await screen.findByTestId('customer-charges');
     for (const label of ['Extensions', 'Late fees (final)', 'Damage', 'Returned to you']) {

@@ -13,6 +13,7 @@ import {
   PackageOpen,
   Settings,
   ShieldCheck,
+  Siren,
   Sparkles,
   Star,
   Bell,
@@ -49,6 +50,7 @@ const VENDOR_NAV = [
     group: 'Operations',
     items: [
       { to: '/vendor', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/vendor/attention', label: 'Needs attention', icon: Siren },
       { to: '/vendor/reservations', label: 'Reservations', icon: ClipboardList },
       { to: '/vendor/payments', label: 'Payments', icon: Wallet },
       { to: '/vendor/calendar', label: 'Calendar', icon: CalendarDays },

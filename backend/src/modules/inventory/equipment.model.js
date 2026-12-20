@@ -56,6 +56,21 @@ const equipmentSchema = new mongoose.Schema(
       default: [],
       validate: [(list) => list.length <= MAX_ACCESSORIES, 'Too many accessories'],
     },
+    // Approved replacement price (PKR) per included accessory, set by the shop. Missing
+    // accessories are charged automatically only when every one of them has a price here.
+    accessoryReplacementPrices: {
+      type: [
+        new mongoose.Schema(
+          {
+            name: { type: String, required: true, trim: true, maxlength: 120 },
+            price: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+      validate: [(list) => list.length <= MAX_ACCESSORIES, 'Too many accessory prices'],
+    },
     pricing: {
       dailyRate: { ...pkr(true), min: 1 },
       hourlyRate: { ...pkr(false), default: null },
@@ -73,6 +88,8 @@ const equipmentSchema = new mongoose.Schema(
       available: { type: Number, default: 0, min: 0 },
       maintenance: { type: Number, default: 0, min: 0 },
       retired: { type: Number, default: 0, min: 0 },
+      // In service but declared lost on a rental (excluded from `available`).
+      lost: { type: Number, default: 0, min: 0 },
     },
     status: { type: String, enum: RECORD_STATUSES, default: 'active', required: true },
     archivedAt: { type: Date, default: null },

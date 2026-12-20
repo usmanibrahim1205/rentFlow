@@ -40,7 +40,7 @@ export function queueFilter(queue, now = new Date()) {
     case 'settlement': // everything back and inspected; ready to settle and complete
       return {
         status: 'awaiting_inspection',
-        allocations: op({ $not: { $elemMatch: { state: op({ $ne: 'inspected' }) } } }),
+        allocations: op({ $not: { $elemMatch: { state: op({ $nin: ['inspected', 'lost'] }) } } }),
       };
     default:
       return {};

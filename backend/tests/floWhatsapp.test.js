@@ -1127,7 +1127,7 @@ describe('event planner, rental requests, extensions and documents', () => {
       linked: true,
     });
     expect(text).toMatch(/not requested yet/);
-    expect(text).toMatch(/shop must approve/);
+    expect(text).toMatch(/approved automatically when the time is free/);
     expect(text).toContain(
       'https://rentflow.example.test/account/reservations/RF-ABCDEF?extendTo=2026-12-29T10%3A00%3A00.000Z',
     );

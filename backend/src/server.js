@@ -10,6 +10,8 @@ import { startChatwootWorker } from './modules/chatwoot/worker.js';
 import { startOperationsSweeper } from './modules/operations/overdue.js';
 import { startExpirySweeper } from './modules/reservations/expiry.js';
 import { startPaymentSweeper } from './modules/payments/matching.service.js';
+import { ensurePaymentIntentIndexes } from './modules/payments/paymentIntent.model.js';
+import { startAutopilotSweeper } from './modules/autopilot/runner.js';
 
 // `npm run dev` passes --default-env=development; `npm start` passes nothing, so a
 // deployment without NODE_ENV fails instead of silently running in development.
@@ -34,6 +36,7 @@ let app;
 let stopExpirySweeper = () => {};
 let stopPaymentSweeper = () => {};
 let stopOperationsSweeper = () => {};
+let stopAutopilotSweeper = () => {};
 let stopAutomationWorker = () => {};
 let stopChatwootWorker = () => {};
 let shuttingDown = false;
@@ -55,6 +58,7 @@ async function shutdown(reason, exitCode = 0) {
     stopExpirySweeper();
     stopPaymentSweeper();
     stopOperationsSweeper();
+    stopAutopilotSweeper();
     stopAutomationWorker();
     stopChatwootWorker();
     if (server?.listening) {
@@ -108,7 +112,9 @@ async function start() {
   app = createApp(env); // also registers every Mongoose model
 
   // Create collections and indexes up front: transactions should not have to
-  // create collections implicitly.
+  // create collections implicitly. Older payment intents first lose their
+  // one-intent-per-booking index (online balance/extension payments).
+  await ensurePaymentIntentIndexes();
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 
   // AI key and model saved in System Settings (encrypted); the environment is the fallback.
@@ -153,6 +159,13 @@ async function start() {
   stopChatwootWorker = startChatwootWorker({ chatwoot: app.locals.chatwoot });
   stopOperationsSweeper = startOperationsSweeper({
     intervalMs: env.RESERVATION_SWEEP_SECONDS * 1000,
+  });
+  // Lifecycle autopilot: preparation, substitution, extensions, no-shows, settlement,
+  // refund tasks (policy-controlled; the emergency pause stops it).
+  stopAutopilotSweeper = startAutopilotSweeper({
+    intervalMs: Math.max(env.RESERVATION_SWEEP_SECONDS, 60) * 1000,
+    settings: app.locals.paymentSettings,
+    inspection: app.locals.inspectionAssistant,
   });
 
   const onListening = (error) => {

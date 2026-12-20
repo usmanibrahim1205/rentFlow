@@ -5,6 +5,7 @@ import TextField from '../../components/form/TextField.jsx';
 import { buttonClass } from '../../components/ui/styles.js';
 import { formatPKR, parseRupees, PAYMENT_METHOD_LABELS } from '../../lib/format.js';
 import { durationLabel, formatDateTime, localInputToIso, toLocalInput } from '../../lib/time.js';
+import { useResource } from '../../lib/useResource.js';
 import { operationsApi } from './operations.api.js';
 import { OperationError, Panel } from './shared.jsx';
 import { CONDITION_OPTIONS, fromList, toList, useOperation } from './operations.utils.js';
@@ -48,38 +49,97 @@ function moneyBody(value) {
   return amount ? { amount, method: value.method, reference: value.reference.trim() } : undefined;
 }
 
-/** Hand every unit to the customer in one step (vendor). */
+/**
+ * Hand every unit to the customer in one step (vendor). Phase 4: the form is prefilled
+ * from the server's checkout draft (preparation results, unit condition, accessories) and
+ * shows only what is still owed. Staff change a unit only when something differs; a
+ * current digital acknowledgement from the customer replaces the in-person checkbox.
+ */
 export function CheckoutForm({ reservation, onDone, handover }) {
   const r = reservation;
-  const [units, setUnits] = useState(() =>
-    Object.fromEntries(
-      r.allocations.map((a) => [
-        a.unit.id,
-        {
-          conditionGrade: 'good',
-          conditionNotes: '',
-          accessories: fromList(a.accessoriesVerified),
-        },
-      ]),
-    ),
+  const draftQuery = useResource(
+    (signal) => operationsApi.checkoutDraft(r.id, { signal }),
+    `checkout-draft:${r.id}:${r.updatedAt}`,
   );
+  const draft = draftQuery.data?.draft ?? null;
+  if (draftQuery.status === 'error') {
+    return (
+      <Panel title="Checkout" id="checkout-heading">
+        <OperationError error={draftQuery.error} />
+      </Panel>
+    );
+  }
+  if (!draft) {
+    return (
+      <Panel title="Checkout" id="checkout-heading">
+        <p className="text-sm text-muted">Loading the handover details…</p>
+      </Panel>
+    );
+  }
+  return (
+    <CheckoutDraftForm
+      key={draft.snapshotHash}
+      r={r}
+      draft={draft}
+      onDone={onDone}
+      handover={handover}
+    />
+  );
+}
+
+function CheckoutDraftForm({ r, draft, onDone, handover }) {
+  const initial = Object.fromEntries(
+    draft.units.map((u) => [
+      u.unit,
+      {
+        conditionGrade: u.conditionGrade,
+        conditionNotes: u.conditionNotes,
+        accessories: fromList(u.accessories),
+      },
+    ]),
+  );
+  const [units, setUnits] = useState(initial);
+  const [editing, setEditing] = useState(() => new Set());
   const [ack, setAck] = useState(false);
   const [notes, setNotes] = useState('');
-  const [payment, setPayment] = useState({ amount: '', method: 'cash', reference: '' });
+  const [exceptionReason, setExceptionReason] = useState('');
+  const [payment, setPayment] = useState({
+    amount: draft.money.rentalDue ? String(draft.money.rentalDue) : '',
+    method: 'cash',
+    reference: '',
+  });
   const [deposit, setDeposit] = useState({
-    amount: String(r.pricing.depositTotal || ''),
+    amount: draft.money.depositDue ? String(draft.money.depositDue) : '',
     method: 'cash',
     reference: '',
   });
   const op = useOperation(onDone);
   const setUnit = (unitId, field) => (event) =>
     setUnits((all) => ({ ...all, [unitId]: { ...all[unitId], [field]: event.target.value } }));
+  const toggleEdit = (unitId) =>
+    setEditing((s) => {
+      const next = new Set(s);
+      if (next.has(unitId)) {
+        next.delete(unitId);
+        setUnits((all) => ({ ...all, [unitId]: initial[unitId] }));
+      } else next.add(unitId);
+      return next;
+    });
+  const digital = draft.acknowledgement?.current && editing.size === 0;
+  const unmet = draft.unmetRequirements ?? [];
+  const paysNow = (parseRupees(payment.amount) ?? 0) >= draft.money.rentalDue;
+  const depositsNow = (parseRupees(deposit.amount) ?? 0) >= draft.money.depositDue;
+  const stillUnmet = unmet.filter(
+    (k) => !(k === 'rentalPaid' && paysNow) && !(k === 'depositCollected' && depositsNow),
+  );
+  const canSubmit =
+    (digital || ack) && (stillUnmet.length === 0 || exceptionReason.trim().length >= 10);
 
   return (
     <Panel
       title="Checkout"
       id="checkout-heading"
-      description="Hand every unit to the customer in one step. The checkout time is recorded by the server."
+      description="Prefilled from preparation. Change a unit only if something differs — the checkout time is recorded by the server."
     >
       <form
         aria-label="Checkout"
@@ -90,16 +150,20 @@ export function CheckoutForm({ reservation, onDone, handover }) {
             operationsApi.checkout(
               r.id,
               {
-                units: r.allocations.map((a) => ({
-                  unit: a.unit.id,
-                  conditionGrade: units[a.unit.id].conditionGrade,
-                  conditionNotes: units[a.unit.id].conditionNotes.trim(),
-                  accessories: toList(units[a.unit.id].accessories),
-                })),
-                customerAcknowledged: ack,
+                // Only units that differ from the prepared state are sent (discrepancies).
+                units: draft.units
+                  .filter((u) => editing.has(u.unit))
+                  .map((u) => ({
+                    unit: u.unit,
+                    conditionGrade: units[u.unit].conditionGrade,
+                    conditionNotes: units[u.unit].conditionNotes.trim(),
+                    accessories: toList(units[u.unit].accessories),
+                  })),
+                customerAcknowledged: digital ? false : ack,
                 notes: notes.trim(),
                 payment: moneyBody(payment),
                 deposit: moneyBody(deposit),
+                ...(stillUnmet.length > 0 && { exception: { reason: exceptionReason.trim() } }),
                 ...(handover && { handover: handover.proof }),
               },
               op.key(),
@@ -107,73 +171,125 @@ export function CheckoutForm({ reservation, onDone, handover }) {
           );
         }}
       >
-        <p className="text-sm text-ink-soft">
-          Record the outgoing condition of every unit. Rental charge{' '}
-          <span className="font-medium text-ink tabular-nums">
-            {formatPKR(r.pricing.rentalSubtotal)}
-          </span>{' '}
-          · deposit due{' '}
-          <span className="font-medium text-ink tabular-nums">
-            {formatPKR(r.pricing.depositTotal)}
-          </span>{' '}
-          (refundable).
-        </p>
+        <dl className="grid gap-2 text-sm sm:grid-cols-3">
+          <div className="rounded-md bg-hover px-3 py-2">
+            <dt className="text-muted">Rental still due</dt>
+            <dd className="font-medium tabular-nums">{formatPKR(draft.money.rentalDue)}</dd>
+          </div>
+          <div className="rounded-md bg-hover px-3 py-2">
+            <dt className="text-muted">Deposit still due (refundable)</dt>
+            <dd className="font-medium tabular-nums">{formatPKR(draft.money.depositDue)}</dd>
+          </div>
+          <div className="rounded-md bg-hover px-3 py-2">
+            <dt className="text-muted">Already paid online</dt>
+            <dd className="font-medium tabular-nums">
+              {formatPKR(draft.onlinePayments.reduce((sum, p) => sum + p.amount, 0))}
+            </dd>
+          </div>
+        </dl>
         <div className="divide-y divide-line rounded-lg border border-line">
-          {r.allocations.map((a) => (
-            <fieldset
-              key={a.unit.id}
-              className="grid min-w-0 gap-3 px-3 py-3 sm:grid-cols-3 sm:px-4"
-            >
-              <legend className="float-left mb-1 w-full font-mono text-sm font-medium sm:col-span-3">
-                {a.unit.assetCode}
-                <span className="ml-2 font-sans font-normal text-muted">
-                  {r.items[a.itemIndex]?.equipment.name ?? ''}
+          {draft.units.map((u) => (
+            <fieldset key={u.unit} className="grid min-w-0 gap-3 px-3 py-3 sm:grid-cols-3 sm:px-4">
+              <legend className="float-left mb-1 flex w-full flex-wrap items-center justify-between gap-2 sm:col-span-3">
+                <span className="font-mono text-sm font-medium">
+                  {u.assetCode}
+                  <span className="ml-2 font-sans font-normal text-muted">{u.equipmentName}</span>
                 </span>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-ink-soft underline underline-offset-2"
+                  onClick={() => toggleEdit(u.unit)}
+                >
+                  {editing.has(u.unit) ? 'Keep as prepared' : 'Something differs'}
+                </button>
               </legend>
-              <SelectField
-                label={`Condition of ${a.unit.assetCode}`}
-                value={units[a.unit.id].conditionGrade}
-                onChange={setUnit(a.unit.id, 'conditionGrade')}
-                options={CONDITION_OPTIONS}
-              />
-              <TextField
-                label="Accessories handed over"
-                hint="Comma separated"
-                value={units[a.unit.id].accessories}
-                onChange={setUnit(a.unit.id, 'accessories')}
-              />
-              <TextField
-                label="Condition notes"
-                value={units[a.unit.id].conditionNotes}
-                onChange={setUnit(a.unit.id, 'conditionNotes')}
-              />
+              {editing.has(u.unit) ? (
+                <>
+                  <SelectField
+                    label={`Condition of ${u.assetCode}`}
+                    value={units[u.unit].conditionGrade}
+                    onChange={setUnit(u.unit, 'conditionGrade')}
+                    options={CONDITION_OPTIONS}
+                  />
+                  <TextField
+                    label="Accessories handed over"
+                    hint="Comma separated"
+                    value={units[u.unit].accessories}
+                    onChange={setUnit(u.unit, 'accessories')}
+                  />
+                  <TextField
+                    label="Condition notes"
+                    value={units[u.unit].conditionNotes}
+                    onChange={setUnit(u.unit, 'conditionNotes')}
+                  />
+                </>
+              ) : (
+                <p className="text-sm text-ink-soft sm:col-span-3">
+                  {CONDITION_OPTIONS.find((o) => o.value === u.conditionGrade)?.label ??
+                    u.conditionGrade}
+                  {u.accessories.length ? ` · ${u.accessories.join(', ')}` : ''}
+                  {u.conditionNotes ? ` · ${u.conditionNotes}` : ''}
+                </p>
+              )}
             </fieldset>
           ))}
         </div>
-        <MoneyFields legend="Payment" value={payment} onChange={setPayment} />
+        <MoneyFields
+          legend="Payment"
+          value={payment}
+          onChange={setPayment}
+          hint={draft.money.rentalDue ? `Rs ${draft.money.rentalDue} still due` : 'Nothing due'}
+        />
         <MoneyFields
           legend="Deposit"
           value={deposit}
           onChange={setDeposit}
-          hint="Refundable — not revenue"
+          hint={`Refundable — Rs ${draft.money.depositDue} still to collect`}
         />
+        {stillUnmet.length > 0 ? (
+          <div className="space-y-2 rounded-md bg-warning-soft px-3 py-2 text-[0.8125rem] text-warning-ink">
+            <p className="flex items-start gap-2">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <span>
+                Shop policy requires{' '}
+                {stillUnmet
+                  .map((k) => (k === 'rentalPaid' ? 'the rental paid' : 'the deposit collected'))
+                  .join(' and ')}{' '}
+                before handover. Collect it above, or record an authorised exception.
+              </span>
+            </p>
+            <TextField
+              label="Exception reason (audited)"
+              value={exceptionReason}
+              onChange={(e) => setExceptionReason(e.target.value)}
+            />
+          </div>
+        ) : null}
         <TextField
           label="Checkout notes"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-carbon"
-            checked={ack}
-            onChange={(e) => setAck(e.target.checked)}
-          />
-          The customer checked the equipment and accepts its recorded condition.
-        </label>
+        {digital ? (
+          <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-success-ink">
+            The customer reviewed and accepted the condition, accessories, terms and amounts on
+            their phone ({formatDateTime(draft.acknowledgement.at)}).
+          </p>
+        ) : (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-carbon"
+              checked={ack}
+              onChange={(e) => setAck(e.target.checked)}
+            />
+            The customer checked the equipment and accepts its recorded condition and the amounts
+            due.
+          </label>
+        )}
         <OperationError error={op.error} />
         <div className="flex justify-end">
-          <button type="submit" className={buttonClass('primary')} disabled={op.busy || !ack}>
+          <button type="submit" className={buttonClass('primary')} disabled={op.busy || !canSubmit}>
             {op.busy ? 'Checking out…' : 'Complete checkout'}
           </button>
         </div>

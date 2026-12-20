@@ -1,4 +1,5 @@
 import { op } from '../../../../utils/query.js';
+import { getLifecyclePolicy } from '../../../autopilot/policy.js';
 import { EquipmentUnit } from '../../../inventory/unit.model.js';
 import { unitProblem } from '../../../operations/common.js';
 import { Reservation } from '../../../reservations/reservation.model.js';
@@ -16,11 +17,18 @@ import {
 
 /**
  * Rental preparation — executed by the SAME transactional bulk operation as the manual
- * "Mark all as prepared" button (`rentals.prepareUnits`). Never marks a rental ready,
+ * "Mark all as prepared" button (`rentals.prepareUnits`). The last unit may mark it ready
+ * automatically (lifecycle policy `preparation.autoReady`); it is never
  * checked out or active.
  */
 
 const PREPARABLE = ['confirmed', 'preparing'];
+/** Lifecycle Phase 3: preparing the last unit marks the rental ready, per shop policy. */
+const autoReadyApplies = async () => {
+  const policy = await getLifecyclePolicy();
+  return !policy.paused && policy.preparation.autoReady;
+};
+
 const STATE_LABELS = {
   allocated: 'Not prepared',
   prepared: 'Prepared',
@@ -142,6 +150,7 @@ export const prepareUnitsKind = {
     }
     const unitIds = toPrepare.map((r) => r.unit);
     const startPreparation = doc.status === 'confirmed';
+    const autoReady = await autoReadyApplies();
     return {
       ready: {
         subject: `reservation:${doc._id}:preparation`,
@@ -194,7 +203,9 @@ export const prepareUnitsKind = {
               ? ['Preparation of the rental starts (status "Being prepared").']
               : []),
             'Only the listed eligible units are marked prepared; already prepared units stay unchanged.',
-            'The rental is NOT marked ready, handed over or started: do that on the rental page as usual.',
+            autoReady
+              ? 'When every unit is prepared, the rental is marked ready for pickup automatically (shop policy) and the customer is told. It is NOT handed over or started.'
+              : 'The rental is NOT marked ready, handed over or started: do that on the rental page as usual.',
           ],
           links: [reservationLink(doc)],
         },

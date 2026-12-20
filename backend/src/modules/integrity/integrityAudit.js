@@ -1,3 +1,4 @@
+import { COMPLETED_FINANCE_TYPES } from '../operations/settlementState.js';
 import { BusinessEvent, NotificationJob } from '../automation/automation.models.js';
 import { EquipmentUnit } from '../inventory/unit.model.js';
 import { LedgerEntry } from '../operations/ledger.model.js';
@@ -248,26 +249,35 @@ export async function runIntegrityAudit({ now = new Date() } = {}) {
     }
     if (r.status !== 'completed') continue;
     const summary = summarizeLedger(list, r);
-    if (summary.depositHeld !== 0) {
+    const recorded = r.completion?.financialStatus;
+    // Phase 7: a completed rental may legitimately owe the customer a refund (tracked by a
+    // refund task) while `refund_due`; only a mismatch with the ledger is inconsistent.
+    if (summary.depositHeld !== 0 && recorded !== 'refund_due') {
       add('completed_with_deposit_held', 'inconsistency', {
         reservation: r.reference,
         depositHeld: summary.depositHeld,
       });
     }
-    if (summary.balance < 0) {
+    if (summary.balance < 0 && recorded !== 'refund_due') {
       add('completed_with_overpayment', 'inconsistency', {
         reservation: r.reference,
         balance: summary.balance,
       });
     }
-    const recorded = r.completion?.financialStatus;
     if (recorded === 'settled' && summary.balance > 0) {
       add('completed_settled_but_owing', 'inconsistency', {
         reservation: r.reference,
         balance: summary.balance,
       });
     }
-    const after = list.filter((e) => r.completion?.at && e.createdAt > r.completion.at);
+    // Settlement after completion (payments, refunds, credits, deposit settlement) is
+    // allowed; charges posted after completion are not.
+    const after = list.filter(
+      (e) =>
+        r.completion?.at &&
+        e.createdAt > r.completion.at &&
+        !COMPLETED_FINANCE_TYPES.includes(e.type),
+    );
     if (after.length > 0) {
       add('ledger_after_completion', 'inconsistency', {
         reservation: r.reference,
@@ -279,7 +289,7 @@ export async function runIntegrityAudit({ now = new Date() } = {}) {
   // ---- 6. terminal and lifecycle states ---------------------------------------------------------
   for (const r of reservations) {
     const allocations = r.allocations ?? [];
-    if (r.status === 'completed' && allocations.some((a) => a.state !== 'inspected')) {
+    if (r.status === 'completed' && allocations.some((a) => !['inspected', 'lost'].includes(a.state))) {
       add('completed_with_uninspected_units', 'inconsistency', { reservation: r.reference });
     }
     if (
