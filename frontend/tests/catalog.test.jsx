@@ -121,7 +121,7 @@ describe('public catalogue', () => {
     fireEvent.change(priceSlider, { target: { value: '7000' } });
     await waitFor(() => expect(last().maxPrice).toBe('7000'));
 
-    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'price-asc' } });
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'price-asc' } });
     await waitFor(() => expect(last().sort).toBe('price-asc'));
 
     fireEvent.click(screen.getByRole('button', { name: 'List view' }));

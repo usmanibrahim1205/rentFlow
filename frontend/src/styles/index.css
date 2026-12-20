@@ -99,6 +99,10 @@
   --color-sf-lime-soft: #dde3d4; /* active nav, active category, user messages */
   --color-sf-lime-wash: #f0f2ea; /* assistant intro panel */
   --color-sf-card: #ffffff; /* catalogue cards (surface) */
+  --color-sf-chat: #f5f7f2; /* conversation canvas in customer messages */
+  --color-sf-sage-rim: #d2dfb3; /* home assistant: rim of the sage swoosh */
+  --color-sf-sage-swoosh: #a8bd91; /* home assistant: sage swoosh fill */
+  --color-sf-sage-underline: #a9c94a; /* home assistant: hand-drawn heading underline */
 
   /* ── Roles: brand and primary action (Batch G) ────────────────────
      One identity everywhere: Forest Green is the only primary action colour

@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { callsTo, customerUser, mockApi, vendorUser } from './mockApi.js';
 import { renderApp } from './renderApp.jsx';
 import { CART_ITEM, customerReservation, makeQuote, PERIOD, seedCart } from './rentalFixtures.js';
@@ -243,12 +243,23 @@ describe('catalogue', () => {
       },
       'GET /catalog/equipment': list([equipmentSummary()]),
     });
+    // The filter drawer only opens on phone and tablet widths.
+    const desktopMatchMedia = window.matchMedia;
+    window.matchMedia = (query) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    onTestFinished(() => {
+      window.matchMedia = desktopMatchMedia;
+    });
     const { router } = renderApp('/equipment');
 
-    expect(await screen.findByText('1 item')).toBeTruthy();
+    expect(await screen.findByText('1 item found')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
     const drawer = screen.getByRole('dialog', { name: 'Filters' });
-    fireEvent.click(await within(drawer).findByRole('link', { name: /^Lighting/ }));
+    fireEvent.click(await within(drawer).findByRole('checkbox', { name: /^Lighting/ }));
     await waitFor(() => expect(router.state.location.searchStr).toBe('?category=lighting'));
     const last = callsTo(fetchMock, 'GET /catalog/equipment').at(-1)[0];
     expect(String(last)).toMatch(/category=lighting/);
@@ -354,7 +365,7 @@ describe('package catalogue', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
     expect(nav.getByRole('link', { name: 'Packages' }).getAttribute('aria-current')).toBe('page');
 
-    fireEvent.change(results.getByLabelText('Sort packages'), { target: { value: 'price-asc' } });
+    fireEvent.change(results.getByLabelText('Sort by'), { target: { value: 'price-asc' } });
     await waitFor(() =>
       expect(results.getAllByRole('heading', { name: /kit$/ })[0].textContent).toBe('Lighting kit'),
     );
