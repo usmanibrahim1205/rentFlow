@@ -1,37 +1,47 @@
-# RentFlow API on the Azure VM "rentflow-server" — Batch F. PREPARED, NOT DEPLOYED.
+# RentFlow API on the Azure VM "rentflow-server". Mirrors the live file at
+# /srv/rentflow/config/app/compose.rentflow.yml (secrets stay in rentflow.azure.env there).
 #
-# Only the RentFlow API lives here. PostgreSQL, n8n, WAHA and Caddy already run from the
-# existing infrastructure Compose project (/srv/rentflow/config/infra/compose.yml) and are NOT
-# duplicated. The database is MongoDB Atlas (no MongoDB container). The frontend is on
-# Cloudflare Pages (no frontend in this image's runtime path).
+# Only the RentFlow API lives here. PostgreSQL, n8n, WAHA and Caddy run from the infrastructure
+# Compose project (/srv/rentflow/config/infra/compose.yml). The database is MongoDB Atlas. The
+# website is on Cloudflare Pages, so the image is API only (deploy/azure/Dockerfile).
 #
-#   docker compose -f deploy/azure/compose.rentflow.yml --env-file deploy/azure/compose.env up -d
+# Release from a commit on main (see docs/DEPLOYMENT-GUIDE.md, "Release source"):
+#   docker build -f deploy/azure/Dockerfile -t rentflow:api-<full-sha> <source of that commit>
+#   set `image:` below to that tag, then
+#   docker compose -f /srv/rentflow/config/app/compose.rentflow.yml up -d --no-deps rentflow
 #
-# Network: the API joins the infrastructure network so that Caddy proxies
-# https://api.rentflow.software → rentflow:5000 and n8n calls http://rentflow:5000. It also
-# publishes 5000 on the host loopback only (for health checks over SSH). Nothing is public
-# except through Caddy.
+# Networks: `edge` lets Caddy proxy https://api.rentflow.software → rentflow:5000; on
+# `automation` n8n reaches the API as http://rentflow-api:5000. Port 5000 is published on the
+# host loopback only (health checks over SSH). Nothing is public except through Caddy.
 name: rentflow-app
 
 services:
   rentflow:
+    image: rentflow:${RENTFLOW_IMAGE_TAG:?set RENTFLOW_IMAGE_TAG (e.g. api-<full git sha>)}
     build:
       context: ../..
-      dockerfile: deploy/Dockerfile
-    image: rentflow:${RENTFLOW_IMAGE_TAG:?set RENTFLOW_IMAGE_TAG (e.g. the git sha)}
+      dockerfile: deploy/azure/Dockerfile
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: '3'
     env_file: ./rentflow.azure.env
     environment:
       - PORT=5000
+      # Persistent, private: catalogue images and protected evidence. The image runs as user
+      # `node` (uid 1000) with a read-only root: create the host folder first with
+      # `sudo install -d -o 1000 -g 1000 -m 750 /srv/rentflow/data/uploads`.
       - UPLOAD_DIR=/data/uploads
     ports:
       - '127.0.0.1:5000:5000'
     volumes:
-      # Persistent, private: catalogue images and protected evidence. Back up (docs/BATCH-F-REPORT.md §14).
-      # The image runs as user `node` (uid 1000) with a read-only root: create the host folder first
-      # with `sudo install -d -o 1000 -g 1000 -m 750 /srv/rentflow/data/uploads`.
       - /srv/rentflow/data/uploads:/data/uploads
-    networks: [infra]
+    networks:
+      edge: {}
+      automation:
+        aliases: [rentflow-api]
     healthcheck:
       test:
         [
@@ -50,8 +60,9 @@ services:
     security_opt: ['no-new-privileges:true']
 
 networks:
-  infra:
-    # The network of the existing infrastructure project. Confirm its real name on the VM
-    # (`docker network ls`) and set INFRA_NETWORK in compose.env.
+  edge:
     external: true
-    name: ${INFRA_NETWORK:?set INFRA_NETWORK to the infrastructure network name}
+    name: rentflow-infra_edge
+  automation:
+    external: true
+    name: rentflow-infra_automation
