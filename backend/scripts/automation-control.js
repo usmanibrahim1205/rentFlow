@@ -10,6 +10,9 @@
  *   npm run automation:control -w backend -- allow <email|whatsapp> <customer email>
  *   npm run automation:control -w backend -- disallow <email|whatsapp> <customer email>
  *   npm run automation:control -w backend -- quiet <on|off> [--start 21:00 --end 09:00]
+ *   npm run automation:control -w backend -- limits <email|whatsapp> [--routine N] [--essential N]
+ *   npm run automation:control -w backend -- quiet-exception <customer email> --minutes N --max N [--reason "text"]
+ *   npm run automation:control -w backend -- quiet-exception clear
  *
  * Only the safe stop (pause / resume a channel or all delivery) is also offered in the
  * vendor portal (Automation → Health and controls). Ownership, routing, channel switches,
@@ -21,7 +24,9 @@ import { parseArgs } from 'node:util';
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import { loadEnv } from '../src/config/env.js';
 import {
+  clearQuietHoursException,
   controlView,
+  setQuietHoursException,
   getDeliveryControl,
   setEventRouting,
   transferDeliveryOwner,
@@ -42,6 +47,10 @@ const { values, positionals } = parseArgs({
     reason: { type: 'string' },
     start: { type: 'string' },
     end: { type: 'string' },
+    routine: { type: 'string' },
+    essential: { type: 'string' },
+    minutes: { type: 'string' },
+    max: { type: 'string' },
   },
 });
 const [command, ...args] = positionals;
@@ -54,9 +63,21 @@ try {
   fail(error.message);
 }
 
+const intArg = (value, name) => {
+  if (value === undefined) return undefined;
+  const n = Number(value);
+  if (!Number.isInteger(n)) fail(`${name} must be a whole number`);
+  return n;
+};
+
 async function summary() {
   const control = await getDeliveryControl(env);
   const view = await controlView(control);
+  const e = control.quietHoursException;
+  view.quietHoursException =
+    e?.recipient && e.until && new Date(e.until) > new Date()
+      ? { active: true, until: e.until, remaining: e.remaining ?? 0, reason: e.reason ?? null }
+      : { active: false };
   for (const channel of CHANNELS) {
     view.channels[channel].allowlisted = control.channels?.[channel]?.allowlist?.length ?? 0;
   }
@@ -138,6 +159,39 @@ async function run() {
         { env, by },
       );
       break;
+    case 'limits': {
+      const channel = channelArg(args[0]);
+      const limits = {
+        ...(values.routine !== undefined && { perDay: intArg(values.routine, '--routine') }),
+        ...(values.essential !== undefined && {
+          essentialPerDay: intArg(values.essential, '--essential'),
+        }),
+      };
+      if (!Object.keys(limits).length) fail('give --routine and/or --essential');
+      await updateDeliveryControl({ recipientLimits: { [channel]: limits } }, { env, by });
+      break;
+    }
+    case 'quiet-exception': {
+      if (args[0] === 'clear') {
+        await clearQuietHoursException({ env, by });
+        break;
+      }
+      const user = await User.findOne(
+        { email: String(args[0] ?? '').toLowerCase(), role: 'customer' },
+        { _id: 1 },
+      );
+      if (!user) fail('no customer account with that email');
+      await setQuietHoursException(
+        {
+          recipient: String(user._id),
+          minutes: intArg(values.minutes, '--minutes'),
+          maxMessages: intArg(values.max, '--max'),
+          reason: values.reason,
+        },
+        { env, by },
+      );
+      break;
+    }
     default:
       fail(`unknown command ${command}`);
   }

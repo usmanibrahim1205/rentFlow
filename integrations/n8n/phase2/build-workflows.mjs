@@ -1282,7 +1282,11 @@ function s5() {
       // Batch F: a Flo reply follows the conversational policy (no quiet hours); RentFlow's
       // checkpoint re-decides either way. Older RentFlow versions have no `conversation` view.
       const wa = job.conversation === true && channel.conversation ? channel.conversation : channel;
-      if (!wa.deliverable) {
+      // A one-off operator exception for this one message's recipient (RentFlow marks the
+      // claim): quiet hours alone do not stop it here; the checkpoint re-decides.
+      const excepted =
+        job.quietHoursException === true && wa === channel && wa.blockedReason === 'QUIET_HOURS';
+      if (!wa.deliverable && !excepted) {
         const until = wa === channel ? res.data.config.quietHours.endsAt : null;
         const retryAfterMs = until
           ? Math.max(60000, new Date(until).getTime() - Date.now())
@@ -2108,11 +2112,24 @@ function w7() {
   const snapshot = code(
     'Health snapshots',
     function () {
+      // A probe that fails outright (timeout, connection refused) emits on its ERROR output;
+      // read either output, so one unreachable provider is reported instead of failing the run.
+      const probeJson = (name) => {
+        for (const branch of [0, 1]) {
+          try {
+            const item = $(name).first(branch);
+            if (item && item.json) return item.json;
+          } catch {
+            // no item on this output
+          }
+        }
+        return {};
+      };
       const s = $('Settings').first().json;
       const target = $('WAHA target').first().json;
-      const brevo = $('Brevo account').first().json;
+      const brevo = probeJson('Brevo account');
       // Not executed when the WAHA endpoint is outside what the mode allows.
-      const waha = target.ok ? $('WAHA session').first().json : null;
+      const waha = target.ok ? probeJson('WAHA session') : null;
       // E-mail health follows the e-mail mode (Phase 4); WhatsApp follows whatsapp_provider_mode.
       const b = brevoHealth({
         status: Number(brevo.statusCode || 0),

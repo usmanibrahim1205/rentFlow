@@ -86,9 +86,27 @@ const controlSchema = new mongoose.Schema(
         maxPerDay: { type: Number, default: 250, min: 1, max: 10_000 },
       },
     },
+    // Rolling 24 hours per recipient (priority.js): `perDay` holds routine messages only;
+    // essential transactional messages have their own, higher abuse cap.
     recipientLimits: {
-      email: { perDay: { type: Number, default: 10, min: 1, max: 100 } },
-      whatsapp: { perDay: { type: Number, default: 5, min: 1, max: 50 } },
+      email: {
+        perDay: { type: Number, default: 25, min: 1, max: 100 },
+        essentialPerDay: { type: Number, default: 60, min: 1, max: 200 },
+      },
+      whatsapp: {
+        perDay: { type: Number, default: 10, min: 1, max: 50 },
+        essentialPerDay: { type: Number, default: 30, min: 1, max: 100 },
+      },
+    },
+    // A one-off, operator-set window in which proactive WhatsApp messages to ONE account may
+    // be sent during quiet hours (a delivery test on the operator's own account). Bounded in
+    // time and count; never applies to other recipients, security codes or the global setting.
+    quietHoursException: {
+      recipient: { type: ObjectId, ref: 'User', default: null },
+      until: { type: Date, default: null },
+      maxMessages: { type: Number, default: 0, min: 0, max: 10 },
+      remaining: { type: Number, default: 0, min: 0, max: 10 },
+      reason: { type: String, default: null, maxlength: 200 },
     },
     handoff: {
       claimSeconds: { type: Number, default: 120, min: 30, max: 900 },

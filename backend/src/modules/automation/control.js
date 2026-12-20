@@ -226,8 +226,18 @@ export const controlPatchSchema = z.strictObject({
     .optional(),
   recipientLimits: z
     .strictObject({
-      email: z.strictObject({ perDay: z.number().int().min(1).max(100) }),
-      whatsapp: z.strictObject({ perDay: z.number().int().min(1).max(50) }),
+      email: z
+        .strictObject({
+          perDay: z.number().int().min(1).max(100),
+          essentialPerDay: z.number().int().min(1).max(200),
+        })
+        .partial(),
+      whatsapp: z
+        .strictObject({
+          perDay: z.number().int().min(1).max(50),
+          essentialPerDay: z.number().int().min(1).max(100),
+        })
+        .partial(),
     })
     .partial()
     .optional(),
@@ -287,6 +297,100 @@ export async function updateDeliveryControl(patch, { env, by = 'system', now = n
   ).lean();
   if (!updated) throw new ApiError(409, 'CONTROL_CHANGED', 'The delivery control changed; retry');
   return updated;
+}
+
+// ---- one-off quiet-hours exception (operator delivery test) ----------------------------------
+
+export const QUIET_EXCEPTION_MAX_MINUTES = 60;
+export const QUIET_EXCEPTION_MAX_MESSAGES = 10;
+
+/** The active exception, or null: one recipient, a short window, a small message budget. */
+export function activeQuietHoursException(control, now = new Date()) {
+  const e = control?.quietHoursException;
+  if (!e?.recipient || !e.until || new Date(e.until) <= now) return null;
+  if (!((e.remaining ?? 0) > 0)) return null;
+  return e;
+}
+
+export const quietHoursExceptionApplies = (control, job, now = new Date()) => {
+  if (job?.origin !== 'dispatch' || job.channel !== 'whatsapp') return false;
+  const e = activeQuietHoursException(control, now);
+  return Boolean(e && String(e.recipient) === String(job.recipient));
+};
+
+async function writeException(value, change, { env, by, now }) {
+  const current = await getDeliveryControl(env);
+  const updated = await AutomationControl.findOneAndUpdate(
+    { _id: CONTROL_ID, version: current.version },
+    {
+      $set: { quietHoursException: value },
+      $inc: { version: 1 },
+      $push: {
+        history: { $each: [historyEntry(current.version + 1, change, by, now)], $slice: -50 },
+      },
+    },
+    { returnDocument: 'after', runValidators: true },
+  ).lean();
+  if (!updated) throw new ApiError(409, 'CONTROL_CHANGED', 'The delivery control changed; retry');
+  return updated;
+}
+
+/**
+ * Allows proactive WhatsApp messages to ONE account during quiet hours, for at most
+ * QUIET_EXCEPTION_MAX_MINUTES and QUIET_EXCEPTION_MAX_MESSAGES. Global quiet hours are not
+ * changed; account-security codes and every other recipient stay held. Operator CLI only.
+ */
+export async function setQuietHoursException(
+  { recipient, minutes, maxMessages, reason },
+  { env, by = 'system', now = new Date() } = {},
+) {
+  if (!/^[a-f\d]{24}$/i.test(String(recipient ?? ''))) {
+    throw new ApiError(422, 'INVALID_RECIPIENT', 'A user id is required');
+  }
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > QUIET_EXCEPTION_MAX_MINUTES) {
+    throw new ApiError(422, 'INVALID_WINDOW', `1–${QUIET_EXCEPTION_MAX_MINUTES} minutes`);
+  }
+  if (
+    !Number.isInteger(maxMessages) ||
+    maxMessages < 1 ||
+    maxMessages > QUIET_EXCEPTION_MAX_MESSAGES
+  ) {
+    throw new ApiError(422, 'INVALID_BUDGET', `1–${QUIET_EXCEPTION_MAX_MESSAGES} messages`);
+  }
+  const value = {
+    recipient,
+    until: new Date(now.getTime() + minutes * 60_000),
+    maxMessages,
+    remaining: maxMessages,
+    reason: String(reason ?? '').slice(0, 200) || null,
+  };
+  return writeException(
+    value,
+    `quietHoursException set (${minutes} min, ${maxMessages} messages, one recipient)`,
+    { env, by, now },
+  );
+}
+
+export function clearQuietHoursException({ env, by = 'system', now = new Date() } = {}) {
+  return writeException(
+    { recipient: null, until: null, maxMessages: 0, remaining: 0, reason: null },
+    'quietHoursException cleared',
+    { env, by, now },
+  );
+}
+
+/** Atomically takes one message from the exception's budget; false when none is left. */
+export async function useQuietHoursException(job, now = new Date()) {
+  const updated = await AutomationControl.updateOne(
+    {
+      _id: CONTROL_ID,
+      'quietHoursException.recipient': job.recipient,
+      'quietHoursException.until': op({ $gt: now }),
+      'quietHoursException.remaining': op({ $gt: 0 }),
+    },
+    { $inc: { 'quietHoursException.remaining': -1 } },
+  );
+  return updated.modifiedCount === 1;
 }
 
 /** Latest provider snapshot per channel, or null when missing or stale. */
@@ -385,8 +489,14 @@ export async function controlView(control, now = new Date()) {
       },
     },
     recipientLimits: {
-      email: { perDay: control.recipientLimits?.email?.perDay },
-      whatsapp: { perDay: control.recipientLimits?.whatsapp?.perDay },
+      email: {
+        perDay: control.recipientLimits?.email?.perDay,
+        essentialPerDay: control.recipientLimits?.email?.essentialPerDay,
+      },
+      whatsapp: {
+        perDay: control.recipientLimits?.whatsapp?.perDay,
+        essentialPerDay: control.recipientLimits?.whatsapp?.essentialPerDay,
+      },
     },
     handoff: {
       claimSeconds: control.handoff?.claimSeconds,
