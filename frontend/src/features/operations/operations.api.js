@@ -22,6 +22,19 @@ export const operationsApi = {
   prepareAll: (id) => api.post(`${r(id)}/preparation/prepare-all`, {}),
   markReady: (id) => api.post(`${r(id)}/preparation/ready`, {}),
   checkout: (id, body, key) => api.post(`${r(id)}/checkout`, body, withKey(key)),
+  checkoutDraft: (id, options) => api.get(`${r(id)}/checkout-draft`, options),
+  inspectionDraft: (id, unitId, options) =>
+    api.get(`${r(id)}/units/${unitId}/inspection-draft`, options),
+  inspectUnchanged: (id, body) => api.post(`${r(id)}/inspections/unchanged`, body),
+  declareLoss: (id, unitId, body, key) => api.post(`${r(id)}/units/${unitId}/loss`, body, withKey(key)),
+  recoverLoss: (id, unitId, body) => api.post(`${r(id)}/units/${unitId}/loss/recover`, body),
+  exceptions: (options) => api.get('/vendor/exceptions', options),
+  refunds: (status, options) => api.get('/vendor/refunds', { ...options, query: { status } }),
+  refund: (id, options) => api.get(`/vendor/refunds/${id}`, options),
+  recordRefundTransfer: (id, body) => api.post(`/vendor/refunds/${id}/transfer`, body),
+  lifecyclePolicy: (options) => api.get('/vendor/automation/lifecycle-policy', options),
+  updateLifecyclePolicy: (body) => api.put('/vendor/automation/lifecycle-policy', body),
+  runLifecycle: () => api.post('/vendor/automation/lifecycle/run', {}),
   recordReturn: (id, body, key) => api.post(`${r(id)}/returns`, body, withKey(key)),
   inspect: (id, unitId, body) => api.post(`${r(id)}/units/${unitId}/inspection`, body),
   decideCharges: (id, inspectionId, body) =>
@@ -82,6 +95,21 @@ export const customerOperationsApi = {
   documents: (reference, options) => api.get(`${c(reference)}/documents`, options),
   documentUrl: (reference, number) =>
     apiUrl(`${c(reference)}/documents/${encodeURIComponent(number)}/pdf`),
+  // Phase 2: online payment of what is still owed (deposit, charges, extension, balance).
+  payments: (reference, options) => api.get(`${c(reference)}/payments`, options),
+  startPayment: (reference, include) =>
+    api.post(`${c(reference)}/payments`, include ? { include } : {}),
+  cancelPayment: (reference) => api.post(`${c(reference)}/payments/cancel`, {}),
+  uploadPaymentReceipt: (reference, file, { onProgress, signal } = {}) =>
+    api.uploadWithProgress(`${c(reference)}/payments/receipts`, file, {
+      field: 'receipt',
+      onProgress,
+      signal,
+    }),
+  // Phase 4: digital pickup acknowledgement.
+  handoverReview: (reference, options) => api.get(`${c(reference)}/handover-review`, options),
+  acknowledgeHandover: (reference, snapshotHash) =>
+    api.post(`${c(reference)}/handover-review/acknowledge`, { snapshotHash, accept: true }),
 };
 
 export const newKey = () => crypto.randomUUID();

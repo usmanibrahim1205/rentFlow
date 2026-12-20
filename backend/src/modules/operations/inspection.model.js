@@ -55,7 +55,22 @@ const inspectionSchema = new mongoose.Schema(
       decidedBy: { type: ObjectId, ref: 'User', default: null },
       decidedAt: { type: Date, default: null },
       reason: { type: String, default: '' },
+      // 'policy': missing accessories charged automatically at the shop's approved
+      // replacement prices (no damage, no customer-reported issue); otherwise staff.
+      decidedVia: { type: String, enum: ['vendor', 'policy', null], default: null },
+      calculation: { type: mongoose.Schema.Types.Mixed, default: null },
     },
+    // Phase 6: the staff member's explicit confirmations (never inferred, never AI).
+    confirmations: {
+      condition: { type: Boolean, default: false },
+      functional: { type: Boolean, default: false },
+      safe: { type: Boolean, default: false },
+    },
+    // Streamlined path: unchanged equipment confirmed in a bulk action.
+    streamlined: { type: Boolean, default: false },
+    // The AI analysis whose reviewed findings populated this form, if any (advisory).
+    aiAnalysis: { type: ObjectId, default: null },
+    aiFindingsApplied: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

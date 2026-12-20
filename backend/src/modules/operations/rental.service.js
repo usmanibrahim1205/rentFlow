@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
@@ -23,21 +24,31 @@ import {
   effectiveStatus,
   ensureAllocations,
   setStatus,
+  SETTLED_ALLOCATION_STATES,
   syncRentalStatus,
 } from './lifecycle.js';
 import { consumeInTx as consumeHandover } from './handover.service.js';
+import { checkoutDraft, liveMoney } from './handoverDraft.js';
+import { streamlinedCandidates } from './inspectionAssist.js';
 import { openMaintenanceInTx } from './maintenance.service.js';
 import { getOperationalSettings } from './settings.model.js';
+import { getLifecyclePolicy } from '../autopilot/policy.js';
+import { financialStatusFor } from './settlementState.js';
 import { reservationEvent } from '../automation/events.js';
 
 /** Units may be handed over at most this long before the booked start. */
 export const EARLY_PICKUP_MS = 2 * 60 * 60 * 1000;
 
+/** Status-history context. `vendor` null = the lifecycle automation (system). */
 const vendorCtx = (vendor, now, reason = '') => ({
-  actorType: 'vendor',
-  actor: vendor._id,
+  actorType: vendor ? 'vendor' : 'system',
+  actor: vendor?._id ?? null,
   reason,
   now,
+});
+const eventActor = (vendor) => ({
+  actorType: vendor ? 'vendor' : 'system',
+  actor: vendor?._id ?? null,
 });
 
 const wrongStatus = (doc, action, now = new Date()) =>
@@ -80,6 +91,173 @@ async function refreshFlagsSourcedFrom(doc, { now, session }) {
   }
 }
 
+/**
+ * Everything that still prevents operational completion, as `{ code, message }`
+ * (the same checks staff and the automation use). `BALANCE_OUTSTANDING` is reported
+ * separately: it never blocks completion, it decides `financialStatus`.
+ */
+export async function completionState(doc, session) {
+  const blockers = [];
+  const add = (code, message) => blockers.push({ code, message });
+  const pending = (doc.allocations ?? []).filter((a) => !SETTLED_ALLOCATION_STATES.has(a.state));
+  if (pending.length > 0) {
+    add('INSPECTION_PENDING', `${pending.length} unit(s) still need inspection`);
+  }
+  if ((doc.allocations ?? []).some((a) => !a.lateFee?.finalizedAt)) {
+    add('LATE_FEES_NOT_FINAL', 'Late fees are not finalised');
+  }
+  const inspections = await Inspection.find({ reservation: doc._id }).session(session);
+  if (inspections.some((i) => needsChargeDecision(i) && !i.chargeDecision?.decision)) {
+    add(
+      'CHARGE_DECISION_PENDING',
+      'Decide whether to charge for the damage or missing items found at inspection',
+    );
+  }
+  const summary = await financialSummary(doc, session);
+  if (summary.depositHeld > 0) {
+    add(
+      'DEPOSIT_UNSETTLED',
+      `Rs ${summary.depositHeld} of deposit is still held. Deduct or refund it first.`,
+    );
+  }
+  if (summary.balance < 0) {
+    add(
+      'REFUND_DUE',
+      `The customer has overpaid by Rs ${-summary.balance}. Record the refund first.`,
+    );
+  }
+  if (summary.balance > 0) {
+    add('BALANCE_OUTSTANDING', `Rs ${summary.balance} is unpaid`);
+  }
+  return { blockers, summary, inspections };
+}
+
+/** awaiting_inspection → completed inside the caller's transaction (no save). */
+export async function completeInTx(session, doc, summary, { actorType, actor = null, note, now }) {
+  setStatus(doc, 'completed', { actorType, actor, reason: note || 'Rental completed', now });
+  doc.completion = {
+    at: now,
+    by: actor,
+    financialStatus: financialStatusFor(summary),
+    note,
+    settledAt: financialStatusFor(summary) === 'settled' ? now : null,
+    actorType,
+  };
+  await reservationEvent(session, 'rental.completed', doc, {
+    actorType,
+    actor,
+    data: { outstanding: Math.max(0, summary.balance) },
+  });
+}
+
+const REPLACEABLE_STATUSES = ['confirmed', 'preparing', 'ready_for_pickup'];
+
+/**
+ * Moves one allocation to another unit of the same equipment inside the caller's
+ * transaction: the new unit is re-checked (in service, on the shelf or due back in time,
+ * free for the whole period including the turnaround buffer), both units are touched so
+ * concurrent bookings conflict, the change is recorded in the allocation history, the
+ * preparation checks of that allocation are reset, and a ready reservation goes back to
+ * preparing. `vendor` null = the automation substituted a genuinely equivalent unit.
+ */
+export async function reassignInTx(session, doc, allocation, newUnitId, { vendor, reason, now }) {
+  if (!REPLACEABLE_STATUSES.includes(doc.status)) {
+    throw new ApiError(409, 'INVALID_STATUS_TRANSITION', 'This reservation cannot change units');
+  }
+  if (doc.allocatedUnits.some((u) => String(u) === String(newUnitId))) {
+    throw new ApiError(409, 'UNIT_ALREADY_ALLOCATED', 'That unit is already in this reservation');
+  }
+  const target = await EquipmentUnit.findById(newUnitId).session(session);
+  if (!target || String(target.equipment) !== String(allocation.equipment)) {
+    throw ApiError.validation([
+      { location: 'body', path: 'unit', message: 'Choose a unit of the same equipment' },
+    ]);
+  }
+  const free = await freeUnits({
+    equipmentId: allocation.equipment,
+    startAt: doc.startAt > now ? doc.startAt : now,
+    endAt: doc.endAt,
+    now,
+    session,
+    bufferMs: await bufferMs(session),
+    excludeReservationId: doc._id,
+  });
+  if (!free.some((u) => String(u._id) === String(target._id))) {
+    throw new ApiError(
+      409,
+      'UNIT_UNAVAILABLE',
+      `Unit ${target.assetCode} is not free for this rental period`,
+    );
+  }
+  await bumpUnits([allocation.unit, target._id], session);
+
+  const fromUnit = allocation.unit;
+  const fromAssetCode = allocation.assetCode;
+  allocation.unit = target._id;
+  allocation.assetCode = target.assetCode;
+  allocation.state = 'allocated';
+  allocation.preparedAt = null;
+  allocation.preparedBy = null;
+  allocation.preparationNotes = '';
+  allocation.accessoriesVerified = [];
+  allocation.evidence = (allocation.evidence ?? []).filter((e) => e.stage !== 'checkout');
+  const item = doc.items[allocation.itemIndex];
+  const position = item.units.findIndex((u) => String(u) === String(fromUnit));
+  if (position >= 0) {
+    item.units.set(position, target._id);
+    item.unitAssetCodes.set(position, target.assetCode);
+  }
+  doc.allocatedUnits = doc.allocatedUnits.map((u) =>
+    String(u) === String(fromUnit) ? target._id : u,
+  );
+  doc.allocationHistory.push({
+    allocation: allocation._id,
+    fromUnit,
+    fromAssetCode,
+    toUnit: target._id,
+    toAssetCode: target.assetCode,
+    reason,
+    by: vendor?._id ?? null,
+    actorType: vendor ? 'vendor' : 'system',
+    at: now,
+  });
+  if (doc.status === 'ready_for_pickup') {
+    setStatus(doc, 'preparing', vendorCtx(vendor, now, 'Unit replaced — prepare the new unit'));
+    doc.preparation.readyAt = null;
+    doc.preparation.readyBy = null;
+  }
+  // A customer acknowledgement of the old unit no longer matches the handover snapshot.
+  await refreshAttention(doc, { now, session, bufferMs: await bufferMs(session) });
+  await reservationEvent(session, 'reservation.reassigned', doc, {
+    ...eventActor(vendor),
+    data: { equipment: [String(allocation.equipment)], automatic: !vendor },
+  });
+  return target;
+}
+
+/** Links a reviewed AI analysis of THIS allocation (advisory record only). */
+async function aiLink(analysisId, allocation, session) {
+  if (!analysisId) return {};
+  const Analysis = mongoose.models.InspectionAnalysis;
+  const analysis = Analysis
+    ? await Analysis.findOne(
+        { _id: toId(analysisId), allocation: allocation._id, status: 'completed' },
+        { findings: 1 },
+      )
+        .session(session)
+        .lean()
+    : null;
+  if (!analysis) {
+    throw ApiError.validation([
+      { location: 'body', path: 'aiAnalysis', message: 'Analysis not found for this unit' },
+    ]);
+  }
+  const applied = (analysis.findings ?? []).filter((f) =>
+    ['accepted', 'edited'].includes(f.review?.decision),
+  ).length;
+  return { aiAnalysis: analysis._id, aiFindingsApplied: applied };
+}
+
 export function createRentalService() {
   const byId = (id) => ({ _id: toId(id) });
 
@@ -93,15 +271,75 @@ export function createRentalService() {
     }
     ensureAllocations(doc);
     await ensurePolicy(doc, session, now);
-    setStatus(doc, 'preparing', vendorCtx(vendor, now, 'Preparation started'));
+    setStatus(
+      doc,
+      'preparing',
+      vendorCtx(vendor, now, vendor ? 'Preparation started' : 'Preparation started automatically'),
+    );
     doc.preparation.startedAt = now;
-    doc.preparation.startedBy = vendor._id;
+    doc.preparation.startedBy = vendor?._id ?? null;
+    if (!doc.automation) doc.automation = {};
+    doc.automation.preparationStartedBy = vendor ? 'vendor' : 'system';
     await bumpUnits(doc.allocatedUnits, session);
-    await reservationEvent(session, 'rental.preparing', doc, {
-      actorType: 'vendor',
-      actor: vendor._id,
-      data: {},
-    });
+    await reservationEvent(session, 'rental.preparing', doc, { ...eventActor(vendor), data: {} });
+  }
+
+  /**
+   * preparing → ready_for_pickup inside the caller's transaction. Every unit must be
+   * physically prepared (recorded by staff) and still in service and on the shelf.
+   * `vendor` null = the automation (Phase 3) once those facts hold; it never prepares.
+   */
+  async function markReadyInTx(doc, vendor, session, now) {
+    if (doc.status !== 'preparing') throw wrongStatus(doc, 'mark ready', now);
+    ensureAllocations(doc);
+    const unprepared = doc.allocations.filter((a) => a.state !== 'prepared');
+    if (unprepared.length > 0) {
+      throw new ApiError(
+        409,
+        'PREPARATION_INCOMPLETE',
+        `${unprepared.length} unit(s) are not prepared yet`,
+        unprepared.map((a) => ({ unit: String(a.unit), assetCode: a.assetCode })),
+      );
+    }
+    const units = await EquipmentUnit.find({
+      _id: op({ $in: doc.allocations.map((a) => a.unit) }),
+    }).session(session);
+    for (const allocation of doc.allocations) {
+      const problem = unitProblem(units.find((u) => String(u._id) === String(allocation.unit)));
+      if (problem) {
+        throw new ApiError(409, 'UNIT_NOT_READY', `Unit ${allocation.assetCode} ${problem}`);
+      }
+    }
+    setStatus(
+      doc,
+      'ready_for_pickup',
+      vendorCtx(
+        vendor,
+        now,
+        vendor ? 'All units prepared' : 'All units prepared — ready automatically',
+      ),
+    );
+    doc.preparation.readyAt = now;
+    doc.preparation.readyBy = vendor?._id ?? null;
+    if (!doc.automation) doc.automation = {};
+    doc.automation.readyBy = vendor ? 'vendor' : 'system';
+    await bumpUnits(doc.allocatedUnits, session);
+    await reservationEvent(session, 'rental.ready', doc, { ...eventActor(vendor), data: {} });
+  }
+
+  /** Phase 3: after staff prepared the last unit, ready follows at once (policy permitting). */
+  async function autoReadyInTx(doc, session, now) {
+    if (doc.status !== 'preparing') return false;
+    if (doc.allocations.some((a) => a.state !== 'prepared')) return false;
+    const policy = await getLifecyclePolicy(session);
+    if (policy.paused || !policy.preparation.autoReady) return false;
+    try {
+      await markReadyInTx(doc, null, session, now);
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError) return false; // a unit is not genuinely ready: stays
+      throw error;
+    }
   }
 
   function startPreparation(id, vendor) {
@@ -142,7 +380,11 @@ export function createRentalService() {
         await startPreparationInTx(doc, vendor, session, now);
         started = true;
       }
-      if (doc.status !== 'preparing') throw wrongStatus(doc, 'prepare units', now);
+      // A repeat after the last unit auto-marked the rental ready is a no-op, not an error.
+      const replayAfterReady = doc.status === 'ready_for_pickup';
+      if (doc.status !== 'preparing' && !replayAfterReady) {
+        throw wrongStatus(doc, 'prepare units', now);
+      }
       ensureAllocations(doc);
       const targets = units
         ? allocationsFor(
@@ -159,6 +401,7 @@ export function createRentalService() {
           skipped.push({ allocation, reason: 'is past preparation' });
         else candidates.push(allocation);
       }
+      if (replayAfterReady && candidates.length > 0) throw wrongStatus(doc, 'prepare units', now);
       const unitDocs = candidates.length
         ? await EquipmentUnit.find({ _id: op({ $in: candidates.map((a) => a.unit) }) }).session(
             session,
@@ -185,12 +428,14 @@ export function createRentalService() {
           prepared.map((a) => a.unit),
           session,
         );
+      const ready = prepared.length > 0 ? await autoReadyInTx(doc, session, now) : false;
       if (prepared.length > 0 || started) await persist(doc, session);
       const code = (a) => ({ unit: String(a.unit), assetCode: a.assetCode });
       const all = doc.allocations;
       return {
         reservation: doc,
         started,
+        ready,
         prepared: prepared.map(code),
         alreadyPrepared: alreadyPrepared.map(code),
         skipped: skipped.map(({ allocation, reason }) => ({ ...code(allocation), reason })),
@@ -207,8 +452,14 @@ export function createRentalService() {
     return runTransaction(async (session) => {
       const now = new Date();
       const doc = await loadReservation(byId(id), session);
-      if (doc.status !== 'preparing') throw wrongStatus(doc, 'prepare units', now);
       ensureAllocations(doc);
+      if (
+        doc.status === 'ready_for_pickup' &&
+        allocationForUnit(doc, unitId).state === 'prepared'
+      ) {
+        return doc; // repeat after auto-ready: nothing to do
+      }
+      if (doc.status !== 'preparing') throw wrongStatus(doc, 'prepare units', now);
       const allocation = allocationForUnit(doc, unitId);
       if (!['allocated', 'prepared'].includes(allocation.state)) {
         throw new ApiError(409, 'INVALID_ALLOCATION_STATE', 'This unit is past preparation');
@@ -228,6 +479,7 @@ export function createRentalService() {
       allocation.preparationNotes = notes;
       allocation.accessoriesVerified = accessoriesVerified;
       await bumpUnits([allocation.unit], session);
+      await autoReadyInTx(doc, session, now);
       return persist(doc, session);
     });
   }
@@ -237,35 +489,9 @@ export function createRentalService() {
     return runTransaction(async (session) => {
       const now = new Date();
       const doc = await loadReservation(byId(id), session);
-      if (doc.status !== 'preparing') throw wrongStatus(doc, 'mark ready', now);
-      ensureAllocations(doc);
-      const unprepared = doc.allocations.filter((a) => a.state !== 'prepared');
-      if (unprepared.length > 0) {
-        throw new ApiError(
-          409,
-          'PREPARATION_INCOMPLETE',
-          `${unprepared.length} unit(s) are not prepared yet`,
-          unprepared.map((a) => ({ unit: String(a.unit), assetCode: a.assetCode })),
-        );
-      }
-      const units = await EquipmentUnit.find({
-        _id: op({ $in: doc.allocations.map((a) => a.unit) }),
-      }).session(session);
-      for (const allocation of doc.allocations) {
-        const problem = unitProblem(units.find((u) => String(u._id) === String(allocation.unit)));
-        if (problem) {
-          throw new ApiError(409, 'UNIT_NOT_READY', `Unit ${allocation.assetCode} ${problem}`);
-        }
-      }
-      setStatus(doc, 'ready_for_pickup', vendorCtx(vendor, now, 'All units prepared'));
-      doc.preparation.readyAt = now;
-      doc.preparation.readyBy = vendor._id;
-      await bumpUnits(doc.allocatedUnits, session);
-      await reservationEvent(session, 'rental.ready', doc, {
-        actorType: 'vendor',
-        actor: vendor._id,
-        data: {},
-      });
+      // Already ready (automatically, when the last unit was prepared): nothing to do.
+      if (doc.status === 'ready_for_pickup') return doc;
+      await markReadyInTx(doc, vendor, session, now);
       return persist(doc, session);
     });
   }
@@ -299,18 +525,40 @@ export function createRentalService() {
       ensureAllocations(doc);
       const policy = await ensurePolicy(doc, session, now);
 
-      const listed = allocationsFor(doc, input.units);
-      if (listed.length !== doc.allocations.length) {
-        throw ApiError.validation([
-          {
-            location: 'body',
-            path: 'units',
-            message: 'Record the outgoing condition of every unit in the reservation',
-          },
-        ]);
-      }
-      if (listed.some((a) => a.state !== 'prepared')) {
+      // Phase 4: only discrepancies are listed; every other unit goes out as prepared.
+      const listedUnits = allocationsFor(doc, input.units);
+      if (doc.allocations.some((a) => a.state !== 'prepared')) {
         throw new ApiError(409, 'PREPARATION_INCOMPLETE', 'Every unit must be prepared first');
+      }
+      const draft = await checkoutDraft(doc, { session, now });
+      const lines = doc.allocations.map((allocation) => {
+        const explicit = input.units[listedUnits.indexOf(allocation)];
+        const prepared = draft.units.find((u) => u.allocation === String(allocation._id));
+        return {
+          allocation,
+          conditionGrade: explicit?.conditionGrade ?? prepared.conditionGrade,
+          conditionNotes: explicit ? explicit.conditionNotes : prepared.conditionNotes,
+          accessories: explicit ? explicit.accessories : prepared.accessories,
+          discrepancy: Boolean(explicit),
+        };
+      });
+      // The customer's acknowledgement: their own digital confirmation of exactly this
+      // handover (no discrepancy recorded since), or staff's in-person record.
+      const digital =
+        !input.customerAcknowledged && input.units.length === 0
+          ? [...(doc.acknowledgements ?? [])]
+              .reverse()
+              .find(
+                (ack) =>
+                  ack.stage === 'pickup' && !ack.usedAt && ack.snapshotHash === draft.snapshotHash,
+              )
+          : null;
+      if (!input.customerAcknowledged && !digital) {
+        throw new ApiError(
+          409,
+          'ACKNOWLEDGEMENT_REQUIRED',
+          'The customer must acknowledge the equipment, its condition and the amounts due — on their device or in person',
+        );
       }
       // Batch B: a scanned / entered pickup credential is consumed with this checkout.
       if (input.handover) {
@@ -337,7 +585,7 @@ export function createRentalService() {
         }
       }
 
-      const unitIds = listed.map((a) => a.unit);
+      const unitIds = lines.map((l) => l.allocation.unit);
       const moved = await EquipmentUnit.updateMany(
         {
           _id: op({ $in: unitIds }),
@@ -359,23 +607,29 @@ export function createRentalService() {
         );
       }
 
-      input.units.forEach((entry, index) => {
-        const allocation = listed[index];
+      for (const line of lines) {
+        const { allocation } = line;
         allocation.state = 'checked_out';
         allocation.checkedOutAt = now;
         allocation.checkedOutBy = vendor._id;
         allocation.outgoingCondition = {
-          grade: entry.conditionGrade,
-          notes: entry.conditionNotes,
-          accessories: entry.accessories,
+          grade: line.conditionGrade,
+          notes: line.conditionNotes,
+          accessories: line.accessories,
         };
-      });
+      }
+      if (digital) digital.usedAt = now;
       doc.checkout = {
         at: now,
         by: vendor._id,
         customerAcknowledged: true,
+        acknowledgement: digital
+          ? { method: 'digital', version: digital.version, snapshotHash: digital.snapshotHash }
+          : { method: 'in_person', version: null, snapshotHash: draft.snapshotHash },
+        discrepancies: lines.filter((l) => l.discrepancy).length,
         notes: input.notes,
         idempotencyKey,
+        exception: null,
       };
       setStatus(doc, 'active', vendorCtx(vendor, now, 'Checked out to customer'));
 
@@ -433,6 +687,36 @@ export function createRentalService() {
           idempotencyKey: `checkout:${idempotencyKey}:deposit`,
         });
       }
+      // Configured handover requirements (business policy; off unless the shop set them).
+      const money = await liveMoney(doc, session);
+      const unmet = [
+        draft.requirements.rentalPaid.required && money.rentalDue > 0 && 'rental_paid',
+        draft.requirements.depositCollected.required && money.depositDue > 0 && 'deposit_collected',
+      ].filter(Boolean);
+      if (unmet.length > 0) {
+        if (!input.exception) {
+          throw new ApiError(
+            409,
+            'HANDOVER_REQUIREMENTS_UNMET',
+            `Before handover: ${unmet
+              .map((u) =>
+                u === 'rental_paid'
+                  ? `Rs ${money.rentalDue} rental charge`
+                  : `Rs ${money.depositDue} deposit`,
+              )
+              .join(' and ')} must be paid, or record an authorised exception.`,
+            { unmet, money },
+          );
+        }
+        doc.checkout.exception = {
+          reason: input.exception.reason,
+          unmet,
+          rentalDue: money.rentalDue,
+          depositDue: money.depositDue,
+          by: vendor._id,
+          at: now,
+        };
+      }
       await refreshAttention(doc, { now, session, bufferMs: policy.turnaroundMinutes * 60_000 });
       await reservationEvent(session, 'rental.checked_out', doc, {
         actorType: 'vendor',
@@ -463,6 +747,17 @@ export function createRentalService() {
       const now = new Date();
       const doc = await loadReservation(byId(id), session);
       ensureAllocations(doc);
+      // Phase 6: "everything still out came back" in one confirmation.
+      const units =
+        input.allOutstanding && input.units.length === 0
+          ? doc.allocations
+              .filter((a) => a.state === 'checked_out' || a.returnKey === idempotencyKey)
+              .map((a) => ({ unit: a.unit, customerReportedIssues: '', notes: '' }))
+          : input.units;
+      if (units.length === 0) {
+        throw new ApiError(409, 'NOTHING_TO_RETURN', 'No unit is still out with the customer');
+      }
+      input = { ...input, units };
       const listed = allocationsFor(doc, input.units);
 
       if (listed.every((a) => a.returnKey === idempotencyKey && a.state !== 'checked_out')) {
@@ -498,15 +793,16 @@ export function createRentalService() {
       for (const [index, entry] of input.units.entries()) {
         const allocation = listed[index];
         const outgoing = allocation.outgoingCondition?.accessories ?? [];
-        const returned = entry.returnedAccessories;
+        // Omitted = everything handed over came back (no re-typing of the list).
+        const returned = entry.returnedAccessories ?? [...outgoing];
         allocation.state = 'returned';
         allocation.returnedAt = now;
         allocation.returnedBy = vendor._id;
         allocation.returnedAccessories = returned;
         // Derived by the server: anything handed out and not handed back.
         allocation.missingAccessories = outgoing.filter((item) => !returned.includes(item));
-        allocation.customerReportedIssues = entry.customerReportedIssues;
-        allocation.returnNotes = entry.notes;
+        allocation.customerReportedIssues = entry.customerReportedIssues ?? '';
+        allocation.returnNotes = entry.notes ?? '';
         allocation.returnKey = idempotencyKey;
 
         const fee = computeLateFee(doc.endAt, now, policy.lateFee);
@@ -634,6 +930,9 @@ export function createRentalService() {
               afterPhotos: [...photos('return'), ...photos('inspection')],
               result: input.result,
               recommendedAction: input.recommendedAction,
+              confirmations: input.confirmations ?? {},
+              streamlined: input.streamlined === true,
+              ...(await aiLink(input.aiAnalysis, allocation, session)),
             },
           ],
           { session },
@@ -705,6 +1004,54 @@ export function createRentalService() {
     });
     if (input.result === 'fail') await recountUnits(result.equipment);
     return result;
+  }
+
+  /**
+   * Phase 6 streamlined inspection: staff confirm that several returned units came back
+   * complete, work and are safe (explicit confirmations — never inferred, never AI).
+   * Each unit is inspected with the normal, atomic `inspect` (pass at its outgoing grade).
+   * Units with missing accessories, reported issues or open AI findings are skipped: they
+   * need the full form.
+   */
+  async function inspectUnchanged(id, vendor, input) {
+    const doc = await Reservation.findById(toId(id));
+    if (!doc) throw ApiError.notFound('Reservation not found');
+    ensureAllocations(doc);
+    const eligible = await streamlinedCandidates(doc);
+    const wanted = input.units ? new Set(input.units.map(String)) : null;
+    const targets = eligible.filter((a) => !wanted || wanted.has(String(a.unit)));
+    const skipped = (doc.allocations ?? [])
+      .filter(
+        (a) =>
+          a.state === 'returned' && (!wanted || wanted.has(String(a.unit))) && !targets.includes(a),
+      )
+      .map((a) => ({
+        unit: String(a.unit),
+        assetCode: a.assetCode,
+        reason: 'needs_full_inspection',
+      }));
+    const inspected = [];
+    let last = doc;
+    for (const allocation of targets) {
+      const result = await inspect(id, allocation.unit, vendor, {
+        result: 'pass',
+        conditionGrade: allocation.outgoingCondition?.grade ?? 'good',
+        checklist: [
+          { item: 'Physical condition unchanged since checkout', passed: true, note: '' },
+          { item: 'Tested and working', passed: true, note: '' },
+          { item: 'Safe to rent again', passed: true, note: '' },
+        ],
+        damageDescription: '',
+        faultDescription: '',
+        notes: input.notes ?? '',
+        recommendedAction: 'none',
+        confirmations: { condition: true, functional: true, safe: true },
+        streamlined: true,
+      });
+      inspected.push({ unit: String(allocation.unit), assetCode: allocation.assetCode });
+      last = result.reservation;
+    }
+    return { reservation: last, inspected, skipped };
   }
 
   /**
@@ -783,6 +1130,7 @@ export function createRentalService() {
         decidedBy: vendor._id,
         decidedAt: now,
         reason: input.reason,
+        decidedVia: 'vendor',
       };
       await inspection.save({ session });
       if (input.decision === 'charged') {
@@ -814,43 +1162,9 @@ export function createRentalService() {
         throw new ApiError(409, 'ALREADY_COMPLETED', 'This rental is already completed');
       }
       if (doc.status !== 'awaiting_inspection') throw wrongStatus(doc, 'complete', now);
-      const pending = doc.allocations.filter((a) => a.state !== 'inspected');
-      if (pending.length > 0) {
-        throw new ApiError(
-          409,
-          'INSPECTION_PENDING',
-          `${pending.length} unit(s) still need inspection`,
-        );
-      }
-      if (doc.allocations.some((a) => !a.lateFee?.finalizedAt)) {
-        throw new ApiError(409, 'LATE_FEES_NOT_FINAL', 'Late fees are not finalised');
-      }
-      const inspections = await Inspection.find({ reservation: doc._id }).session(session);
-      const undecided = inspections.filter(
-        (i) => needsChargeDecision(i) && !i.chargeDecision?.decision,
-      );
-      if (undecided.length > 0) {
-        throw new ApiError(
-          409,
-          'CHARGE_DECISION_PENDING',
-          'Decide whether to charge for the damage or missing items found at inspection',
-        );
-      }
-      const summary = await financialSummary(doc, session);
-      if (summary.depositHeld > 0) {
-        throw new ApiError(
-          409,
-          'DEPOSIT_UNSETTLED',
-          `Rs ${summary.depositHeld} of deposit is still held. Deduct or refund it first.`,
-        );
-      }
-      if (summary.balance < 0) {
-        throw new ApiError(
-          409,
-          'REFUND_DUE',
-          `The customer has overpaid by Rs ${-summary.balance}. Record the refund first.`,
-        );
-      }
+      const { blockers, summary } = await completionState(doc, session);
+      const first = blockers.find((b) => b.code !== 'BALANCE_OUTSTANDING');
+      if (first) throw new ApiError(409, first.code, first.message);
       if (summary.balance > 0 && !(acknowledgeOutstanding && note.length >= 3)) {
         throw new ApiError(
           409,
@@ -858,17 +1172,11 @@ export function createRentalService() {
           `Rs ${summary.balance} is unpaid. Collect it, or acknowledge the outstanding balance with a note.`,
         );
       }
-      setStatus(doc, 'completed', vendorCtx(vendor, now, note || 'Rental completed'));
-      doc.completion = {
-        at: now,
-        by: vendor._id,
-        financialStatus: summary.balance > 0 ? 'outstanding' : 'settled',
-        note,
-      };
-      await reservationEvent(session, 'rental.completed', doc, {
+      await completeInTx(session, doc, summary, {
         actorType: 'vendor',
         actor: vendor._id,
-        data: { outstanding: Math.max(0, summary.balance) },
+        note,
+        now,
       });
       return persist(doc, session);
     });
@@ -876,7 +1184,7 @@ export function createRentalService() {
 
   // ---- replacement ------------------------------------------------------------------
 
-  const REPLACEABLE = ['confirmed', 'preparing', 'ready_for_pickup'];
+  const REPLACEABLE = REPLACEABLE_STATUSES;
 
   async function replacementCandidates(id, unitId) {
     const now = new Date();
@@ -921,81 +1229,14 @@ export function createRentalService() {
       }
       ensureAllocations(doc);
       const allocation = allocationForUnit(doc, unitId);
-      if (doc.allocatedUnits.some((u) => String(u) === String(newUnitId))) {
-        throw new ApiError(
-          409,
-          'UNIT_ALREADY_ALLOCATED',
-          'That unit is already in this reservation',
-        );
-      }
-      const target = await EquipmentUnit.findById(newUnitId).session(session);
-      if (!target || String(target.equipment) !== String(allocation.equipment)) {
-        throw ApiError.validation([
-          { location: 'body', path: 'unit', message: 'Choose a unit of the same equipment' },
-        ]);
-      }
-      const free = await freeUnits({
-        equipmentId: allocation.equipment,
-        startAt: doc.startAt > now ? doc.startAt : now,
-        endAt: doc.endAt,
-        now,
-        session,
-        bufferMs: await bufferMs(session),
-        excludeReservationId: doc._id,
-      });
-      if (!free.some((u) => String(u._id) === String(target._id))) {
-        throw new ApiError(
-          409,
-          'UNIT_UNAVAILABLE',
-          `Unit ${target.assetCode} is not free for this rental period`,
-        );
-      }
-      await bumpUnits([allocation.unit, target._id], session);
-
-      const fromUnit = allocation.unit;
-      const fromAssetCode = allocation.assetCode;
-      allocation.unit = target._id;
-      allocation.assetCode = target.assetCode;
-      allocation.state = 'allocated';
-      allocation.preparedAt = null;
-      allocation.preparedBy = null;
-      allocation.preparationNotes = '';
-      allocation.accessoriesVerified = [];
-      const item = doc.items[allocation.itemIndex];
-      const position = item.units.findIndex((u) => String(u) === String(fromUnit));
-      if (position >= 0) {
-        item.units.set(position, target._id);
-        item.unitAssetCodes.set(position, target.assetCode);
-      }
-      doc.allocatedUnits = doc.allocatedUnits.map((u) =>
-        String(u) === String(fromUnit) ? target._id : u,
-      );
-      doc.allocationHistory.push({
-        allocation: allocation._id,
-        fromUnit,
-        fromAssetCode,
-        toUnit: target._id,
-        toAssetCode: target.assetCode,
-        reason,
-        by: vendor._id,
-        at: now,
-      });
-      if (doc.status === 'ready_for_pickup') {
-        setStatus(doc, 'preparing', vendorCtx(vendor, now, 'Unit replaced — prepare the new unit'));
-        doc.preparation.readyAt = null;
-        doc.preparation.readyBy = null;
-      }
-      await refreshAttention(doc, { now, session, bufferMs: await bufferMs(session) });
-      await reservationEvent(session, 'reservation.reassigned', doc, {
-        actorType: 'vendor',
-        actor: vendor._id,
-        data: { equipment: [String(allocation.equipment)] },
-      });
+      await reassignInTx(session, doc, allocation, newUnitId, { vendor, reason, now });
       return persist(doc, session);
     });
   }
 
   return {
+    startPreparationInTx,
+    markReadyInTx,
     startPreparation,
     prepareUnit,
     prepareUnits,
@@ -1003,6 +1244,7 @@ export function createRentalService() {
     checkout,
     recordReturn,
     inspect,
+    inspectUnchanged,
     decideCharges,
     complete,
     replacementCandidates,

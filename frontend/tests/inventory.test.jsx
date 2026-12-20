@@ -192,6 +192,7 @@ describe('equipment form', () => {
       description: '',
       specifications: [{ key: 'Sensor', value: '33 MP' }],
       includedAccessories: ['Battery'],
+      accessoryReplacementPrices: [],
       pricing: { dailyRate: 6500, hourlyRate: null, securityDeposit: 50000 },
     });
     expect(call[1].headers['X-CSRF-Token']).toBe('test-csrf-token');

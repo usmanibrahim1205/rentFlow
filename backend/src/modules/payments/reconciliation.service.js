@@ -2,7 +2,26 @@ import { runTransaction } from '../../config/transactions.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { containsAny, op } from '../../utils/query.js';
 import { recordEvent, reservationEvent } from '../automation/events.js';
-import { assertNoCardData, persist, postEntry, toId } from '../operations/common.js';
+import {
+  assertNoCardData,
+  financialSummary,
+  persist,
+  postEntry,
+  toId,
+} from '../operations/common.js';
+import { refreshFinancialStatus } from '../operations/settlementState.js';
+import { payableComponents } from './online.service.js';
+
+const BALANCE_STATUSES = [
+  'confirmed',
+  'preparing',
+  'ready_for_pickup',
+  'active',
+  'overdue',
+  'partially_returned',
+  'awaiting_inspection',
+  'completed',
+];
 import { LedgerEntry } from '../operations/ledger.model.js';
 import { Reservation } from '../reservations/reservation.model.js';
 import { paymentStage } from '../reservations/paymentStage.js';
@@ -509,6 +528,8 @@ function actionsFor(incoming, { intent, reservation }, now) {
       ['refund_due', 'refunded'].includes(incoming.status) && !incoming.refund?.evidence,
     setAside: open,
     reopen: ['ignored', 'refund_due'].includes(incoming.status),
+    // Phase 2: pay what a confirmed / ongoing / completed rental owes with this money.
+    applyToBalance: open && verified,
   };
 }
 
@@ -863,9 +884,42 @@ export function createReconciliationService({ settings, reservations, storage = 
   }
 
   /** Bookings that could take this payment: the evaluated one, or a search by reference/name. */
-  async function candidates(caseId, { search } = {}, now = new Date()) {
+  /** Phase 2: rentals that still owe money, for applying a verified payment to a balance. */
+  async function balanceCandidates(incoming, term) {
+    const rows = await Reservation.find({
+      status: op({ $in: BALANCE_STATUSES }),
+      ...(term && {
+        $or: containsAny(
+          ['reference', 'customerSnapshot.fullName', 'customerSnapshot.email'],
+          term,
+        ),
+      }),
+    })
+      .sort({ updatedAt: -1 })
+      .limit(term ? 10 : 25)
+      .lean();
+    const out = [];
+    for (const reservation of rows) {
+      const payable = payableComponents(reservation, await financialSummary(reservation));
+      if (payable.total === 0) continue;
+      const amount = incoming.amount;
+      const fits =
+        amount === payable.total || amount === payable.deposit || amount <= payable.charges;
+      out.push({
+        ...bookingView(reservation, null),
+        payable,
+        exactAmount: amount === payable.total,
+        eligible: fits && amount <= payable.total,
+        problems: fits ? [] : [amount > payable.total ? 'more_than_owed' : 'allocation_ambiguous'],
+      });
+    }
+    return out.sort((a, b) => Number(b.exactAmount) - Number(a.exactAmount)).slice(0, 10);
+  }
+
+  async function candidates(caseId, { search, purpose } = {}, now = new Date()) {
     const incoming = await loadCase(caseId);
     const term = String(search ?? '').trim();
+    if (purpose === 'balance') return balanceCandidates(incoming, term);
     const filter = {
       status: 'pending_confirmation',
       holdExpiresAt: op({ $gt: now }),
@@ -1540,6 +1594,143 @@ export function createReconciliationService({ settings, reservations, storage = 
     });
   }
 
+  /**
+   * Phase 2: verified NayaPay money that pays what a confirmed / active / completed rental
+   * owes (remaining deposit, charges, a balance after completion) — posted directly on
+   * that rental, so nobody re-enters it in Finance. The split must be unambiguous: the
+   * whole amount owed, exactly the deposit, exactly the charges, or part of the charges.
+   * More than owed is refused (refund the difference instead). Deterministic ledger keys
+   * shared with the automatic matcher: one payment is never credited twice.
+   */
+  function applyToBalance(caseId, vendor, { reservationId, reason }) {
+    const why = needReason(reason);
+    return runTransaction(async (session) => {
+      const now = new Date();
+      const incoming = await loadCase(caseId, session);
+      if (incoming.status === 'matched') {
+        if (id(incoming.reservation) === String(reservationId)) return { replayed: true };
+        throw changed(incoming);
+      }
+      if (!OPEN.includes(incoming.status)) throw changed(incoming);
+      assertVerifiedMoney(incoming);
+      const reservation = await Reservation.findById(toId(reservationId)).session(session);
+      if (!reservation) throw ApiError.notFound('Reservation not found');
+      if (!BALANCE_STATUSES.includes(reservation.status)) {
+        throw refuse(
+          409,
+          'BOOKING_NOT_ELIGIBLE',
+          'Only a confirmed, ongoing or completed rental can take a balance payment',
+        );
+      }
+      const payable = payableComponents(reservation, await financialSummary(reservation, session));
+      const amount = incoming.amount;
+      let deposit = 0;
+      let charges = 0;
+      if (amount === payable.total) [deposit, charges] = [payable.deposit, payable.charges];
+      else if (amount === payable.deposit) deposit = amount;
+      else if (amount <= payable.charges) charges = amount;
+      else {
+        throw refuse(
+          409,
+          amount > payable.total ? 'MORE_THAN_OWED' : 'ALLOCATION_AMBIGUOUS',
+          amount > payable.total
+            ? `Rs ${amount} is more than the Rs ${payable.total} owed. Refund the difference instead.`
+            : `Rs ${amount} does not match the deposit (Rs ${payable.deposit}), the charges (Rs ${payable.charges}) or their total`,
+          { payable },
+        );
+      }
+      const matched = await transitionIncoming(session, incoming._id, {
+        to: 'matched',
+        from: incoming.status,
+        actorType: 'vendor',
+        actor: vendor._id,
+        reason: why,
+        now,
+        set: {
+          reservation: reservation._id,
+          resolution: {
+            kind: 'applied_to_balance',
+            reason: why,
+            at: now,
+            actor: vendor._id,
+            reservation: reservation._id,
+          },
+          lastMatchedAt: now,
+        },
+      });
+      const base = {
+        method: 'nayapay',
+        reference: matched.providerTxnId ?? '',
+        incomingPayment: matched._id,
+        actorType: 'vendor',
+        actor: vendor._id,
+      };
+      try {
+        if (deposit > 0) {
+          await postEntry(session, reservation, {
+            ...base,
+            type: 'deposit_collected',
+            amount: deposit,
+            reason: 'Security deposit (refundable), NayaPay payment applied by the shop',
+            idempotencyKey: `payment:${matched._id}:deposit`,
+          });
+        }
+        if (charges > 0) {
+          await postEntry(session, reservation, {
+            ...base,
+            type: 'rental_payment',
+            amount: charges,
+            reason: 'NayaPay payment applied to the balance by the shop',
+            idempotencyKey: `payment:${matched._id}:charges`,
+          });
+        }
+      } catch (error) {
+        if (isDuplicateKey(error))
+          throw refuse(409, 'PAYMENT_ALREADY_POSTED', 'This payment has already been credited');
+        throw error;
+      }
+      // An online balance/extension intent this payment was evaluated against is closed.
+      const intent = incoming.candidateIntent
+        ? await PaymentIntent.findById(incoming.candidateIntent).session(session)
+        : null;
+      if (
+        intent &&
+        intent.purpose !== 'advance' &&
+        id(intent.reservation) === id(reservation._id) &&
+        ['needs_review', 'awaiting_payment', 'verifying', 'expired'].includes(intent.status) &&
+        !intent.incomingPayment
+      ) {
+        await PaymentIntent.updateOne(
+          { _id: intent._id },
+          { $set: { incomingPayment: matched._id, statusReason: `Applied by the shop: ${why}` } },
+          { session },
+        );
+      }
+      await refreshFinancialStatus(session, reservation, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        now,
+      });
+      await persist(reservation, session);
+      await recordEvent(session, {
+        type: 'payment.balance_verified',
+        reservation: reservation._id,
+        customer: reservation.customer,
+        entity: { kind: 'reservation', id: reservation._id },
+        actorType: 'vendor',
+        actor: vendor._id,
+        data: {
+          reference: reservation.reference,
+          amount,
+          purpose: 'balance',
+          remaining: payable.total - amount,
+        },
+        dedupeKey: `payment.balance_verified:${matched._id}`,
+      });
+      return { replayed: false, reference: reservation.reference, deposit, charges };
+    });
+  }
+
   /** Back to review (a set-aside payment, or a refund not yet sent). */
   function reopen(caseId, vendor, { reason }) {
     const why = needReason(reason);
@@ -1576,5 +1767,6 @@ export function createReconciliationService({ settings, reservations, storage = 
     attachRefundEvidence,
     setAside,
     reopen,
+    applyToBalance,
   };
 }

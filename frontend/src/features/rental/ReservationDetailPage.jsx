@@ -32,6 +32,8 @@ import RentalActivity from '../operations/RentalActivity.jsx';
 import RentalDocuments from '../operations/RentalDocuments.jsx';
 import CustomerExtension from './CustomerExtension.jsx';
 import HandoverPass from './HandoverPass.jsx';
+import HandoverReview from './HandoverReview.jsx';
+import OnlinePayment from './OnlinePayment.jsx';
 import CustomerFinance from './CustomerFinance.jsx';
 import QuoteBreakdown from './QuoteBreakdown.jsx';
 import { rentalApi } from './rental.api.js';
@@ -329,7 +331,11 @@ export default function ReservationDetailPage() {
           {/* 4: equipment */}
           {started && <EquipmentStatus r={r} />}
 
+          {r.canAcknowledgeHandover && <HandoverReview reservation={r} />}
+
           {HANDOVER_STATUSES.has(r.status) && <HandoverPass reservation={r} />}
+
+          {r.canPayOnline && <OnlinePayment reservation={r} onPaid={resource.reload} />}
 
           {started && <CustomerExtension reservation={r} onDone={resource.setData} />}
 
@@ -341,7 +347,8 @@ export default function ReservationDetailPage() {
               <QuoteBreakdown lines={r.items} pricing={r.pricing} />
             </div>
             <p className="mt-3 text-xs text-muted">
-              Prices are fixed at the time of the request. No payment is taken online.
+              Prices are fixed at the time of the request. Amounts still owed can be paid online
+              below or at the shop.
             </p>
           </section>
 

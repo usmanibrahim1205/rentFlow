@@ -45,6 +45,10 @@ import {
 } from '../../modules/reservations/reservation.routes.js';
 import { createReservationService } from '../../modules/reservations/reservations.service.js';
 import { createCheckoutService } from '../../modules/payments/checkout.service.js';
+import {
+  createCustomerAutopilotRoutes,
+  createVendorAutopilotRoutes,
+} from '../../modules/autopilot/autopilot.routes.js';
 import { createPaymentMatcher } from '../../modules/payments/matching.service.js';
 import { createReconciliationService } from '../../modules/payments/reconciliation.service.js';
 import { createVendorReconciliationRoutes } from '../../modules/payments/reconciliation.routes.js';
@@ -134,6 +138,7 @@ export function createApiV1Router(
     storage: imageStorage,
     reservations,
     chatwoot,
+    payments,
   });
 
   // Service-to-service integration (n8n). Not a browser endpoint: authenticated
@@ -170,7 +175,17 @@ export function createApiV1Router(
   // Role-restricted areas. The role guard covers every route mounted inside them.
   const customer = createPortalRoutes('customer', { authenticate });
   customer.use(createCustomerReservationRoutes({ reservations, checkout }));
-  customer.use(createCustomerOperationsRoutes());
+  customer.use(createCustomerOperationsRoutes({ payments }));
+  // Phase 2/4: online payments of what is owed, and the digital handover acknowledgement.
+  customer.use(
+    createCustomerAutopilotRoutes({
+      env,
+      payments,
+      storage: receiptStorage,
+      provider: vendorAiProviders?.image ?? null,
+      matcher: paymentMatcher,
+    }),
+  );
   // Batch B: invoices and receipts of the customer's own rentals.
   customer.use(createCustomerDocumentRoutes({ env }));
   // Batch E: connect / disconnect WhatsApp (Flo) — session + CSRF, own link only.
@@ -203,10 +218,17 @@ export function createApiV1Router(
     }),
   );
   // Mounted before operations: `/maintenance/intelligence` must not reach `/maintenance/:id`.
-  vendor.use(
-    createVendorIntelligenceRoutes({ env, providers: vendorAiProviders, evidenceStorage }),
-  );
+  const vendorIntelligence = createVendorIntelligenceRoutes({
+    env,
+    providers: vendorAiProviders,
+    evidenceStorage,
+  });
+  vendor.use(vendorIntelligence);
   vendor.use(createVendorOperationsRoutes({ evidenceStorage }));
+  // The autopilot sweep runs queued automatic inspection analyses with this assistant.
+  router.inspectionAssistant = vendorIntelligence.inspection;
+  // Lifecycle autopilot: policy & emergency pause, exceptions queue, refunds, loss, drafts.
+  vendor.use(createVendorAutopilotRoutes({ settings: payments }));
   vendor.use(createVendorDocumentRoutes({ env }));
   vendor.use(createVendorAutomationRoutes({ env, providers }));
   vendor.use('/ai', aiFresh);
@@ -251,5 +273,6 @@ export function createApiV1Router(
 
   // The server starts the matcher's recovery sweep (app.locals.paymentMatcher).
   router.paymentMatcher = paymentMatcher;
+  router.paymentSettings = payments;
   return router;
 }

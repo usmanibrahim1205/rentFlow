@@ -157,9 +157,9 @@ function proposalSection(proposal, base, say) {
   const deadline = pkt(proposal.expiresAt);
   lines.push(
     say(
-      `To submit it, sign in and confirm on the website${deadline ? ` before ${deadline}` : ''} (the shop then reviews it):`,
-      `Website par sign in karke ${deadline ? `${deadline} se pehle ` : ''}request confirm karein. Phir shop isay review karegi.`,
-      `درخواست بھیجنے کے لیے ویب سائٹ پر سائن ان کریں اور ${deadline ? `${deadline} سے پہلے ` : ''}تصدیق کریں۔ پھر دکان درخواست کا جائزہ لے گی۔`,
+      `To submit it, sign in and confirm on the website${deadline ? ` before ${deadline}` : ''} (it is confirmed once the shop approves it or your advance payment is verified, as shown on the website):`,
+      `Website par sign in karke ${deadline ? `${deadline} se pehle ` : ''}request confirm karein. Shop ki approval ya advance payment verify hone par booking confirm hogi.`,
+      `درخواست بھیجنے کے لیے ویب سائٹ پر سائن ان کریں اور ${deadline ? `${deadline} سے پہلے ` : ''}تصدیق کریں۔ دکان کی منظوری یا ایڈوانس ادائیگی کی تصدیق کے بعد بکنگ کنفرم ہوگی۔`,
     ),
   );
   lines.push(linkFor(base, `/account/requests/${encodeURIComponent(proposal.id)}`));
@@ -191,7 +191,7 @@ function extensionSection(quotes, base, say) {
   }
   lines.push(
     say(
-      `Additional charge: ${rs(q.totalCharge)}. Request it on the website; the shop must approve it:`,
+      `Additional charge: ${rs(q.totalCharge)}. Request it on the website — it is approved automatically when the time is free and the price unchanged (once paid, if anything is due); otherwise the shop decides:`,
       `Extra charge ${rs(q.totalCharge)} hai. Website par request bhejein. Shop ki approval chahiye hogi.`,
       `اضافی چارج ${rs(q.totalCharge)} ہے۔ ویب سائٹ پر درخواست دیں۔ دکان کی منظوری ضروری ہے۔`,
     ),

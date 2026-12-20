@@ -543,8 +543,13 @@ export default function FinancePanel({ reservation, onChange }) {
         <Card className="flex items-start gap-3 p-4 text-sm sm:p-5">
           <IconTile icon={Check} tone="success" size="sm" />
           <p className="pt-1.5">
-            Completed {formatDateTime(r.completion.at)} —{' '}
-            {r.completion.financialStatus === 'settled' ? 'settled' : 'balance outstanding'}
+            Completed {formatDateTime(r.completion.at)}
+            {r.completion.actorType === 'system' ? ' automatically' : ''} —{' '}
+            {{
+              settled: 'settled',
+              outstanding: 'balance outstanding',
+              refund_due: 'refund due (see Needs attention → Refunds)',
+            }[r.completion.financialStatus] ?? 'settled'}
             {r.completion.note && `: “${r.completion.note}”`}
           </p>
         </Card>

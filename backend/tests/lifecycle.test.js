@@ -170,9 +170,12 @@ describe('full rental lifecycle', () => {
     expect((await vendor.post(`/vendor/reservations/${id}/complete`, {})).body.error.code).toBe(
       'ALREADY_COMPLETED',
     );
+    // A completed rental stays payable, but only up to what is owed (nothing here).
     const late = await ledger(vendor, id, { type: 'rental_payment', amount: 1, method: 'cash' });
-    expect(late.status).toBe(409);
-    expect(late.body.error.code).toBe('FINANCE_CLOSED');
+    expect(late.status).toBe(422);
+    const charge = await ledger(vendor, id, { type: 'adjustment_charge', amount: 1, reason: 'x' });
+    expect(charge.status).toBe(409);
+    expect(charge.body.error.code).toBe('FINANCE_CLOSED');
     const history = (await Reservation.findById(id).lean()).statusHistory.map((h) => h.to);
     expect(history.slice(-6)).toEqual([
       'confirmed',
@@ -229,12 +232,16 @@ describe('preparation and checkout guards', () => {
       { ...checkoutBody(ready), customerAcknowledged: false },
       idem(),
     );
-    expect(noAck.status).toBe(422);
-    const partial = checkoutBody(ready);
-    partial.units = partial.units.slice(0, 1);
-    expect((await vendor.post(`/vendor/reservations/${id}/checkout`, partial, idem())).status).toBe(
-      422,
-    );
+    // Neither an in-person confirmation nor a current digital acknowledgement.
+    expect(noAck.status).toBe(409);
+    expect(noAck.body.error.code).toBe('ACKNOWLEDGEMENT_REQUIRED');
+    // Listed units are the ones with discrepancies (the rest are prefilled); a unit that
+    // is not part of this booking is refused and nothing is checked out.
+    const foreign = checkoutBody(ready);
+    foreign.units = [{ ...foreign.units[0], unit: '0123456789abcdef01234567' }];
+    const refused = await vendor.post(`/vendor/reservations/${id}/checkout`, foreign, idem());
+    expect([404, 422]).toContain(refused.status);
+    expect((await Reservation.findById(id).lean()).status).toBe('ready_for_pickup');
     const noKey = await vendor.post(`/vendor/reservations/${id}/checkout`, checkoutBody(ready));
     expect(noKey.status).toBe(422);
     // Never trusts client-supplied timestamps or states.

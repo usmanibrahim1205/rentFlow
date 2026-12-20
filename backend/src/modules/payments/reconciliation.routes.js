@@ -35,7 +35,10 @@ const listQuery = z.object({
   page,
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
-const candidatesQuery = z.object({ search: z.string().trim().max(100).optional() });
+const candidatesQuery = z.object({
+  search: z.string().trim().max(100).optional(),
+  purpose: z.enum(['booking', 'balance']).default('booking'),
+});
 const receiptParams = idParams.extend({ receiptId: objectId });
 
 const schemas = {
@@ -61,6 +64,7 @@ const schemas = {
     reason,
   }),
   setAside: z.strictObject({ kind: z.enum(IGNORE_KINDS), reason }),
+  applyToBalance: z.strictObject({ reservationId: objectId, reason }),
   reopen: z.strictObject({ reason }),
 };
 
@@ -146,6 +150,7 @@ export function createVendorReconciliationRoutes({ reconciliation }) {
   action('refund', schemas.refund, reconciliation.recordRefund);
   action('set-aside', schemas.setAside, reconciliation.setAside);
   action('reopen', schemas.reopen, reconciliation.reopen);
+  action('apply-to-balance', schemas.applyToBalance, reconciliation.applyToBalance);
 
   router.post(
     '/payments/:id/refund/evidence',

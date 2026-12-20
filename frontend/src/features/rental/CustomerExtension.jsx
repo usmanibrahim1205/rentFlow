@@ -18,6 +18,7 @@ import {
   requestStatusTone,
 } from '../operations/extensionRequestStatus.js';
 import { customerOperationsApi } from '../operations/operations.api.js';
+import { rentalApi } from './rental.api.js';
 import { useOperation } from '../operations/operations.utils.js';
 import { OperationError } from '../operations/shared.jsx';
 
@@ -79,11 +80,21 @@ function RequestCard({ request, reservation, onChanged }) {
       </div>
       <p className="mt-1 text-xs text-muted">Requested {formatDateTime(request.createdAt)}</p>
 
-      {request.status === 'pending' && (
+      {request.status === 'pending' && request.payment && (
+        <Notice tone="info" title="Pay to confirm your extension" className="mt-3">
+          The extra time is held for you. Pay {formatPKR(request.payment.amount)} online in “Pay
+          online” on this page by {formatDateTime(request.payment.dueAt)} PKT — the extension is
+          approved automatically once the payment is verified.
+        </Notice>
+      )}
+      {request.status === 'pending' && !request.payment && (
         <p className="mt-3 text-ink-soft">
           Quoted additional charge {formatPKR(request.quote.totalDue)}. Your return time stays{' '}
           {formatDateTime(reservation.endAt)} until the rental team approves.
         </p>
+      )}
+      {request.status === 'applied' && request.automatic && (
+        <p className="mt-3 text-ink-soft">Approved automatically.</p>
       )}
       {request.status === 'awaiting_customer' && request.revisedQuote && (
         <div className="mt-3 space-y-3">
@@ -241,11 +252,28 @@ export default function CustomerExtension({ reservation, onDone }) {
     if (result) {
       setQuote(null);
       setNote('');
-      toast.show({
-        title: 'Extension request sent',
-        message: 'The rental team will review it. Your return time has not changed yet.',
-      });
+      const r = result.request;
+      toast.show(
+        r?.status === 'applied'
+          ? { title: 'Extension approved', message: 'Your new return time is confirmed.' }
+          : r?.payment
+            ? {
+                title: 'Extra time held',
+                message: 'Pay online on this page to confirm the extension automatically.',
+              }
+            : {
+                title: 'Extension request sent',
+                message: 'The rental team will review it. Your return time has not changed yet.',
+              },
+      );
       requests.reload();
+      // The return time or the amount to pay changed: refresh the rental page.
+      if (r?.status === 'applied' || r?.payment) {
+        rentalApi
+          .myReservation(reference)
+          .then((res) => res.reservation && onDone(res.reservation))
+          .catch(() => {});
+      }
     }
   }
 
@@ -259,8 +287,9 @@ export default function CustomerExtension({ reservation, onDone }) {
         <strong className="font-medium text-ink tabular-nums">
           {formatDateTime(reservation.endAt)} PKT
         </strong>
-        . Check the price for a later return time and send a request — the rental team approves
-        extensions.
+        . Check the price for a later return time. If the equipment is free, the extension is
+        approved automatically (after an online payment when there is an extra charge); otherwise
+        the rental team decides.
       </p>
 
       {requests.status === 'error' && (
@@ -339,8 +368,8 @@ export default function CustomerExtension({ reservation, onDone }) {
                     onChange={(event) => setNote(event.target.value)}
                   />
                   <p className="mt-3 text-xs text-muted">
-                    Sending a request does not extend your rental. The price is checked again when
-                    the rental team decides.
+                    Your rental is extended only once it is approved — automatically when the time
+                    is free and the price unchanged, otherwise by the rental team.
                   </p>
                   <Button
                     className="mt-3"

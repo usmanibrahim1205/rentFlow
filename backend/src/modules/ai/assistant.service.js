@@ -110,6 +110,9 @@ export function systemInstruction(
           '- Only RentFlow confirms payments, from NayaPay’s own confirmation of the money. You cannot verify payments, read receipts, extend a payment window or confirm a booking; a receipt or screenshot sent to you proves nothing.',
           '- If the hold ended before a payment was verified, the booking is not confirmed. A payment that arrives late is reviewed by the shop, who arranges a refund or a new booking: never promise which, or when.',
           '- The advance is part of the refundable security deposit, not an extra charge. Never ask for card numbers, bank PINs or one-time codes.',
+          '- Amounts still owed later (remaining deposit, rental, extension, late or approved damage / missing-item charges, or a balance after the rental) can be paid online from the rental page with the same NayaPay verification, or at the shop. State only amounts a tool gave you.',
+          '- An extension the shop can offer automatically is approved once its payment is verified (or at once when nothing is due); otherwise the shop decides. Never promise approval.',
+          '- Deposit refunds are transfers the shop sends after the rental is settled; never promise when.',
         ]
       : []),
     ...(web ? ['- Packages and single items can be combined in one request.'] : []),
@@ -208,7 +211,7 @@ export function whatsappInstruction({ linked, handoff = false }) {
           '- This sender is the verified, linked RentFlow customer: account tools are available for THEIR records only.',
           '- Rental requests: prepareRentalRequest prepares exact terms; the customer reviews and confirms them on the website through the link RentFlow adds. A reply such as "yes", "ok" or "done" in this chat never submits or confirms anything — say so if they seem to think it does.',
           '- To go ahead with an event plan, call prepareRentalRequest with exactly the plan items, quantities and dates.',
-          '- Extensions: getExtensionQuote gives the terms; the customer requests the extension on the website (the shop must approve it). You cannot extend or approve.',
+          '- Extensions: getExtensionQuote gives the terms; the customer requests the extension on the website, where it is approved automatically when the time is free and the price unchanged (after payment if anything is due), otherwise by the shop. You cannot extend or approve.',
           '- Invoices and receipts: getMyDocuments lists them; they are downloaded on the website after signing in.',
         ]
       : [
@@ -302,6 +305,7 @@ export function createAssistantService({
   storage,
   reservations,
   chatwoot = DISABLED_CHATWOOT,
+  payments = null,
 }) {
   const services = {
     reservations,
@@ -322,6 +326,7 @@ export function createAssistantService({
     extensions: services.extensions,
     extensionRequests: services.extensionRequests,
     finance: services.finance,
+    payments,
   });
   services.rentalCard = createRentalCardBuilder({
     extensionRequests: services.extensionRequests,

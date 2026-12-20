@@ -37,6 +37,7 @@ import { Route as CustomerRegisterGoogleRouteImport } from './routes/_customer/r
 import { Route as VendorStaffIndexRouteImport } from './routes/vendor/_staff/index';
 import { Route as VendorStaffAccountRouteImport } from './routes/vendor/_staff/account';
 import { Route as VendorStaffAnalyticsRouteImport } from './routes/vendor/_staff/analytics';
+import { Route as VendorStaffAttentionRouteImport } from './routes/vendor/_staff/attention';
 import { Route as VendorStaffAutomationRouteImport } from './routes/vendor/_staff/automation';
 import { Route as VendorStaffCalendarRouteImport } from './routes/vendor/_staff/calendar';
 import { Route as VendorStaffCategoriesRouteImport } from './routes/vendor/_staff/categories';
@@ -214,6 +215,11 @@ const VendorStaffAccountRoute = VendorStaffAccountRouteImport.update({
 const VendorStaffAnalyticsRoute = VendorStaffAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => VendorStaffRoute,
+} as any);
+const VendorStaffAttentionRoute = VendorStaffAttentionRouteImport.update({
+  id: '/attention',
+  path: '/attention',
   getParentRoute: () => VendorStaffRoute,
 } as any);
 const VendorStaffAutomationRoute = VendorStaffAutomationRouteImport.update({
@@ -468,6 +474,7 @@ export interface FileRoutesByFullPath {
   '/register/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/account': typeof VendorStaffAccountRoute;
   '/vendor/analytics': typeof VendorStaffAnalyticsRoute;
+  '/vendor/attention': typeof VendorStaffAttentionRoute;
   '/vendor/automation': typeof VendorStaffAutomationRoute;
   '/vendor/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/categories': typeof VendorStaffCategoriesRoute;
@@ -534,6 +541,7 @@ export interface FileRoutesByTo {
   '/register/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/account': typeof VendorStaffAccountRoute;
   '/vendor/analytics': typeof VendorStaffAnalyticsRoute;
+  '/vendor/attention': typeof VendorStaffAttentionRoute;
   '/vendor/automation': typeof VendorStaffAutomationRoute;
   '/vendor/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/categories': typeof VendorStaffCategoriesRoute;
@@ -603,6 +611,7 @@ export interface FileRoutesById {
   '/_customer/register_/google': typeof CustomerRegisterGoogleRoute;
   '/vendor/_staff/account': typeof VendorStaffAccountRoute;
   '/vendor/_staff/analytics': typeof VendorStaffAnalyticsRoute;
+  '/vendor/_staff/attention': typeof VendorStaffAttentionRoute;
   '/vendor/_staff/automation': typeof VendorStaffAutomationRoute;
   '/vendor/_staff/calendar': typeof VendorStaffCalendarRoute;
   '/vendor/_staff/categories': typeof VendorStaffCategoriesRoute;
@@ -672,6 +681,7 @@ export interface FileRouteTypes {
     | '/register/google'
     | '/vendor/account'
     | '/vendor/analytics'
+    | '/vendor/attention'
     | '/vendor/automation'
     | '/vendor/calendar'
     | '/vendor/categories'
@@ -738,6 +748,7 @@ export interface FileRouteTypes {
     | '/register/google'
     | '/vendor/account'
     | '/vendor/analytics'
+    | '/vendor/attention'
     | '/vendor/automation'
     | '/vendor/calendar'
     | '/vendor/categories'
@@ -806,6 +817,7 @@ export interface FileRouteTypes {
     | '/_customer/register_/google'
     | '/vendor/_staff/account'
     | '/vendor/_staff/analytics'
+    | '/vendor/_staff/attention'
     | '/vendor/_staff/automation'
     | '/vendor/_staff/calendar'
     | '/vendor/_staff/categories'
@@ -1053,6 +1065,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics';
       fullPath: '/vendor/analytics';
       preLoaderRoute: typeof VendorStaffAnalyticsRouteImport;
+      parentRoute: typeof VendorStaffRoute;
+    };
+    '/vendor/_staff/attention': {
+      id: '/vendor/_staff/attention';
+      path: '/attention';
+      fullPath: '/vendor/attention';
+      preLoaderRoute: typeof VendorStaffAttentionRouteImport;
       parentRoute: typeof VendorStaffRoute;
     };
     '/vendor/_staff/automation': {
@@ -1460,6 +1479,7 @@ const CustomerRouteRouteWithChildren = CustomerRouteRoute._addFileChildren(
 interface VendorStaffRouteChildren {
   VendorStaffAccountRoute: typeof VendorStaffAccountRoute;
   VendorStaffAnalyticsRoute: typeof VendorStaffAnalyticsRoute;
+  VendorStaffAttentionRoute: typeof VendorStaffAttentionRoute;
   VendorStaffAutomationRoute: typeof VendorStaffAutomationRoute;
   VendorStaffCalendarRoute: typeof VendorStaffCalendarRoute;
   VendorStaffCategoriesRoute: typeof VendorStaffCategoriesRoute;
@@ -1492,6 +1512,7 @@ interface VendorStaffRouteChildren {
 const VendorStaffRouteChildren: VendorStaffRouteChildren = {
   VendorStaffAccountRoute: VendorStaffAccountRoute,
   VendorStaffAnalyticsRoute: VendorStaffAnalyticsRoute,
+  VendorStaffAttentionRoute: VendorStaffAttentionRoute,
   VendorStaffAutomationRoute: VendorStaffAutomationRoute,
   VendorStaffCalendarRoute: VendorStaffCalendarRoute,
   VendorStaffCategoriesRoute: VendorStaffCategoriesRoute,

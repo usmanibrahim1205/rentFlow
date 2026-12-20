@@ -105,6 +105,7 @@ export const unitProblem = (unit) => {
   if (!unit) return 'no longer exists';
   if (unit.status !== 'available')
     return `is ${unit.status === 'retired' ? 'retired' : 'in maintenance'}`;
+  if (unit.physicalState === 'lost') return 'is recorded as lost';
   if (unit.physicalState === 'checked_out') return 'is still out with a customer';
   if (unit.physicalState === 'awaiting_inspection') return 'is awaiting inspection';
   return null;

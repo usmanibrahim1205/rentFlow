@@ -25,6 +25,24 @@ export const EVENT_TYPES = Object.freeze([
   'rental.unit_returned',
   'rental.returned',
   'rental.completed',
+  // Phase 1: an outstanding completed rental was paid in full (financial settlement).
+  'rental.settled',
+  // Phase 1: a unit declared lost / stolen / not returned (with evidence), or recovered.
+  'rental.unit_lost',
+  'rental.unit_recovered',
+  // Phase 5/8: exception-driven monitoring.
+  'rental.overdue_escalated',
+  'extension.approved_automatically',
+  'extension.payment_due',
+  'extension.expired',
+  'attention.substitution_needed',
+  // Phase 2: purpose-specific online payments (balance, extension) verified.
+  'payment.balance_verified',
+  'payment.receipt_missing',
+  'payment.deadline_near',
+  // Phase 7: a refund is due to the customer and waits for the shop's transfer.
+  'refund.due',
+  'review.requested',
   // Batch B: extension requests (approval itself is recorded as rental.extended)
   'extension.requested',
   'extension.revised',

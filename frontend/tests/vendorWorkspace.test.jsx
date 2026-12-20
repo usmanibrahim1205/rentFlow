@@ -102,6 +102,7 @@ describe('vendor shell', () => {
         .map((l) => l.textContent),
     ).toEqual([
       'Overview',
+      'Needs attention',
       'Reservations',
       'Payments',
       'Calendar',

@@ -65,6 +65,10 @@ export function paymentFlags(v) {
 const f = (v) => paymentFlags(v);
 
 const customerLink = (v) => `/account/reservations/${encodeURIComponent(v.reference)}`;
+// Advance payments are paid on the checkout page; later payments on the rental page.
+const paymentLink = (v) =>
+  v.purpose && v.purpose !== 'advance' ? customerLink(v) : `/checkout/${encodeURIComponent(v.reference)}`;
+const lossLabel = (v) => v.kindLabel ?? String(v.kind ?? 'lost').replaceAll('_', ' ');
 const vendorLink = (v) => (v.reservationId ? `/vendor/reservations/${v.reservationId}` : '/vendor');
 
 /**
@@ -190,7 +194,7 @@ const T = {
     title: (v) => `Pickup reminder: ${v.reference}`,
     body: (v) => [
       `Your rental ${v.reference} (${v.equipment}) starts ${when(v.startAt)}.`,
-      'Please bring your ID. Payment and the refundable deposit are settled at the shop.',
+      'Please bring your ID. Anything still owed (rental charge or the rest of the refundable deposit) is shown on your rental page: pay it online there or at the shop.',
     ],
     link: customerLink,
   },
@@ -230,6 +234,96 @@ const T = {
       // Overdue extension (Phase 10B): late fees for the elapsed overdue time are separate.
       v.lateFeesPosted > 0 ? `Late fees for the time it was overdue: ${rs(v.lateFeesPosted)}.` : '',
     ],
+    link: customerLink,
+  },
+  // ---- Lifecycle automation (Phases 1–8) ----------------------------------------
+  rental_settled: {
+    audience: 'customer',
+    title: (v) => `Balance settled: ${v.reference}`,
+    body: (v) => [`Thank you — nothing is owed for ${v.reference} any more.`],
+    link: customerLink,
+  },
+  unit_lost_recorded: {
+    audience: 'customer',
+    title: (v) => `Equipment recorded as ${lossLabel(v)}: ${v.reference}`,
+    body: (v) => [
+      `The shop recorded ${v.equipmentName ?? 'an item'} from ${v.reference} as ${lossLabel(v)}.`,
+      v.lateFees > 0 ? `Late fees until then: ${rs(v.lateFees)}.` : '',
+      v.charge > 0 ? `Replacement charge: ${rs(v.charge)}.` : '',
+      'Contact the shop if you have the item or believe this is wrong.',
+    ],
+    link: customerLink,
+  },
+  overdue_escalated: {
+    audience: 'customer',
+    title: (v) => `Urgent: ${v.reference} is still not returned`,
+    body: (v) => [
+      `Your rental ${v.reference} was due back ${when(v.endAt)} and is still outstanding.`,
+      'Please return it today or contact the shop. Late fees continue under the rental terms.',
+    ],
+    link: customerLink,
+  },
+  extension_payment_due: {
+    audience: 'customer',
+    title: (v) => `Pay to confirm your extension: ${v.reference}`,
+    body: (v) => [
+      `Your extension of ${v.reference} to ${when(v.requestedEndAt)} is held for you until ${when(v.holdUntil)}.`,
+      `Send ${rs(v.amount)} by NayaPay and upload the receipt on your rental page — it is approved as soon as the payment is verified.`,
+    ],
+    link: customerLink,
+  },
+  extension_expired: {
+    audience: 'customer',
+    title: (v) => `Extension request expired: ${v.reference}`,
+    body: (v) => [
+      `Your extension request for ${v.reference} expired${v.reason ? `: ${v.reason}` : ''}.`,
+      `Please return everything by ${when(v.endAt)}, or ask again from your rental page.`,
+    ],
+    link: customerLink,
+  },
+  balance_payment_verified: {
+    audience: 'customer',
+    title: (v) => `Payment verified: ${v.reference}`,
+    body: (v) => [
+      `We verified your NayaPay payment of ${rs(v.amount)} for ${v.reference}.`,
+      v.remaining > 0 ? `Still owed: ${rs(v.remaining)}.` : 'Nothing more is owed right now.',
+    ],
+    link: customerLink,
+  },
+  payment_receipt_missing: {
+    audience: 'customer',
+    title: (v) => `Upload your payment receipt: ${v.reference}`,
+    body: (v) => [
+      `A NayaPay payment of ${rs(v.amount)} arrived. Upload its receipt screenshot on your payment page so we can match it to ${v.reference}.`,
+    ],
+    link: paymentLink,
+  },
+  payment_deadline_near: {
+    audience: 'customer',
+    reminder: true,
+    title: (v) => `Payment window closing: ${v.reference}`,
+    body: (v) => [
+      `Your payment of ${rs(v.amount)} for ${v.reference} must arrive by ${when(v.deadline)}.`,
+      'After you pay, upload the receipt so it can be verified.',
+    ],
+    link: paymentLink,
+  },
+  refund_due: {
+    audience: 'customer',
+    title: (v) => `Refund on its way: ${v.reference}`,
+    body: (v) => [
+      v.deposit > 0
+        ? `${rs(v.amount)} is due back to you for ${v.reference} (including your security deposit).`
+        : `${rs(v.amount)} is due back to you for ${v.reference}.`,
+      'The shop sends it to you directly; you will be told when it has been sent.',
+    ],
+    link: customerLink,
+  },
+  review_request: {
+    audience: 'customer',
+    reminder: true,
+    title: (v) => `How was ${v.reference}?`,
+    body: () => ['Thanks for renting with us. A short review helps other customers choose.'],
     link: customerLink,
   },
   // ---- Batch B: extension requests and billing documents ----------------------
@@ -330,7 +424,7 @@ const T = {
     title: (v) => `Balance due for ${v.reference}`,
     body: (v) => [
       `A balance of ${rs(v.balance)} is still owed for ${v.reference}.`,
-      'Please settle it at the shop. Details are in your account.',
+      'You can pay it online from your rental page, or at the shop.',
     ],
     link: customerLink,
   },
@@ -501,6 +595,37 @@ const T = {
     audience: 'vendor',
     title: (v) => `Needs attention: ${v.reference}`,
     body: (v) => [v.message ?? `${v.reference} is affected by an equipment problem.`],
+    link: vendorLink,
+  },
+  vendor_overdue_escalated: {
+    audience: 'vendor',
+    title: (v) => `Escalated overdue: ${v.reference}`,
+    body: (v) => [
+      `${v.reference} has been overdue since ${when(v.endAt)} (${v.hours} h). Reminders were sent automatically.`,
+      'Contact the customer. If the equipment will not come back, declare it lost with evidence.',
+    ],
+    link: vendorLink,
+  },
+  vendor_substitution_needed: {
+    audience: 'vendor',
+    title: (v) => `Unit needed: ${v.reference}`,
+    body: (v) => [
+      v.message ?? `An allocated unit for ${v.reference} is unavailable and no equivalent unit is free.`,
+    ],
+    link: vendorLink,
+  },
+  vendor_refund_due: {
+    audience: 'vendor',
+    title: (v) => `Refund to send: ${v.reference}`,
+    body: (v) => [
+      `${rs(v.amount)} is due back to the customer for ${v.reference}. Send it, then record the transfer in Refunds.`,
+    ],
+    link: () => '/vendor/attention?tab=refunds',
+  },
+  vendor_unit_lost: {
+    audience: 'vendor',
+    title: (v) => `Recorded as ${String(v.kind ?? 'lost').replaceAll('_', ' ')}: ${v.reference}`,
+    body: (v) => [`${v.equipmentName ?? 'A unit'} on ${v.reference} left the inventory.`],
     link: vendorLink,
   },
   vendor_settlement_due: {

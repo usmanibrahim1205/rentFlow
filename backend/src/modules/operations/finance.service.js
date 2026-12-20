@@ -14,6 +14,8 @@ import { Inspection } from './inspection.model.js';
 import { LedgerEntry } from './ledger.model.js';
 import { computeLateFee, summarizeLedger } from './lifecycle.js';
 import { reservationEvent } from '../automation/events.js';
+import { refreshRefundTaskInTx } from './refund.service.js';
+import { COMPLETED_FINANCE_TYPES, refreshFinancialStatus } from './settlementState.js';
 
 /** Entry types a vendor can record by hand (charges come from the workflow). */
 export const MANUAL_ENTRY_TYPES = Object.freeze([
@@ -26,7 +28,7 @@ export const MANUAL_ENTRY_TYPES = Object.freeze([
   'adjustment_credit',
 ]);
 const NEEDS_METHOD = new Set(['rental_payment', 'deposit_collected', 'deposit_refund', 'refund']);
-const NO_FINANCE = new Set(['pending_confirmation', 'rejected', 'expired', 'completed']);
+const NO_FINANCE = new Set(['pending_confirmation', 'rejected', 'expired']);
 
 const invalid = (path, message) => ApiError.validation([{ location: 'body', path, message }]);
 
@@ -111,9 +113,15 @@ export function createFinanceService() {
         throw new ApiError(
           409,
           'FINANCE_CLOSED',
-          doc.status === 'completed'
-            ? 'Completed rentals cannot be changed'
-            : `Payments cannot be recorded for a ${doc.status.replaceAll('_', ' ')} reservation`,
+          `Payments cannot be recorded for a ${doc.status.replaceAll('_', ' ')} reservation`,
+        );
+      }
+      // Phase 1: a completed rental stays financially payable (custody is not reopened).
+      if (doc.status === 'completed' && !COMPLETED_FINANCE_TYPES.includes(input.type)) {
+        throw new ApiError(
+          409,
+          'FINANCE_CLOSED',
+          'This rental is completed: only payments of the outstanding balance, refunds and credits can be recorded',
         );
       }
       if (doc.status === 'cancelled' && !['refund', 'deposit_refund'].includes(input.type)) {
@@ -191,6 +199,15 @@ export function createFinanceService() {
         actor: vendor._id,
         idempotencyKey: key,
       });
+      await refreshFinancialStatus(session, doc, {
+        actorType: 'vendor',
+        actor: vendor._id,
+        now: new Date(),
+      });
+      // A refund recorded by hand keeps the consolidated refund task in step.
+      if (['completed', 'cancelled'].includes(doc.status)) {
+        await refreshRefundTaskInTx(session, doc, { now: new Date() });
+      }
       await persist(doc, session);
       if (input.type === 'rental_payment') {
         await reservationEvent(session, 'payment.recorded', doc, {

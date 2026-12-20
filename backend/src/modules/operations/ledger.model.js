@@ -16,6 +16,8 @@ export const LEDGER_TYPES = Object.freeze({
   late_fee: 'charge',
   damage_charge: 'charge',
   missing_accessory_charge: 'charge',
+  // Replacement value of a unit declared lost / stolen / not returned (staff-decided).
+  loss_charge: 'charge',
   adjustment_charge: 'charge',
   adjustment_credit: 'credit', // reduces charges
   // Money received against charges.

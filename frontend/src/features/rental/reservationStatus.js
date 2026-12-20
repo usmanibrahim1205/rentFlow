@@ -61,10 +61,16 @@ export const CUSTOMER_STATUS = {
     headline: 'Your rental is complete.',
     detail: (r) =>
       r.completion?.financialStatus === 'outstanding'
-        ? 'Rental closed. A balance is still owed — see charges below.'
-        : 'Rental completed. Thank you!',
+        ? 'Rental closed. A balance is still owed — you can pay it online below or at the shop.'
+        : r.completion?.financialStatus === 'refund_due'
+          ? 'Rental completed. Your refund is being sent by the shop.'
+          : 'Rental completed. Thank you!',
     next: (r) =>
-      r.completion?.financialStatus === 'outstanding' ? 'Closed · balance owed' : 'Completed',
+      r.completion?.financialStatus === 'outstanding'
+        ? 'Closed · balance owed'
+        : r.completion?.financialStatus === 'refund_due'
+          ? 'Completed · refund on its way'
+          : 'Completed',
   },
   rejected: {
     headline: 'This request was not accepted.',

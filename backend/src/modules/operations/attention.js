@@ -197,7 +197,19 @@ export async function refreshAttention(doc, { now, session, bufferMs = 0 }) {
       if (!['confirmed', 'preparing', 'ready_for_pickup'].includes(doc.status)) {
         resolution = 'Picked up';
       }
+    } else if (flag.type === 'overdue_escalation') {
+      // Reservation-level: open while any unit is still out past the end.
+      const out = (doc.allocations ?? []).some((a) => a.state === 'checked_out');
+      if (!out || doc.endAt > now) resolution = out ? 'Rental extended' : 'Units back or declared lost';
     } else if (!stillAllocated) resolution = 'Unit no longer allocated (reassigned)';
+    else if (flag.type === 'substitution_needed') {
+      const unit = await EquipmentUnit.findById(flag.unit, { status: 1, physicalState: 1 })
+        .session(session ?? null)
+        .lean();
+      if (unit?.status === 'available' && unit.physicalState === 'in_stock') {
+        resolution = 'Unit available again';
+      }
+    }
     else if (flag.type === 'unit_unavailable') {
       const unit = await EquipmentUnit.findById(flag.unit, { status: 1 })
         .session(session ?? null)

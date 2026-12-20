@@ -81,6 +81,13 @@ export const handoverProofSchema = z
     message: 'Give either the scanned QR code or the manual code',
   });
 
+/**
+ * Checkout (Phase 4, streamlined). `units` lists only what differs from the prepared
+ * record (condition from the unit, accessories verified at preparation); omitted units
+ * are handed over exactly as prepared. Listing every unit (the previous form) still works.
+ * The customer's acknowledgement is either their own digital confirmation of the current
+ * handover snapshot or `customerAcknowledged: true` recorded in person by staff.
+ */
 export const checkoutSchema = z.strictObject({
   units: z
     .array(
@@ -91,30 +98,75 @@ export const checkoutSchema = z.strictObject({
         accessories: accessoryList,
       }),
     )
-    .min(1, 'Record every unit')
-    .max(100),
-  customerAcknowledged: z.literal(true, {
-    error: 'The customer must acknowledge the equipment and its condition',
-  }),
+    .max(100)
+    .default([]),
+  customerAcknowledged: z.boolean().default(false),
   notes: text('Notes', 1000).default(''),
   payment: moneyIn('Payment').optional(),
   deposit: moneyIn('Deposit').optional(),
   handover: handoverProofSchema.optional(),
+  // Authorised, audited exception to a configured handover payment requirement.
+  exception: z.strictObject({ reason: required('Exception reason', 500, 10) }).optional(),
 });
 
-export const returnSchema = z.strictObject({
-  units: z
-    .array(
-      z.strictObject({
-        unit: objectId('unit'),
-        returnedAccessories: accessoryList,
-        customerReportedIssues: text('Reported issues', 1000).default(''),
-        notes: text('Notes', 1000).default(''),
-      }),
-    )
-    .min(1, 'Select at least one unit')
-    .max(100),
-  handover: handoverProofSchema.optional(),
+/**
+ * Return (Phase 6, streamlined). Omitting `returnedAccessories` means "everything that was
+ * handed over came back" (one confirmation instead of re-typing the list); an explicit
+ * list records what actually came back and the server derives what is missing.
+ * `allOutstanding: true` returns every unit still out, unchanged.
+ */
+export const returnSchema = z
+  .strictObject({
+    units: z
+      .array(
+        z.strictObject({
+          unit: objectId('unit'),
+          returnedAccessories: z
+            .array(text('Accessory', 80).pipe(z.string().min(1)))
+            .max(30, 'At most 30 accessories')
+            .transform((list) => [...new Set(list)])
+            .optional(),
+          customerReportedIssues: text('Reported issues', 1000).default(''),
+          notes: text('Notes', 1000).default(''),
+        }),
+      )
+      .max(100)
+      .default([]),
+    allOutstanding: z.boolean().default(false),
+    handover: handoverProofSchema.optional(),
+  })
+  .refine((v) => v.allOutstanding || v.units.length > 0, {
+    path: ['units'],
+    message: 'Select at least one unit',
+  });
+
+/** Phase 6: staff confirm several returned units passed, unchanged, in one action. */
+export const bulkInspectionSchema = z.strictObject({
+  units: z.array(objectId('unit')).max(100).optional(),
+  // Staff confirm each point physically; AI never does.
+  confirmCondition: z.literal(true, { error: 'Confirm the physical condition was checked' }),
+  confirmFunctional: z.literal(true, { error: 'Confirm the equipment was tested and works' }),
+  confirmSafe: z.literal(true, { error: 'Confirm the equipment is safe to rent again' }),
+  notes: text('Notes', 1000).default(''),
+});
+
+/** Phase 1: staff-authorised loss / theft / non-return declaration with evidence. */
+export const lossDeclarationSchema = z.strictObject({
+  kind: z.enum(['lost', 'stolen', 'not_returned'], { error: 'Choose what happened' }),
+  summary: required('What happened', 2000, 20),
+  contactAttempts: text('Customer contact attempts', 2000).default(''),
+  policeReportReference: text('Police report reference', 120).default(''),
+  customerStatement: text('Customer statement', 2000).default(''),
+  chargeLateFee: z.boolean().default(true),
+  charge: z.strictObject({ amount: amount('Replacement charge'), reason: required('Reason', 1000, 5) }).optional(),
+  confirmAuthorization: z.literal(true, {
+    error: 'Confirm that you are authorised to declare this loss',
+  }),
+});
+
+export const lossRecoverySchema = z.strictObject({
+  note: text('Note', 1000).default(''),
+  returnedAccessories: accessoryList,
 });
 
 export const inspectionSchema = z
@@ -137,6 +189,15 @@ export const inspectionSchema = z
     recommendedAction: z
       .enum(['none', 'clean', 'repair', 'replace_part', 'retire'])
       .default('none'),
+    // Phase 6: explicit staff confirmations, and the reviewed AI analysis used (if any).
+    confirmations: z
+      .strictObject({
+        condition: z.boolean().default(false),
+        functional: z.boolean().default(false),
+        safe: z.boolean().default(false),
+      })
+      .optional(),
+    aiAnalysis: objectId('analysis').optional(),
   })
   .superRefine((value, ctx) => {
     if (value.result === 'fail' && value.faultDescription.length < 3) {
@@ -180,7 +241,9 @@ export const ledgerEntrySchema = z.strictObject({
   relatedEntry: objectId('entry').optional(),
 });
 
-export const evidenceQuery = z.object({ stage: z.enum(['checkout', 'return', 'inspection']) });
+export const evidenceQuery = z.object({
+  stage: z.enum(['checkout', 'return', 'inspection', 'loss']),
+});
 export const evidenceParams = z.object({
   key: z.string().regex(/^[0-9a-f-]{36}\.(jpg|png|webp)$/, 'Invalid evidence key'),
 });

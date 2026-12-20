@@ -6,8 +6,12 @@ export const paymentsApi = {
   summary: (options) => api.get('/vendor/payments/summary', options),
   list: (query, options) => api.get('/vendor/payments', { ...options, query: cleanQuery(query) }),
   get: (id, options) => api.get(`/vendor/payments/${id}`, options),
-  candidates: (id, search, options) =>
-    api.get(`/vendor/payments/${id}/candidates`, { ...options, query: cleanQuery({ search }) }),
+  candidates: (id, search, options, purpose = 'booking') =>
+    api.get(`/vendor/payments/${id}/candidates`, {
+      ...options,
+      query: cleanQuery({ search, purpose: purpose === 'booking' ? undefined : purpose }),
+    }),
+  applyToBalance: (id, body) => api.post(`/vendor/payments/${id}/apply-to-balance`, body),
   confirm: (id, body) => api.post(`/vendor/payments/${id}/confirm`, body),
   replacement: (id, body) => api.post(`/vendor/payments/${id}/replacement`, body),
   requestCorrection: (id, body) => api.post(`/vendor/payments/${id}/correction-request`, body),

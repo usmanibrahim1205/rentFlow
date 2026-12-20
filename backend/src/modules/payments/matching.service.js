@@ -12,6 +12,8 @@ import {
   transitionIntent,
 } from './intents.service.js';
 import { PAYABLE_INTENT_STATUSES, PaymentIntent } from './paymentIntent.model.js';
+import { expireOnlineIntents, postOnlinePayment, settlementProblems } from './online.service.js';
+import { applyPaidExtension, extensionPaymentProblems } from '../autopilot/extensions.js';
 import { normalizeInstitution, normalizeName } from './receiptExtraction.js';
 
 /**
@@ -245,8 +247,69 @@ async function applyWait(incoming, intent, decision, now) {
   return { result: 'wait', reasons: decision.reasons };
 }
 
+/**
+ * Phase 2: verified money for a later online payment (balance / extension). Same
+ * evidence bar as the advance (authenticated email + corroborating receipt, unique
+ * amount, payee, window); what is owed is re-checked so nothing is ever over-credited.
+ */
+async function confirmOnline(session, incoming, intent, decision, now) {
+  const reservation = await Reservation.findById(intent.reservation).session(session);
+  const problems = !reservation
+    ? ['booking_closed']
+    : !same(reservation.customer, intent.customer)
+      ? ['customer_mismatch']
+      : await settlementProblems(session, reservation, intent);
+  if (intent.purpose === 'extension' && !problems.length) {
+    problems.push(...(await extensionPaymentProblems(session, reservation, intent, now)));
+  }
+  if (problems.length) {
+    return applyReview(session, incoming, intent, { action: 'review', reasons: problems }, now);
+  }
+  const record = decisionRecord(decision, intent, now);
+  const matched = await transitionIncoming(session, incoming._id, {
+    to: 'matched',
+    from: 'received',
+    actorType: 'system',
+    reason: `Matched to ${reservation.reference} (${intent.purpose})`,
+    now,
+    set: {
+      intent: intent._id,
+      reservation: reservation._id,
+      candidateIntent: intent._id,
+      matchDecision: record,
+      lastMatchedAt: now,
+    },
+  });
+  const confirmedIntent = await transitionIntent(session, intent._id, {
+    to: 'confirmed',
+    from: 'verifying',
+    actorType: 'system',
+    reason: 'Payment verified',
+    now,
+    set: { incomingPayment: matched._id, confirmedAt: now, matchDecision: record, reviewReasons: [] },
+  });
+  // An accepted extension is applied first, so its charge exists before it is paid.
+  if (intent.purpose === 'extension') {
+    await applyPaidExtension(session, reservation, confirmedIntent, now);
+  }
+  const [entry] = await postOnlinePayment(session, reservation, {
+    intent: confirmedIntent,
+    incoming: matched,
+    now,
+  });
+  await PaymentIntent.updateOne(
+    { _id: intent._id, status: 'confirmed' },
+    { $set: { ledgerEntry: entry?._id ?? null } },
+    { session },
+  );
+  return { result: 'confirmed', reference: reservation.reference, ledgerEntry: entry?._id ?? null };
+}
+
 /** The single atomic confirmation. Runs only inside runTransaction. */
 async function confirm(session, incoming, intent, decision, now) {
+  if (intent.purpose && intent.purpose !== 'advance') {
+    return confirmOnline(session, incoming, intent, decision, now);
+  }
   const reservation = await Reservation.findById(intent.reservation).session(session);
   if (
     !reservation ||
@@ -472,6 +535,7 @@ export function createPaymentMatcher({ settings, receipts = null, logger = conso
   async function sweep({ now = new Date(), limit = 100 } = {}) {
     const report = {
       grace: await grantDueGrace({ now }),
+      expiredOnline: await expireOnlineIntents({ settings, now }),
       matched: 0,
       reviewed: 0,
       waiting: 0,

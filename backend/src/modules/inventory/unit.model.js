@@ -40,10 +40,16 @@ const unitSchema = new mongoose.Schema(
     // Only an in_stock, available unit can be handed to a customer.
     physicalState: {
       type: String,
-      enum: ['in_stock', 'checked_out', 'awaiting_inspection'],
+      // `lost`: declared lost / stolen / not returned on a rental; never bookable until it
+      // is recovered (then inspected like any return).
+      enum: ['in_stock', 'checked_out', 'awaiting_inspection', 'lost'],
       default: 'in_stock',
     },
     custodyReservation: { type: mongoose.Schema.Types.ObjectId, ref: 'Reservation', default: null },
+    lostOn: {
+      reservation: { type: mongoose.Schema.Types.ObjectId, ref: 'Reservation', default: null },
+      at: { type: Date, default: null },
+    },
   },
   { timestamps: true, optimisticConcurrency: true },
 );

@@ -159,7 +159,7 @@ describe('operational status', () => {
     const item = await makeEquipment(vendor, category.id);
     const unit = await makeUnit(vendor, item.id);
     await makeUnit(vendor, item.id);
-    expect(await counts(item.id)).toEqual({ available: 2, maintenance: 0, retired: 0 });
+    expect(await counts(item.id)).toEqual({ available: 2, maintenance: 0, retired: 0, lost: 0 });
 
     const toMaintenance = await expectStatus(
       vendor.post(`/vendor/units/${unit.id}/status`, { status: 'maintenance' }),
@@ -169,7 +169,7 @@ describe('operational status', () => {
       status: 'maintenance',
       allowedTransitions: ['available', 'retired'],
     });
-    expect(await counts(item.id)).toEqual({ available: 1, maintenance: 1, retired: 0 });
+    expect(await counts(item.id)).toEqual({ available: 1, maintenance: 1, retired: 0, lost: 0 });
 
     await expectStatus(
       vendor.post(`/vendor/units/${unit.id}/status`, { status: 'available' }),
@@ -181,7 +181,7 @@ describe('operational status', () => {
     );
     expect(retired.body.unit.retiredAt).not.toBeNull();
     expect(retired.body.unit.allowedTransitions).toEqual([]);
-    expect(await counts(item.id)).toEqual({ available: 1, maintenance: 0, retired: 1 });
+    expect(await counts(item.id)).toEqual({ available: 1, maintenance: 0, retired: 1, lost: 0 });
   });
 
   it('rejects invalid transitions', async () => {

@@ -64,6 +64,9 @@ export const ALLOCATION_STATES = Object.freeze([
   'checked_out',
   'returned',
   'inspected',
+  // Declared lost / stolen / permanently unreturned by staff with evidence (never a
+  // fake return). Final for this rental; the unit leaves the bookable inventory.
+  'lost',
 ]);
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -128,7 +131,7 @@ const historySchema = new mongoose.Schema(
 const evidenceSchema = new mongoose.Schema(
   {
     key: { type: String, required: true }, // private evidence storage key
-    stage: { type: String, enum: ['checkout', 'return', 'inspection'], required: true },
+    stage: { type: String, enum: ['checkout', 'return', 'inspection', 'loss'], required: true },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
     uploadedBy: { type: ObjectId, ref: 'User', required: true },
@@ -146,6 +149,31 @@ const conditionSchema = new mongoose.Schema(
   { _id: false },
 );
 
+/** A staff-authorised loss / theft / non-return declaration with its evidence. */
+const lossSchema = new mongoose.Schema(
+  {
+    kind: { type: String, enum: ['lost', 'stolen', 'not_returned'], required: true },
+    declaredAt: { type: Date, required: true },
+    declaredBy: { type: ObjectId, ref: 'User', required: true },
+    // Documented evidence: what happened, how the customer was contacted, any report.
+    summary: { type: String, required: true, maxlength: 2000 },
+    contactAttempts: { type: String, default: '', maxlength: 2000 },
+    policeReportReference: { type: String, default: '', maxlength: 120 },
+    customerStatement: { type: String, default: '', maxlength: 2000 },
+    // Late fees accrued until the declaration (finalised with it), and the staff-decided
+    // replacement charge, if any.
+    lateFeeCharged: { type: Number, default: 0 },
+    chargeAmount: { type: Number, default: 0 },
+    chargeReason: { type: String, default: '', maxlength: 1000 },
+    // Set if the unit is found and comes back later (the declaration itself is kept).
+    recoveredAt: { type: Date, default: null },
+    recoveredBy: { type: ObjectId, ref: 'User', default: null },
+    recoveryNote: { type: String, default: '', maxlength: 1000 },
+    idempotencyKey: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 /**
  * Physical lifecycle of ONE allocated unit:
  * allocated → prepared → checked_out → returned → inspected.
@@ -158,7 +186,7 @@ const allocationSchema = new mongoose.Schema({
   assetCode: { type: String, default: '' },
   state: {
     type: String,
-    enum: ['allocated', 'prepared', 'checked_out', 'returned', 'inspected'],
+    enum: ['allocated', 'prepared', 'checked_out', 'returned', 'inspected', 'lost'],
     default: 'allocated',
   },
   preparedAt: { type: Date, default: null },
@@ -189,6 +217,22 @@ const allocationSchema = new mongoose.Schema({
   inspection: { type: ObjectId, ref: 'Inspection', default: null },
   inspectionResult: { type: String, enum: ['pass', 'fail', null], default: null },
   evidence: { type: [evidenceSchema], default: [] },
+  // Phase 6: automatic AI analysis waiting to run after return photos (persisted so a
+  // restart never loses it; the autopilot sweep runs it once the unit is returned).
+  autoAnalysis: {
+    type: new mongoose.Schema(
+      {
+        dueAt: { type: Date, required: true },
+        requestedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        attempts: { type: Number, default: 0 },
+        lastError: { type: String, default: '' },
+      },
+      { _id: false },
+    ),
+    default: null,
+  },
+  // Loss declaration (staff-authorised, documented). Null for every normal unit.
+  loss: { type: lossSchema, default: null },
 });
 
 const extensionSchema = new mongoose.Schema({
@@ -211,8 +255,16 @@ const extensionSchema = new mongoose.Schema({
   // the approval time (the elapsed overdue time is covered by late fees only).
   // Null on extensions recorded before Phase 10B (rent started at fromEndAt).
   rentFrom: { type: Date, default: null },
-  actorType: { type: String, enum: ['customer', 'vendor'], required: true },
-  actor: { type: ObjectId, ref: 'User', required: true },
+  actorType: { type: String, enum: ['customer', 'vendor', 'system'], required: true },
+  // Null only when the lifecycle policy approved it (paid extension request).
+  actor: {
+    type: ObjectId,
+    ref: 'User',
+    default: null,
+    required() {
+      return this.actorType !== 'system';
+    },
+  },
   idempotencyKey: { type: String, default: null },
   // Batch B: the customer's extension request this extension approved (null = vendor-initiated).
   request: { type: ObjectId, ref: 'ExtensionRequest', default: null },
@@ -223,7 +275,15 @@ const extensionSchema = new mongoose.Schema({
 const attentionSchema = new mongoose.Schema({
   type: {
     type: String,
-    enum: ['unit_unavailable', 'late_return_risk', 'turnaround_risk', 'missed_pickup'],
+    enum: [
+      'unit_unavailable',
+      'late_return_risk',
+      'turnaround_risk',
+      'missed_pickup',
+      // Exception-driven operations: raised only when automation could not resolve it.
+      'overdue_escalation',
+      'substitution_needed',
+    ],
     required: true,
   },
   // Null for reservation-level flags (missed_pickup).
@@ -237,6 +297,23 @@ const attentionSchema = new mongoose.Schema({
   resolution: { type: String, default: '' },
 });
 
+/**
+ * The customer's own acknowledgement of a handover (pickup), captured on their device.
+ * `snapshotHash` fingerprints exactly what they saw (units, condition, accessories,
+ * money owed, terms version); checkout accepts it only while it still matches.
+ */
+const acknowledgementSchema = new mongoose.Schema({
+  stage: { type: String, enum: ['pickup'], required: true },
+  version: { type: Number, required: true },
+  termsVersion: { type: String, required: true },
+  snapshotHash: { type: String, required: true },
+  snapshot: { type: mongoose.Schema.Types.Mixed, required: true },
+  at: { type: Date, required: true },
+  by: { type: ObjectId, ref: 'User', required: true },
+  channel: { type: String, enum: ['web', 'vendor_device'], default: 'web' },
+  usedAt: { type: Date, default: null },
+});
+
 const reassignmentSchema = new mongoose.Schema(
   {
     allocation: { type: ObjectId, required: true },
@@ -245,7 +322,9 @@ const reassignmentSchema = new mongoose.Schema(
     toUnit: { type: ObjectId, ref: 'EquipmentUnit', required: true },
     toAssetCode: { type: String, default: '' },
     reason: { type: String, required: true },
-    by: { type: ObjectId, ref: 'User', required: true },
+    // Null when the automation substituted an equivalent unit.
+    by: { type: ObjectId, ref: 'User', default: null },
+    actorType: { type: String, enum: ['vendor', 'system'], default: 'vendor' },
     at: { type: Date, required: true },
   },
   { _id: false },
@@ -342,8 +421,18 @@ const reservationSchema = new mongoose.Schema(
       at: { type: Date, default: null },
       by: { type: ObjectId, ref: 'User', default: null },
       customerAcknowledged: { type: Boolean, default: false },
+      // Phase 4: how the customer acknowledged (their own device, or in person to staff).
+      acknowledgement: {
+        method: { type: String, enum: ['digital', 'in_person', null], default: null },
+        version: { type: Number, default: null },
+        snapshotHash: { type: String, default: null },
+      },
+      // Units recorded differently from the prepared record.
+      discrepancies: { type: Number, default: 0 },
       notes: { type: String, default: '' },
       idempotencyKey: { type: String, default: null },
+      // Authorised, audited exception to a configured handover payment requirement.
+      exception: { type: mongoose.Schema.Types.Mixed, default: null },
     },
     // Operational policy (late fees, turnaround) snapshotted at confirmation.
     policy: { type: policySchema, default: null },
@@ -351,8 +440,27 @@ const reservationSchema = new mongoose.Schema(
     completion: {
       at: { type: Date, default: null },
       by: { type: ObjectId, ref: 'User', default: null },
-      financialStatus: { type: String, enum: ['settled', 'outstanding', null], default: null },
+      financialStatus: {
+        type: String,
+        enum: ['settled', 'outstanding', 'refund_due', null],
+        default: null,
+      },
       note: { type: String, default: '' },
+      // Operational completion and financial settlement are separate: an outstanding
+      // completed rental stays payable and becomes `settled` when the balance is paid.
+      settledAt: { type: Date, default: null },
+      // 'system' when the automation completed it (all conditions verified).
+      actorType: { type: String, enum: ['vendor', 'system', null], default: null },
+    },
+    // Versioned digital acknowledgements of the handover by the customer.
+    acknowledgements: { type: [acknowledgementSchema], default: [] },
+    // Automation bookkeeping (idempotent markers; never business state on their own).
+    automation: {
+      preparationStartedBy: { type: String, enum: ['vendor', 'system', null], default: null },
+      readyBy: { type: String, enum: ['vendor', 'system', null], default: null },
+      escalatedAt: { type: Date, default: null },
+      noShowCancelledAt: { type: Date, default: null },
+      settlementCheckedAt: { type: Date, default: null },
     },
     // Concurrency token for money movements on this reservation.
     financeRevision: { type: Number, default: 0 },
@@ -363,6 +471,10 @@ const reservationSchema = new mongoose.Schema(
 );
 
 reservationSchema.index({ reference: 1 }, { unique: true });
+reservationSchema.index(
+  { 'allocations.autoAnalysis.dueAt': 1 },
+  { partialFilterExpression: { 'allocations.autoAnalysis.dueAt': { $type: 'date' } } },
+); // pending automatic inspection analyses
 reservationSchema.index({ customer: 1, createdAt: -1 }); // customer history
 reservationSchema.index({ status: 1, startAt: 1 }); // vendor lists / upcoming
 reservationSchema.index({ startAt: 1, endAt: 1 }); // date-range filters

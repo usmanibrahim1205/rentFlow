@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { ApiError } from '../../utils/ApiError.js';
 import { op } from '../../utils/query.js';
 import { customerReservation } from '../reservations/serializers.js';
+import { automateRequest } from '../autopilot/extensions.js';
 import { requestQuoteView } from '../operations/extensionRequest.service.js';
 import { customerSummary } from '../operations/serializers.js';
 import { durationLabel } from './proposals.js';
@@ -145,6 +146,7 @@ export function createRentalActionService({
   extensions,
   extensionRequests,
   finance,
+  payments = null,
 }) {
   const owned = async (user, id) => {
     if (!mongoose.isValidObjectId(id)) throw ApiError.notFound('Action not found');
@@ -243,8 +245,8 @@ export function createRentalActionService({
         totalCharge: quote.totalCharge,
         depositChange: 0,
         effects: [
-          'This sends an extension REQUEST. The shop must approve it before your return time changes.',
-          'If the shop revises the price, Flo shows you the new terms to accept or decline.',
+          'If the extra time is free and the price is unchanged, it is approved automatically — right away when nothing is due, otherwise once your online payment is verified (the time is held briefly while you pay).',
+          'Otherwise the shop reviews the request; if it revises the price, Flo shows you the new terms to accept or decline.',
           'Your refundable deposit does not change.',
         ],
       },
@@ -383,16 +385,35 @@ export function createRentalActionService({
       }
     }
     if (doc.kind === 'request_extension') {
-      const { request } = await extensionRequests.submit(
+      const { request, replayed } = await extensionRequests.submit(
         user,
         doc.reference,
         { endAt: new Date(p.endAt), quoteVersion: p.quoteVersion, note: '' },
         { idempotencyKey: doc.idempotencyKey },
       );
+      // Phase 5: the same automation as the web form — available, unchanged and priced →
+      // approved now (nothing due) or a payment opens with the extra time held.
+      let current = request;
+      if (!replayed) {
+        try {
+          ({ request: current } = await automateRequest(request._id, { settings: payments }));
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error; // the sweep retries; the shop decides
+        }
+      }
+      current ??= request;
+      const paymentDue = current.status === 'pending' && current.payment?.amount > 0;
       return {
         reference: doc.reference,
-        requestStatus: request.status,
-        message: `Extension request sent for ${doc.reference}. It is pending until the shop approves it.`,
+        requestStatus: current.status,
+        paymentDue: paymentDue ? current.payment.amount : 0,
+        paymentDeadline: paymentDue ? pkt(current.payment.dueAt) : null,
+        message:
+          current.status === 'applied'
+            ? `The extension for ${doc.reference} is approved. Your new return time is ${pkt(current.requestedEndAt)}.`
+            : paymentDue
+              ? `The extra time is held for you. Pay Rs ${current.payment.amount} online from the rental page by ${pkt(current.payment.dueAt)} and the extension is approved automatically once the payment is verified.`
+              : `Extension request sent for ${doc.reference}. The shop will review it.`,
       };
     }
     const result = await extensionRequests.accept(user, doc.reference, p.requestId, {

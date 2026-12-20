@@ -200,6 +200,8 @@ export function createApp(
     chatwoot,
   });
   app.locals.paymentMatcher = apiV1.paymentMatcher;
+  app.locals.paymentSettings = apiV1.paymentSettings;
+  app.locals.inspectionAssistant = apiV1.inspectionAssistant;
   app.use('/api/v1', apiV1);
 
   // Uploaded product images (local storage adapter only). Files are served

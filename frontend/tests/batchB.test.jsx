@@ -365,6 +365,31 @@ const vendorRoutes = (current, extra = {}) => ({
   [`GET ${V}/timeline`]: {
     body: { timeline: { reference: 'RF-ABC234', events: [], upcoming: [] } },
   },
+  // Phase 4: checkout is prefilled from preparation and the live ledger.
+  [`GET ${V}/checkout-draft`]: {
+    body: {
+      draft: {
+        reference: current.reference,
+        status: current.status,
+        units: current.allocations.map((a) => ({
+          unit: a.unit.id,
+          assetCode: a.unit.assetCode,
+          equipmentName: 'Camera',
+          state: a.state,
+          conditionGrade: 'good',
+          conditionNotes: '',
+          accessories: a.accessoriesVerified ?? [],
+        })),
+        money: { rentalCharge: 0, rentalDue: 0, depositRequired: 0, depositDue: 0 },
+        onlinePayments: [],
+        requirements: {},
+        unmetRequirements: [],
+        blockers: [],
+        acknowledgement: null,
+        snapshotHash: 'h1',
+      },
+    },
+  },
   ...extra,
 });
 
@@ -417,7 +442,7 @@ describe('vendor handover verification', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Details match/ }));
     expect(await screen.findByText('Customer pickup code verified')).toBeTruthy();
 
-    const form = screen.getByRole('form', { name: 'Checkout' });
+    const form = await screen.findByRole('form', { name: 'Checkout' });
     fireEvent.click(within(form).getByRole('checkbox'));
     fireEvent.click(within(form).getByRole('button', { name: 'Complete checkout' }));
     await waitFor(() => expect(callsTo(fetchMock, `POST ${V}/checkout`)).toHaveLength(1));

@@ -99,6 +99,23 @@ function vendorAllocation(a) {
         }
       : null,
     inspection: a.inspection ? { id: id(a.inspection), result: a.inspectionResult } : null,
+    // Phase 1: staff-declared loss / theft / non-return (never a return).
+    loss: a.loss?.declaredAt
+      ? {
+          kind: a.loss.kind,
+          declaredAt: a.loss.declaredAt,
+          declaredBy: id(a.loss.declaredBy),
+          summary: a.loss.summary,
+          contactAttempts: a.loss.contactAttempts ?? '',
+          policeReportReference: a.loss.policeReportReference ?? '',
+          customerStatement: a.loss.customerStatement ?? '',
+          lateFeeCharged: a.loss.lateFeeCharged ?? 0,
+          chargeAmount: a.loss.chargeAmount ?? 0,
+          chargeReason: a.loss.chargeReason ?? '',
+          recoveredAt: a.loss.recoveredAt ?? null,
+          recoveryNote: a.loss.recoveryNote ?? '',
+        }
+      : null,
     evidence: (a.evidence ?? []).map((e) => ({
       key: e.key,
       stage: e.stage,
@@ -128,9 +145,14 @@ function vendorActions(doc, status, now) {
     recordReturn: out,
     extend: out,
     inspect: allocations.some((a) => a.state === 'returned'),
+    // Phase 1: a unit still out can be declared lost / stolen / not returned (staff only).
+    declareLoss: out && allocations.some((a) => a.state === 'checked_out'),
     reassign: ['confirmed', 'preparing', 'ready_for_pickup'].includes(status) && doc.endAt > now,
-    complete: status === 'awaiting_inspection' && allocations.every((a) => a.state === 'inspected'),
-    recordPayment: !['pending_confirmation', 'rejected', 'expired', 'completed'].includes(status),
+    complete:
+      status === 'awaiting_inspection' &&
+      allocations.every((a) => ['inspected', 'lost'].includes(a.state)),
+    // Completed rentals stay payable (outstanding balance, refunds, credits).
+    recordPayment: !['pending_confirmation', 'rejected', 'expired'].includes(status),
   };
 }
 
@@ -146,6 +168,7 @@ function customerLifecycle(doc) {
         quantity: item.quantity,
         withCustomer: mine.filter((a) => a.state === 'checked_out').length,
         returned: mine.filter((a) => ['returned', 'inspected'].includes(a.state)).length,
+        lost: mine.filter((a) => a.state === 'lost').length,
         lastReturnedAt:
           mine
             .map((a) => a.returnedAt)
@@ -269,8 +292,24 @@ export function customerReservation(doc, now = new Date()) {
     })),
     canExtend: ['active', 'partially_returned'].includes(status),
     completion: doc.completion?.at
-      ? { at: doc.completion.at, financialStatus: doc.completion.financialStatus }
+      ? {
+          at: doc.completion.at,
+          financialStatus: doc.completion.financialStatus,
+          settledAt: doc.completion.settledAt ?? null,
+        }
       : null,
+    // Phase 2/4: what can be paid online now, and the digital pickup acknowledgement.
+    canPayOnline: [
+      'confirmed',
+      'preparing',
+      'ready_for_pickup',
+      'active',
+      'overdue',
+      'partially_returned',
+      'awaiting_inspection',
+      'completed',
+    ].includes(status),
+    canAcknowledgeHandover: status === 'ready_for_pickup',
     createdAt: doc.createdAt,
   };
 }
@@ -361,6 +400,13 @@ export function vendorReservation(doc, now = new Date()) {
           at: doc.checkout.at,
           by: id(doc.checkout.by),
           customerAcknowledged: doc.checkout.customerAcknowledged,
+          acknowledgement: doc.checkout.acknowledgement?.method
+            ? {
+                method: doc.checkout.acknowledgement.method,
+                version: doc.checkout.acknowledgement.version ?? null,
+              }
+            : null,
+          exception: doc.checkout.exception ?? null,
           notes: doc.checkout.notes,
         }
       : null,
@@ -408,8 +454,23 @@ export function vendorReservation(doc, now = new Date()) {
           by: id(doc.completion.by),
           financialStatus: doc.completion.financialStatus,
           note: doc.completion.note,
+          settledAt: doc.completion.settledAt ?? null,
+          actorType: doc.completion.actorType ?? (doc.completion.by ? 'vendor' : null),
         }
       : null,
+    acknowledgements: (doc.acknowledgements ?? []).map((a) => ({
+      stage: a.stage,
+      version: a.version,
+      termsVersion: a.termsVersion,
+      at: a.at,
+      channel: a.channel,
+      usedAt: a.usedAt,
+    })),
+    automation: {
+      preparationStartedBy: doc.automation?.preparationStartedBy ?? null,
+      readyBy: doc.automation?.readyBy ?? null,
+      noShowCancelledAt: doc.automation?.noShowCancelledAt ?? null,
+    },
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

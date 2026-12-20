@@ -28,6 +28,7 @@ import {
   recordWrongCode,
 } from './handover.service.js';
 import { maintenanceService } from './maintenance.service.js';
+import { automateRequest } from '../autopilot/extensions.js';
 import {
   acceptRevisedSchema,
   chargeDecisionSchema,
@@ -75,6 +76,8 @@ const EVIDENCE_STATES = {
   checkout: ['prepared', 'checked_out'],
   return: ['checked_out', 'returned'],
   inspection: ['returned', 'inspected'],
+  // Phase 1: evidence for a loss / theft / non-return declaration (before or after it).
+  loss: ['checked_out', 'lost'],
 };
 
 /** Idempotency-Key header, required for operations that move units or money. */
@@ -111,6 +114,8 @@ async function withHandoverAccounting(work) {
 }
 
 /** Vendor rental operations, maintenance, finance and settings: `/api/v1/vendor/...`. */
+const AUTO_ANALYSIS_DELAY_MS = 60_000;
+
 export function createVendorOperationsRoutes({ evidenceStorage, logger = console }) {
   const router = Router();
   const rentals = createRentalService();
@@ -474,6 +479,18 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
               at: new Date(),
             },
           },
+          // Return photos queue one automatic AI analysis a minute after the last photo
+          // (persisted; the autopilot sweep runs it once the unit is returned).
+          ...(['return', 'inspection'].includes(stage) && {
+            $set: {
+              'allocations.$.autoAnalysis': {
+                dueAt: new Date(Date.now() + AUTO_ANALYSIS_DELAY_MS),
+                requestedBy: req.user._id,
+                attempts: 0,
+                lastError: '',
+              },
+            },
+          }),
           $inc: { __v: 1 },
         },
         { returnDocument: 'after' },
@@ -569,7 +586,7 @@ export function createVendorOperationsRoutes({ evidenceStorage, logger = console
 }
 
 /** Customer lifecycle views and extensions: `/api/v1/customer/reservations/:reference/...`. */
-export function createCustomerOperationsRoutes() {
+export function createCustomerOperationsRoutes({ payments = null } = {}) {
   const router = Router();
   const extensions = createExtensionService();
   const extensionRequests = createExtensionRequestService();
@@ -664,9 +681,19 @@ export function createCustomerOperationsRoutes() {
         req.body,
         { idempotencyKey: idempotencyKey(req) },
       );
+      // Phase 5: priced, available and unchanged → approved now (nothing to pay) or an
+      // online payment opens with the extra time held; otherwise the shop decides.
+      let current = request;
+      if (!replayed) {
+        try {
+          ({ request: current } = await automateRequest(request._id, { settings: payments }));
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error; // the sweep retries; shop can decide
+        }
+      }
       res
         .status(replayed ? 200 : 201)
-        .json({ request: customerExtensionRequest(request), replayed });
+        .json({ request: customerExtensionRequest(current ?? request), replayed });
     },
   );
 

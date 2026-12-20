@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ExtensionRequest } from '../operations/extensionRequest.model.js';
 import { op } from '../../utils/query.js';
 import { EquipmentUnit } from '../inventory/unit.model.js';
 import { Reservation } from './reservation.model.js';
@@ -75,6 +76,23 @@ export async function busyUnitIds({
       if (wanted.has(String(unit))) busy.add(String(unit));
     }
   }
+  // Phase 5: extra time held for a customer paying an extension online (bounded).
+  const holdFilter = {
+    'hold.units': op({ $in: unitIds.map(toId) }),
+    'hold.until': op({ $gt: now }),
+    'hold.fromAt': op({ $lt: new Date(endAt.getTime() + bufferMs) }),
+    'hold.toAt': op({ $gt: new Date(startAt.getTime() - bufferMs) }),
+    open: true,
+  };
+  if (excludeReservationId) holdFilter.reservation = op({ $ne: toId(excludeReservationId) });
+  const holds = await ExtensionRequest.find(holdFilter, { 'hold.units': 1 })
+    .session(session ?? null)
+    .lean();
+  for (const row of holds) {
+    for (const unit of row.hold.units ?? []) {
+      if (wanted.has(String(unit))) busy.add(String(unit));
+    }
+  }
   return busy;
 }
 
@@ -100,7 +118,7 @@ export async function freeUnits({
   waitlistEligibility = false,
 }) {
   let units = await EquipmentUnit.find(
-    { equipment: toId(equipmentId), status: 'available' },
+    { equipment: toId(equipmentId), status: 'available', physicalState: op({ $ne: 'lost' }) },
     { _id: 1, assetCode: 1, physicalState: 1, custodyReservation: 1 },
   )
     .sort({ assetCode: 1, _id: 1 })
@@ -255,7 +273,11 @@ export async function dailyAvailability({
   const equipmentIds = [...new Set(demand.map((d) => String(d.equipment)))];
   const units = equipmentIds.length
     ? await EquipmentUnit.find(
-        { equipment: op({ $in: equipmentIds.map(toId) }), status: 'available' },
+        {
+          equipment: op({ $in: equipmentIds.map(toId) }),
+          status: 'available',
+          physicalState: op({ $ne: 'lost' }),
+        },
         { _id: 1, equipment: 1, physicalState: 1 },
       ).lean()
     : [];
