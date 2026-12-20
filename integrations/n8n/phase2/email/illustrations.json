@@ -34,5 +34,15 @@
   "waitlist_available.package": ["BellDot", "green", "Package availability alert"],
   "message_unread": ["MessageCircle", "forest", "Unread message bubble"],
   "account_email_verification": ["MailCheck", "red", "Email verification envelope"],
-  "account_password_reset": ["LockKeyhole", "red", "Password reset lock"]
+  "account_password_reset": ["LockKeyhole", "red", "Password reset lock"],
+  "rental_settled": ["Wallet", "green", "Payment received"],
+  "unit_lost_recorded": ["AlarmClockOff", "red", "Overdue return clock"],
+  "overdue_escalated": ["AlarmClockOff", "red", "Overdue return clock"],
+  "extension_payment_due": ["CalendarSync", "amber", "Revised extension dates"],
+  "extension_expired": ["Hourglass", "amber", "Rental hold expired"],
+  "balance_payment_verified": ["Wallet", "green", "Payment received"],
+  "payment_receipt_missing": ["CircleAlert", "amber", "Payment details needed"],
+  "payment_deadline_near": ["CircleAlert", "amber", "Outstanding payment warning"],
+  "refund_due": ["Banknote", "forest", "Refund pending"],
+  "review_request": ["MessageCircle", "forest", "Unread message bubble"]
 }

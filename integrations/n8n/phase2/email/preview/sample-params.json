@@ -178,7 +178,7 @@
     "preheader": "Your rental RF-SAMPLE (Two cinema lighting panels, a Sony Alpha A7 IV and a wireless microphone kit with a long descriptive name) starts Sun, 20 Dec 2026, 15:00 PKT.",
     "paragraphs": [
       "Your rental RF-SAMPLE (Two cinema lighting panels, a Sony Alpha A7 IV and a wireless microphone kit with a long descriptive name) starts Sun, 20 Dec 2026, 15:00 PKT.",
-      "Please bring your ID. Payment and the refundable deposit are settled at the shop."
+      "Please bring your ID. Anything still owed (rental charge or the rest of the refundable deposit) is shown on your rental page: pay it online there or at the shop."
     ],
     "status_label": "Upcoming pickup",
     "has_details": true,
@@ -528,7 +528,7 @@
     "preheader": "A balance of Rs 12,345 is still owed for RF-SAMPLE.",
     "paragraphs": [
       "A balance of Rs 12,345 is still owed for RF-SAMPLE.",
-      "Please settle it at the shop. Details are in your account."
+      "You can pay it online from your rental page, or at the shop."
     ],
     "status_label": "Balance due",
     "has_details": true,
@@ -881,6 +881,260 @@
     "action_label": "Reset password",
     "text_action": "Reset password",
     "note": "",
+    "current_year": 2026
+  },
+  "rental_settled": {
+    "heading": "Your rental balance is settled",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Thank you — nothing is owed for RF-SAMPLE any more.",
+    "paragraphs": ["Thank you — nothing is owed for RF-SAMPLE any more."],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View rental",
+    "text_action": "View rental",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "unit_lost_recorded": {
+    "heading": "Equipment recorded as not returned: RF-SAMPLE",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "The shop recorded Sony Alpha A7 IV from RF-SAMPLE as not returned.",
+    "paragraphs": [
+      "The shop recorded Sony Alpha A7 IV from RF-SAMPLE as not returned.",
+      "Replacement charge: Rs 6,000.",
+      "Contact the shop if you have the item or believe this is wrong."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View equipment and charges",
+    "text_action": "View equipment and charges",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "overdue_escalated": {
+    "heading": "Your equipment is overdue",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Your rental RF-SAMPLE was due back Tue, 22 Dec 2026, 15:00 PKT and is still outstanding.",
+    "paragraphs": [
+      "Your rental RF-SAMPLE was due back Tue, 22 Dec 2026, 15:00 PKT and is still outstanding.",
+      "Please return it today or contact the shop. Late fees continue under the rental terms."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View return details",
+    "text_action": "View return details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "extension_payment_due": {
+    "heading": "Pay to confirm your extension",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Your extension of RF-SAMPLE to Thu, 24 Dec 2026, 15:00 PKT is held for you until Wed, 23 Dec 2026, 15:00 PKT.",
+    "paragraphs": [
+      "Your extension of RF-SAMPLE to Thu, 24 Dec 2026, 15:00 PKT is held for you until Wed, 23 Dec 2026, 15:00 PKT.",
+      "Send Rs 25,000 by NayaPay and upload the receipt on your rental page — it is approved as soon as the payment is verified."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      },
+      {
+        "label": "Requested return",
+        "value": "Thu, 24 Dec 2026, 15:00 PKT"
+      },
+      {
+        "label": "Pay by",
+        "value": "Wed, 23 Dec 2026, 15:00 PKT"
+      }
+    ],
+    "highlight_label": "Extension payment",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View extension payment",
+    "text_action": "View extension payment",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "extension_expired": {
+    "heading": "Your extension request expired",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Your extension request for RF-SAMPLE expired.",
+    "paragraphs": [
+      "Your extension request for RF-SAMPLE expired.",
+      "Please return everything by Tue, 22 Dec 2026, 15:00 PKT, or ask again from your rental page."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      },
+      {
+        "label": "Return due",
+        "value": "Tue, 22 Dec 2026, 15:00 PKT"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View rental",
+    "text_action": "View rental",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "balance_payment_verified": {
+    "heading": "Your payment was verified",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "We verified your NayaPay payment of Rs 25,000 for RF-SAMPLE.",
+    "paragraphs": [
+      "We verified your NayaPay payment of Rs 25,000 for RF-SAMPLE.",
+      "Still owed: Rs 1,500."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      },
+      {
+        "label": "Remaining balance",
+        "value": "Rs 1,500"
+      }
+    ],
+    "highlight_label": "Verified payment",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View payment details",
+    "text_action": "View payment details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "payment_receipt_missing": {
+    "heading": "Upload your payment receipt",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "A NayaPay payment of Rs 25,000 arrived. Upload its receipt screenshot on your payment page so we can match it to RF-SAMPLE.",
+    "paragraphs": [
+      "A NayaPay payment of Rs 25,000 arrived. Upload its receipt screenshot on your payment page so we can match it to RF-SAMPLE."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "Payment received",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/checkout/RF-SAMPLE",
+    "action_label": "Upload receipt",
+    "text_action": "Upload receipt",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "payment_deadline_near": {
+    "heading": "Your payment window is closing",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Your payment of Rs 25,000 for RF-SAMPLE must arrive by Sun, 20 Dec 2026, 14:30 PKT.",
+    "paragraphs": [
+      "Your payment of Rs 25,000 for RF-SAMPLE must arrive by Sun, 20 Dec 2026, 14:30 PKT.",
+      "After you pay, upload the receipt so it can be verified."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      },
+      {
+        "label": "Payment deadline",
+        "value": "Sun, 20 Dec 2026, 14:30 PKT"
+      }
+    ],
+    "highlight_label": "Payment due",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/checkout/RF-SAMPLE",
+    "action_label": "View payment details",
+    "text_action": "View payment details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "refund_due": {
+    "heading": "A refund is due",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Rs 25,000 is due back to you for RF-SAMPLE (including your security deposit).",
+    "paragraphs": [
+      "Rs 25,000 is due back to you for RF-SAMPLE (including your security deposit).",
+      "The shop sends it to you directly; you will be told when it has been sent."
+    ],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "Refund due",
+    "highlight_amount": "Rs 25,000",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "View refund details",
+    "text_action": "View refund details",
+    "note": "Times are Pakistan Standard Time (PKT).",
+    "current_year": 2026
+  },
+  "review_request": {
+    "heading": "How was your rental?",
+    "greeting": "Hello Ayesha SampleSampleSampleSampleSampleSampleSampleSampleSampleSampleSample <demo>,",
+    "preheader": "Thanks for renting with us. A short review helps other customers choose.",
+    "paragraphs": ["Thanks for renting with us. A short review helps other customers choose."],
+    "status_label": "",
+    "has_details": true,
+    "details": [
+      {
+        "label": "Rental reference",
+        "value": "RF-SAMPLE"
+      }
+    ],
+    "highlight_label": "",
+    "highlight_amount": "",
+    "action_url": "https://rentflow.software/account/reservations/RF-SAMPLE",
+    "action_label": "Review your rental",
+    "text_action": "Review your rental",
+    "note": "Times are Pakistan Standard Time (PKT).",
     "current_year": 2026
   }
 }

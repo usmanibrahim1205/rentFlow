@@ -126,5 +126,45 @@
   "account_password_reset": {
     "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71106cd3678b881b5e2.png",
     "alt": "Password reset lock"
+  },
+  "rental_settled": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
+    "alt": "Payment received"
+  },
+  "unit_lost_recorded": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdc.png",
+    "alt": "Overdue return clock"
+  },
+  "overdue_escalated": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdc.png",
+    "alt": "Overdue return clock"
+  },
+  "extension_payment_due": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fda.png",
+    "alt": "Revised extension dates"
+  },
+  "extension_expired": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdf.png",
+    "alt": "Rental hold expired"
+  },
+  "balance_payment_verified": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc711fb950fcb56842fbc.png",
+    "alt": "Payment received"
+  },
+  "payment_receipt_missing": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+    "alt": "Payment details needed"
+  },
+  "payment_deadline_near": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fdd.png",
+    "alt": "Outstanding payment warning"
+  },
+  "refund_due": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc7118d8b7ac3a92690b0.png",
+    "alt": "Refund pending"
+  },
+  "review_request": {
+    "url": "https://img.mailinblue.com/13064297/images/content_library/original/6b1dc71146f01e80c4ec8fde.png",
+    "alt": "Unread message bubble"
   }
 }

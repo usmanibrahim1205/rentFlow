@@ -332,5 +332,132 @@
     "heading": "Reset your password",
     "action": "Reset password",
     "security": true
+  },
+  "rental_settled": {
+    "category": "Payments",
+    "event": "Balance Settled",
+    "subject": "Your RentFlow balance is settled",
+    "heading": "Your rental balance is settled",
+    "tone": "success",
+    "action": "View rental",
+    "details": {
+      "reference": "Rental reference"
+    }
+  },
+  "unit_lost_recorded": {
+    "category": "Returns",
+    "event": "Missing Equipment Recorded",
+    "subject": "An equipment status update for your RentFlow rental",
+    "tone": "danger",
+    "action": "View equipment and charges",
+    "details": {
+      "reference": "Rental reference"
+    }
+  },
+  "overdue_escalated": {
+    "category": "Returns",
+    "event": "Overdue Return Escalated",
+    "subject": "Your RentFlow rental is overdue",
+    "heading": "Your equipment is overdue",
+    "tone": "danger",
+    "action": "View return details",
+    "details": {
+      "reference": "Rental reference"
+    }
+  },
+  "extension_payment_due": {
+    "category": "Extensions",
+    "event": "Extension Payment Due",
+    "subject": "Payment is needed for your RentFlow extension",
+    "heading": "Pay to confirm your extension",
+    "tone": "warning",
+    "action": "View extension payment",
+    "details": {
+      "reference": "Rental reference",
+      "when:requestedEndAt": "Requested return",
+      "when:holdUntil": "Pay by"
+    },
+    "highlight": {
+      "rs:amount": "Extension payment"
+    }
+  },
+  "extension_expired": {
+    "category": "Extensions",
+    "event": "Extension Expired",
+    "subject": "Your RentFlow extension request expired",
+    "heading": "Your extension request expired",
+    "tone": "warning",
+    "action": "View rental",
+    "details": {
+      "reference": "Rental reference",
+      "when:endAt": "Return due"
+    }
+  },
+  "balance_payment_verified": {
+    "category": "Payments",
+    "event": "Balance Payment Verified",
+    "subject": "Your RentFlow payment was verified",
+    "heading": "Your payment was verified",
+    "tone": "success",
+    "action": "View payment details",
+    "details": {
+      "reference": "Rental reference",
+      "rs:remaining": "Remaining balance"
+    },
+    "highlight": {
+      "rs:amount": "Verified payment"
+    }
+  },
+  "payment_receipt_missing": {
+    "category": "Payments",
+    "event": "Payment Receipt Needed",
+    "subject": "Upload your RentFlow payment receipt",
+    "heading": "Upload your payment receipt",
+    "tone": "warning",
+    "action": "Upload receipt",
+    "details": {
+      "reference": "Rental reference"
+    },
+    "highlight": {
+      "rs:amount": "Payment received"
+    }
+  },
+  "payment_deadline_near": {
+    "category": "Payments",
+    "event": "Payment Window Closing",
+    "subject": "Your RentFlow payment window is closing",
+    "heading": "Your payment window is closing",
+    "tone": "warning",
+    "action": "View payment details",
+    "details": {
+      "reference": "Rental reference",
+      "when:deadline": "Payment deadline"
+    },
+    "highlight": {
+      "rs:amount": "Payment due"
+    }
+  },
+  "refund_due": {
+    "category": "Payments",
+    "event": "Rental Refund Due",
+    "subject": "A refund is due for your RentFlow rental",
+    "heading": "A refund is due",
+    "action": "View refund details",
+    "details": {
+      "reference": "Rental reference"
+    },
+    "highlight": {
+      "rs:amount": "Refund due"
+    }
+  },
+  "review_request": {
+    "category": "Reviews",
+    "event": "Review Requested",
+    "subject": "How was your RentFlow rental?",
+    "heading": "How was your rental?",
+    "action": "Review your rental",
+    "details": {
+      "reference": "Rental reference"
+    }
   }
 }

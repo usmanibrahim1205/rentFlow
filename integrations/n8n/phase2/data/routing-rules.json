@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-10.2",
-  "description": "n8n event routing (automation Phase 2). One row per existing external customer communication event, from backend/src/modules/automation/planner.js ROUTES (customer route, not in-app only). The template is the one RentFlow allows for the event; channels preserve current behaviour (email and WhatsApp, each still filtered by RentFlow for consent, audience, suppression, channel switches and relevance). In-app notifications and vendor routes stay in RentFlow and are not listed here. Batch B adds extension.revised and extension.rejected (email and WhatsApp) and document.issued (email only: documents are downloaded from the account, never sent over WhatsApp). extension.requested is a vendor route and stays in RentFlow. Batch C adds message.unread (email only, delayed and suppressed by RentFlow once the conversation is read; never the message text). Review and vendor message notifications are in-app only and stay in RentFlow.",
+  "version": "2026-12-20.1",
+  "description": "n8n event routing (automation Phase 2). One row per existing external customer communication event, from backend/src/modules/automation/planner.js ROUTES (customer route, not in-app only). The template is the one RentFlow allows for the event; channels preserve current behaviour (email and WhatsApp, each still filtered by RentFlow for consent, audience, suppression, channel switches and relevance). In-app notifications and vendor routes stay in RentFlow and are not listed here. Batch B adds extension.revised and extension.rejected (email and WhatsApp) and document.issued (email only: documents are downloaded from the account, never sent over WhatsApp). extension.requested is a vendor route and stays in RentFlow. Batch C adds message.unread (email only, delayed and suppressed by RentFlow once the conversation is read; never the message text). Review requests are email-only externally. Vendor message notifications stay in-app.",
   "rules": [
     {
       "eventType": "reservation.created",
@@ -135,6 +135,56 @@
     {
       "eventType": "message.unread",
       "template": "message_unread",
+      "channels": ["email"]
+    },
+    {
+      "eventType": "rental.settled",
+      "template": "rental_settled",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.unit_lost",
+      "template": "unit_lost_recorded",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "rental.overdue_escalated",
+      "template": "overdue_escalated",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "extension.payment_due",
+      "template": "extension_payment_due",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "extension.expired",
+      "template": "extension_expired",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.balance_verified",
+      "template": "balance_payment_verified",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.receipt_missing",
+      "template": "payment_receipt_missing",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "payment.deadline_near",
+      "template": "payment_deadline_near",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "refund.due",
+      "template": "refund_due",
+      "channels": ["email", "whatsapp"]
+    },
+    {
+      "eventType": "review.requested",
+      "template": "review_request",
       "channels": ["email"]
     }
   ]

@@ -30,5 +30,15 @@
   "waitlist_available.package": 26,
   "message_unread": 27,
   "account_email_verification": 28,
-  "account_password_reset": 29
+  "account_password_reset": 29,
+  "rental_settled": 33,
+  "unit_lost_recorded": 34,
+  "overdue_escalated": 35,
+  "extension_payment_due": 36,
+  "extension_expired": 37,
+  "balance_payment_verified": 38,
+  "payment_receipt_missing": 39,
+  "payment_deadline_near": 40,
+  "refund_due": 41,
+  "review_request": 42
 }
