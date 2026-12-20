@@ -1,6 +1,32 @@
 # RentFlow Batch AI-6 verification
 
-## Release checkpoint
+## Production release
+
+Release `9c7a05da4c3e9e1dec150f6e5c8af12ff9b72a36` is live on Azure and Cloudflare Pages. Both deployments came from the same commit on `batches-a-e`. [GitHub release commit](https://github.com/usmanibrahim1205/rentFlow/commit/9c7a05da4c3e9e1dec150f6e5c8af12ff9b72a36) · [Cloudflare production deployment](https://dash.cloudflare.com/8019ab4ea9c0ba77bfbba7f6ab643353/pages/view/rentflow/fb5ed734-8fca-4638-bb6c-cb6e02dc143c)
+
+| Acceptance check | Observed result |
+| --- | --- |
+| Backend | Full suite 1,423/1,424. The review-notification test timed out during the concurrent run. An isolated rerun of reviews and backup/restore passed 28/28, including that test. |
+| Frontend | 405/405. |
+| Playwright | 120/120 in one run against the final release commit, including both portals' accessibility, all six viewport widths, keyboard journeys and routing. |
+| ESLint | Repository lint passed. |
+| Production readiness and builds | 14/14 startup and recovery checks, 4/4 production-build browser checks, and successful standard and Cloudflare Pages builds. The Azure image imported the app as its unprivileged runtime user and matched the Git checkout's source. |
+| n8n | 23/23 scenarios and 144/144 checks with real n8n and simulated providers. |
+
+The merge reconciled customer Flo's overlapping assistant prompts and tool exposure with the upstream Chatwoot handoff and WhatsApp behavior. The storefront and vendor-host routing came through upstream. The Azure Node 22 container needed an IPv4 preference for the Vite prerender step. The adjustment was applied to the build only. The runtime image used the verified Git source and the existing two-network Compose configuration.
+
+- **Cutover backup** · A fresh Atlas snapshot covered 60 collections, 2,591 documents, and 220 equipment uploads. A separate uploads archive, the PostgreSQL dump, n8n infrastructure configuration and the previous W0 export were included. The PostgreSQL dump passed archive parsing. The off-host age archive decrypted locally and matched all 280 manifest checksums. SHA-256 `ed034c8952d002bc6d03ea04f06a779d667054acda3c98ac66bdee7ca6b2c827`. The existing n8n key stayed separate.
+- **Backend** · Healthy on Azure. The loopback and HTTPS readiness checks passed. All seven new collections and their 18 observed indexes were verified. Gemini remains configured as `gemini-3.5-flash-lite`. Chatwoot and WhatsApp Flo remain enabled, and n8n remains the delivery owner.
+- **Frontend** · Cloudflare deployment `fb5ed734-8fca-4638-bb6c-cb6e02dc143c` succeeded on the existing production branch. The customer and vendor origins and API CSRF/CORS checks passed. The customer session, live catalogue, mini chatbot and full-page Flo loaded.
+- **n8n** · W0 was updated in place to revision `82cd3c26-3850-460c-99cf-7213009d3b4d`. The one-off CLI execution initialized its Data Table module and used a separate task-broker port. The running n8n service stayed online. W0 registered `vendor_daily_briefing` as template 27. There are still 24 routing rules, and W3 and W4 kept their prior active revisions. Daily briefing delivery is disabled.
+- **Production records and integrations** · Counts matched the cutover snapshot for existing users, rentals, equipment, units, financial records and stored AI conversations and messages. Both portals returned 200 on public route probes. Chatwoot, WAHA, n8n, PostgreSQL and Caddy reported healthy.
+- **Authenticated vendor smoke** · The shared browser currently carries the customer session, which the vendor portal correctly rejects. The vendor dashboard briefing, Flo for Business, inventory intelligence, package builder and preparation screens still need the production vendor session. The full candidate Playwright run covered their deterministic behavior.
+- **Remaining limits** · The accepted live Gemini HTTP 503 limitation remains. No new paid Gemini evaluation or real WhatsApp briefing test was run. A live WhatsApp briefing requires the owner's explicit recipient authorization.
+- **Rollback** · Previous image `rentflow:covers-wa-6781277a99`, Pages deployment `8b219c29-0636-44ba-95e2-09090fd0aa45`, W0 revision `cf9d2e21-6138-451a-be5c-7841f566281a`. No rollback was required.
+
+Release commits created during reconciliation include `cc53992`, `ddb2132`, `02030c9`, `7f7853f`, `c1cd590`, `e88d33a`, `0a876a8`, `0f4d8cc`, `6b36bf8`, `846e567`, `a0055d6`, `9866a00` and `9c7a05d`. The local package-pricing commit `eccc389` remains in history.
+
+## Reconciliation checkpoint
 
 The owner accepted the original local evidence and authorized release after merged-candidate verification. The original checkout remains intact. The release candidate includes local commit `eccc389` and the six upstream commits through `72edc73`. The customer Flo merge preserves Chatwoot handoff and WhatsApp prompts, and keeps the new rental-action tools on the web. The release candidate also carries the current `main` ancestry and preserves the `batches-a-e` production branch.
 
