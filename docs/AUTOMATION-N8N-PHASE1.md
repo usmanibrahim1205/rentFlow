@@ -51,7 +51,7 @@ npm run automation:control -w backend -- pause [email|whatsapp] [--reason "text"
 npm run automation:control -w backend -- resume [email|whatsapp]
 npm run automation:control -w backend -- channel <email|whatsapp> <on|off>
 npm run automation:control -w backend -- allow|disallow <email|whatsapp> <customer email>
-npm run automation:control -w backend -- quiet <on|off> [--start 21:00 --end 09:00]
+npm run automation:control -w backend -- quiet <on|off> [--start 00:00 --end 09:00]
 ```
 
 These controls are **not** in the vendor portal. Every vendor account is effectively an
@@ -66,7 +66,7 @@ CLI output never includes addresses: allowlists appear as counts.
 | `channels.<ch>.enabled`  | on                                                       | off ⇒ dispatch skips the channel; queued jobs are suppressed at claim     |
 | `channels.<ch>.paused`   | off                                                      | jobs wait (no claim, no send)                                             |
 | `channels.<ch>.audience` | `allowlist` (empty)                                      | only allowlisted customers receive external messages (see §7)             |
-| `quietHours`             | on, 21:00–09:00 Asia/Karachi, no exemptions              | WhatsApp jobs are deferred to the end of quiet hours                      |
+| `quietHours`             | on, 00:00–09:00 Asia/Karachi, no exemptions              | WhatsApp jobs are deferred to the end of quiet hours                      |
 | `pacing.whatsapp`        | 1 per 30 s, 40/h, 200/day                                | atomic `nextAllowedAt` gate, one WhatsApp message per claim call          |
 | `pacing.email`           | 100/h, 250/day                                           | claim stops handing out email once the cap is reached                     |
 | `recipientLimits`        | email 10/day, WhatsApp 5/day per customer                | over the limit ⇒ `deferred` (`RECIPIENT_LIMIT`)                           |

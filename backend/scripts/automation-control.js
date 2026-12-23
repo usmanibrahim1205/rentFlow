@@ -9,7 +9,7 @@
  *   npm run automation:control -w backend -- channel <email|whatsapp> <on|off>
  *   npm run automation:control -w backend -- allow <email|whatsapp> <customer email>
  *   npm run automation:control -w backend -- disallow <email|whatsapp> <customer email>
- *   npm run automation:control -w backend -- quiet <on|off> [--start 21:00 --end 09:00]
+ *   npm run automation:control -w backend -- quiet <on|off> [--start 00:00 --end 09:00]
  *   npm run automation:control -w backend -- limits <email|whatsapp> [--routine N] [--essential N]
  *   npm run automation:control -w backend -- quiet-exception <customer email> --minutes N --max N [--reason "text"]
  *   npm run automation:control -w backend -- quiet-exception clear

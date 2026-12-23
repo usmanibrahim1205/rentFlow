@@ -35,6 +35,12 @@ export const CONSENT_ACTIONS = Object.freeze([
 
 const normalisePhone = (value) => (value ? String(value).trim() : null);
 
+/** "00:00" → "12:00 am". */
+const clockTime = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+
 /** Why a WhatsApp code cannot be sent now (null = it can). */
 export async function phoneCodeBlock(env, now = new Date()) {
   const control = await getDeliveryControl(env);
@@ -49,7 +55,7 @@ export async function phoneCodeBlock(env, now = new Date()) {
   if (block.reason === 'QUIET_HOURS') {
     return {
       code: 'WHATSAPP_QUIET_HOURS',
-      message: 'WhatsApp codes are sent between 09:00 and 21:00 (Pakistan time). Try again then.',
+      message: `WhatsApp codes are sent between ${clockTime(control.quietHours.end)} and ${clockTime(control.quietHours.start)} (Pakistan time). Try again then.`,
       retryAt: block.until ?? null,
     };
   }

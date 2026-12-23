@@ -55,7 +55,7 @@ const controlSchema = new mongoose.Schema(
     // WhatsApp only. Asia/Karachi has no daylight saving time.
     quietHours: {
       enabled: { type: Boolean, default: true },
-      start: { type: String, default: '21:00', match: HHMM },
+      start: { type: String, default: '00:00', match: HHMM },
       end: { type: String, default: '09:00', match: HHMM },
       timezone: { type: String, default: 'Asia/Karachi' },
     },

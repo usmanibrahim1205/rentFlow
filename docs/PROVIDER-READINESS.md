@@ -85,7 +85,8 @@ changed-body replay → uncertain, 2xx without id or non-JSON → uncertain.
    For n8n delivery set the same values in `integrations/n8n/.env` and
    `RENTFLOW_DELIVERY_ENVIRONMENT=live`.
 5. **Restart** the API; _Automation → Email_ must show "Configured (not verified)" — RentFlow
-   never claims "live" or "verified" from configuration alone.
+   never claims "live" or "verified" from configuration alone. (While n8n is the delivery owner
+   the card describes n8n's sending instead, and `EMAIL_PROVIDER` is not used.)
 
 ### Minimal live test (only with explicit authorisation)
 

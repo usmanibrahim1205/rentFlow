@@ -711,6 +711,48 @@ describe('automation (9E)', () => {
     expect(within(drawer).getByText('Captured (not sent)')).toBeTruthy();
   });
 
+  it('shows live n8n channels with the last accepted message and the last report', async () => {
+    mockApi({
+      ...signedInVendor,
+      'GET /vendor/automation/status': {
+        body: {
+          ...status,
+          providers: {
+            ...status.providers,
+            email: {
+              provider: 'brevo',
+              state: 'live_unchecked',
+              detail: 'n8n sends through Brevo.',
+              lastAcceptedAt: '2026-12-23T20:16:55Z',
+            },
+            whatsapp: {
+              provider: 'waha',
+              state: 'live',
+              detail: 'n8n sends through WAHA.',
+              lastAcceptedAt: null,
+            },
+          },
+          n8n: {
+            state: 'running',
+            detail: 'n8n is reporting to RentFlow.',
+            lastReportAt: '2026-12-23T20:25:59Z',
+          },
+        },
+      },
+      'GET /vendor/automation/jobs': { body: { items: [], pagination: pagination(0) } },
+    });
+    renderApp('/vendor/automation');
+    const email = await screen.findByTestId('provider-Email', {}, { timeout: 5000 });
+    expect(within(email).getByText('Live via n8n')).toBeTruthy();
+    expect(within(email).getByText(/Last accepted by the provider: .*24 Dec 2026/)).toBeTruthy();
+    const whatsapp = screen.getByTestId('provider-WhatsApp');
+    expect(within(whatsapp).getByText('Live via n8n')).toBeTruthy();
+    expect(within(whatsapp).queryByText(/Last accepted/)).toBeNull();
+    const engine = screen.getByTestId('provider-n8n');
+    expect(within(engine).getByText('Running')).toBeTruthy();
+    expect(within(engine).getByText(/Last report: /)).toBeTruthy();
+  });
+
   it('distinguishes waitlist states and never implies a hold', async () => {
     const entry = (id, s, over = {}) => ({
       id,

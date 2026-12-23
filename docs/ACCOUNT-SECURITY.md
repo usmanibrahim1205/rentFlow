@@ -61,7 +61,7 @@ Lifetimes are set by `EMAIL_VERIFICATION_TTL_HOURS`, `PASSWORD_RESET_TTL_MINUTES
   shown in the consent history.
 - A code is refused before anything is created when it could not arrive:
   - WhatsApp is disabled while Express owns delivery: `WHATSAPP_UNAVAILABLE`;
-  - quiet hours (21:00–09:00 PKT): `WHATSAPP_QUIET_HOURS` with `retryAt`;
+  - quiet hours (00:00–09:00 PKT): `WHATSAPP_QUIET_HOURS` with `retryAt`;
   - the channel is paused: `WHATSAPP_UNAVAILABLE`.
 
 ## Delivery

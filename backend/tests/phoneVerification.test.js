@@ -164,6 +164,10 @@ describe('requesting a WhatsApp code', () => {
     const quiet = await expectStatus(c.api.post('/users/me/phone/verification'), 409);
     expect(quiet.body.error.code).toBe('WHATSAPP_QUIET_HOURS');
     expect(quiet.body.error.details.retryAt).toBeTruthy();
+    // The hours in the message come from the delivery control, not fixed text.
+    expect(quiet.body.error.message).toMatch(
+      /between \d{1,2}:\d{2} [ap]m and \d{1,2}:\d{2} [ap]m \(Pakistan time\)/,
+    );
 
     await updateDeliveryControl(
       { quietHours: { enabled: false }, channels: { whatsapp: { paused: true } } },

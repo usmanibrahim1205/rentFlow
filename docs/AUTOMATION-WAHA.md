@@ -66,7 +66,7 @@ always refused.
 - At the pre-send checkpoint, a live send to any other number is suppressed with
   `LIVE_RECIPIENT_NOT_AUTHORIZED`. With the gate off, a live send is deferred with
   `LIVE_DELIVERY_DISABLED` (certainly not sent).
-- Quiet hours (21:00–09:00 PKT) and WhatsApp pacing (30 s interval, 40 per hour, 200 per day)
+- Quiet hours (00:00–09:00 PKT) and WhatsApp pacing (30 s interval, 40 per hour, 200 per day)
   apply at the same checkpoint.
 
 ## Verification evidence

@@ -538,7 +538,11 @@ From top to bottom:
 
 - **Integration status:** In-app, Email, WhatsApp and Workflow engine (n8n) are status cells
   (Active · Capture only — nothing is sent · Configured (not verified) · Disabled ·
-  Misconfigured) with the backend's detail text. The section names who processes jobs and
+  Misconfigured) with the backend's detail text. Email and WhatsApp describe the **active
+  sender**: while n8n delivers, they read Live via n8n · Live for approved recipients only ·
+  Paused · Running with problems · Provider unavailable · n8n not reporting, with the time a
+  live provider last accepted a message. "Live" needs a healthy provider report or such an
+  accepted message, never configuration alone. The section names who processes jobs and
   states that processing a job does not prove a message arrived. Job counts link to filtered
   lists.
 - **Delivery jobs:** the state is read together with the delivery label:

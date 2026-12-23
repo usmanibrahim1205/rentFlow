@@ -1,7 +1,7 @@
 /**
  * WhatsApp quiet hours, evaluated in the configured time zone (Asia/Karachi,
- * which has no daylight saving time). A window whose start is after its end
- * (21:00–09:00) spans midnight. No message type is exempt.
+ * which has no daylight saving time). Default 00:00–09:00; a window whose start is
+ * after its end (e.g. 21:00–09:00) spans midnight. No message type is exempt.
  */
 const toMinutes = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);

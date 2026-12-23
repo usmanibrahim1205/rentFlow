@@ -8,7 +8,7 @@
  *   node integrations/n8n/phase2/harness/live-waha.mjs <n8n-runtime-dir> <report.json>
  *
  * What it does — nothing else is ever sent, and the WAHA session is never changed:
- *  1. Refuses to start during quiet hours (21:00–09:00 PKT). Starts the isolated Phase 2
+ *  1. Refuses to start during quiet hours (00:00–09:00 PKT). Starts the isolated Phase 2
  *     environment (throw-away MongoDB, RentFlow API, a fresh n8n in a temporary folder) with
  *     WhatsApp in LIVE mode: S5 may reach only your private WAHA (RF_LIVE_WAHA_URL), and RentFlow
  *     allows a live send only to RF_LIVE_WHATSAPP_TEST_RECIPIENT. E-mail stays simulated.
@@ -73,8 +73,8 @@ const pktHour = Number(
     .formatToParts(new Date())
     .find((p) => p.type === 'hour').value,
 );
-if (pktHour >= 21 || pktHour < 9) {
-  console.error('Quiet hours (21:00–09:00 PKT): RentFlow would defer the message. Run it later.');
+if (pktHour < 9) {
+  console.error('Quiet hours (00:00–09:00 PKT): RentFlow would defer the message. Run it later.');
   process.exit(2);
 }
 const short = (v) => createHash('sha256').update(String(v)).digest('hex').slice(0, 12);
@@ -181,7 +181,7 @@ try {
         },
       },
       // The harness fixtures relax these for speed; the live run uses the production values.
-      quietHours: { enabled: true, start: '21:00', end: '09:00' },
+      quietHours: { enabled: true, start: '00:00', end: '09:00' },
       pacing: { whatsapp: { minIntervalSeconds: 30, maxPerHour: 40, maxPerDay: 200 } },
     },
     { env: ctx.env, by: 'milestone-b-live' },
