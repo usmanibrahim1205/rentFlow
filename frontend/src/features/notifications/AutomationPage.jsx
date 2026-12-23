@@ -57,9 +57,17 @@ const TABS = [
   { id: 'audit', label: 'Audit' },
 ];
 
-// Provider configuration states (from the backend's describe()).
+// Channel and engine states, described by the active sender (backend integrationStatus.js).
 const STATE_TONES = {
   active: 'positive',
+  live: 'positive',
+  live_unchecked: 'info',
+  limited: 'warning',
+  running: 'positive',
+  degraded: 'warning',
+  silent: 'warning',
+  paused: 'warning',
+  unavailable: 'negative',
   capture: 'warning',
   configured: 'info',
   disabled: 'neutral',
@@ -68,6 +76,14 @@ const STATE_TONES = {
 };
 const STATE_LABELS = {
   active: 'Active',
+  live: 'Live via n8n',
+  live_unchecked: 'Live via n8n',
+  limited: 'Live for approved recipients only',
+  running: 'Running',
+  degraded: 'Running with problems',
+  silent: 'n8n not reporting',
+  paused: 'Paused',
+  unavailable: 'Provider unavailable',
   capture: 'Capture only — nothing is sent',
   configured: 'Configured (not verified)',
   disabled: 'Disabled',
@@ -171,6 +187,16 @@ function ProviderStatus() {
               </StatusBadge>
             </p>
             <p className="mt-2 text-xs leading-5 break-words text-muted">{p.detail}</p>
+            {p.lastAcceptedAt && (
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Last accepted by the provider: {formatDateTime(p.lastAcceptedAt)}
+              </p>
+            )}
+            {p.lastReportAt && (
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Last report: {formatDateTime(p.lastReportAt)}
+              </p>
+            )}
           </div>
         ))}
       </div>

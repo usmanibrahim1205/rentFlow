@@ -85,3 +85,13 @@ frontend/.tanstack/
 *.key
 id_rsa*
 id_ed25519*
+
+# Coursework material: demo scripts, recordings and submissions (local only)
+/demo-video/
+/submission*
+*.doc
+*.docx
+*.ppt
+*.pptx
+/*.pdf
+/*.zip

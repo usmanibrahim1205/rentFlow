@@ -48,6 +48,7 @@ import { scheduleRunner } from './runner.js';
 import { liveEmailRecipients, liveWhatsappRecipients } from '../../config/env.js';
 import { SecurityAuditEvent } from '../accountSecurity/accountSecurity.models.js';
 import { handoffCounts } from './handoff.js';
+import { integrationStatus } from './integrationStatus.js';
 import { evaluateWaitlist, waitlistService } from './waitlist.js';
 import { retryJob } from './worker.js';
 import { createSecurityNotifier } from '../accountSecurity/notify.js';
@@ -221,6 +222,7 @@ export function createVendorAutomationRoutes({ env, providers }) {
       getDeliveryControl(env),
       handoffCounts(),
     ]);
+    const { providers: channels, n8n } = await integrationStatus({ env, providers, control });
     res.json({
       worker: {
         enabled: env.AUTOMATION_WORKER_ENABLED,
@@ -230,21 +232,9 @@ export function createVendorAutomationRoutes({ env, providers }) {
       deliveryOwner: control.deliveryOwner,
       eventRouting: control.eventRouting,
       handoff,
-      providers: {
-        email: providers.email.describe(),
-        whatsapp: providers.whatsapp.describe(),
-        inApp: {
-          provider: 'rentflow',
-          state: 'active',
-          detail: 'Stored in RentFlow and shown in the app.',
-        },
-      },
-      n8n: {
-        state: env.N8N_SERVICE_TOKEN ? 'configured' : 'disabled',
-        detail: env.N8N_SERVICE_TOKEN
-          ? `Integration endpoints enabled; ${control.deliveryOwner === 'n8n' ? 'n8n delivers email/WhatsApp jobs' : 'Express delivers jobs'}. RentFlow cannot see whether n8n is running.`
-          : 'N8N_SERVICE_TOKEN is not set; integration endpoints are off.',
-      },
+      // Described by that active sender, not by this process's own provider settings.
+      providers: channels,
+      n8n,
       jobs: Object.fromEntries(byStatus.map((row) => [row._id, row.count])),
       failedEvents,
       capturedMessages: capturedCount,

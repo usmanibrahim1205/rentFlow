@@ -106,4 +106,23 @@ describe('time zone', () => {
     // Same wall-clock rule in June (Pakistan has no daylight saving time).
     expect(quietHoursState(quiet, at('2026-06-15T16:30:00Z')).active).toBe(true);
   });
+
+  it('the default window closes at midnight and opens at 09:00 Pakistan time', () => {
+    const { enabled, start, end, timezone } = new AutomationControl().quietHours;
+    const midnight = { enabled, start, end, timezone };
+    expect(midnight).toEqual({
+      enabled: true,
+      start: '00:00',
+      end: '09:00',
+      timezone: 'Asia/Karachi',
+    });
+    // 23:59 PKT = 18:59Z (allowed); 00:00 PKT = 19:00Z (quiet); 09:00 PKT = 04:00Z (allowed).
+    expect(quietHoursState(midnight, at('2026-12-09T18:59:00Z')).active).toBe(false);
+    expect(quietHoursState(midnight, at('2026-12-09T19:00:00Z'))).toMatchObject({
+      active: true,
+      endsAt: at('2026-12-10T04:00:00Z'),
+    });
+    expect(quietHoursState(midnight, at('2026-12-10T03:59:00Z')).active).toBe(true);
+    expect(quietHoursState(midnight, at('2026-12-10T04:00:00Z')).active).toBe(false);
+  });
 });
