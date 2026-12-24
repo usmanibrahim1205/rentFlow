@@ -1,6 +1,6 @@
 import { openPayload, sealPayload } from '../accountSecurity/secrets.js';
 import { op } from '../../utils/query.js';
-import { ChatwootOutbox, ChatwootThread } from './chatwoot.models.js';
+import { ChatwootOutbox, ChatwootThread, FloHandoff } from './chatwoot.models.js';
 import { ChatwootError, createChatwootClient } from './client.js';
 
 /**
@@ -13,10 +13,15 @@ import { ChatwootError, createChatwootClient } from './client.js';
  * with a duplicate check: a retried message first looks for its own `source_id` in the
  * conversation, so a crash between "created in Chatwoot" and "marked done" does not post it
  * twice.
+ *
+ * An agent may delete a conversation in Chatwoot. The next message of that stream then opens
+ * a new one (earlier messages stay in RentFlow only); status changes and notes for the
+ * deleted one are dropped.
  */
 
 const MAX_ATTEMPTS = 25;
 const LEASE_MS = 60_000;
+const notFound = (error) => error instanceof ChatwootError && error.status === 404;
 const backoffMs = (attempt) => Math.min(5_000 * 2 ** Math.max(0, attempt - 1), 30 * 60_000);
 
 export const INBOX_KEY = Object.freeze({
@@ -68,7 +73,7 @@ export function createChatwootBridge({ env, client = createChatwootClient(env), 
 
   async function findOrCreateContact(subject) {
     const found = await client.findContact(subject.identifier).catch((error) => {
-      if (error instanceof ChatwootError && error.status === 404) return null;
+      if (notFound(error)) return null;
       throw error;
     });
     if (found) return found;
@@ -90,6 +95,30 @@ export function createChatwootBridge({ env, client = createChatwootClient(env), 
       }
       throw error;
     }
+  }
+
+  /** Creates the Chatwoot conversation of a stream and records it. Returns the thread. */
+  async function openConversation({ stream, inbox, contactId, sourceId, labels }, subject) {
+    const kind = kindOf(stream);
+    const forFlo = kind === 'wa' || kind === 'web';
+    // Only a replaced conversation can have a handoff in progress already.
+    const withPerson = forFlo && (await FloHandoff.exists({ stream, status: 'active' }));
+    const conversation = await client.createConversation({
+      source_id: sourceId,
+      inbox_id: inbox,
+      contact_id: contactId,
+      // AI inboxes: Flo is handling it (pending) until a person is needed.
+      status: forFlo && !withPerson ? 'pending' : 'open',
+      additional_attributes: subject?.conversationAttributes ?? {},
+      custom_attributes: subject?.conversationCustom ?? {},
+    });
+    await ChatwootThread.updateOne(
+      { stream },
+      { $set: { conversationId: conversation.id, contactId, sourceId, labels } },
+    );
+    const shown = withPerson ? [...labels, 'human-support'] : labels;
+    if (shown.length) await client.setLabels(conversation.id, shown).catch(() => null);
+    return ChatwootThread.findOne({ stream }).lean();
   }
 
   /** The Chatwoot conversation for a stream, created on first use (race-safe). */
@@ -122,22 +151,51 @@ export function createChatwootBridge({ env, client = createChatwootClient(env), 
       },
       { upsert: true },
     );
-    const conversation = await client.createConversation({
-      source_id: sourceId,
-      inbox_id: inbox,
-      contact_id: contact.id,
-      // AI inboxes: Flo is handling it (pending) until a person is needed.
-      status: kind === 'wa' || kind === 'web' ? 'pending' : 'open',
-      additional_attributes: subject.conversationAttributes ?? {},
-      custom_attributes: subject.conversationCustom ?? {},
-    });
-    const labels = subject.labels ?? [];
-    await ChatwootThread.updateOne(
-      { stream },
-      { $set: { conversationId: conversation.id, labels } },
+    return openConversation(
+      { stream, inbox, contactId: contact.id, sourceId, labels: subject.labels ?? [] },
+      subject,
     );
-    if (labels.length) await client.setLabels(conversation.id, labels).catch(() => null);
-    return ChatwootThread.findOne({ stream }).lean();
+  }
+
+  /** Whether Chatwoot confirms that a conversation no longer exists (throws when unsure). */
+  async function conversationDeleted(conversationId) {
+    try {
+      await client.getConversation(conversationId);
+      return false;
+    } catch (error) {
+      if (notFound(error)) return true;
+      throw error;
+    }
+  }
+
+  /**
+   * Points a stream whose conversation was deleted in Chatwoot at a new one. The thread keeps
+   * its old id until the new conversation exists, so a failure here is simply retried.
+   */
+  async function replaceThread(thread, subject) {
+    const { stream } = thread;
+    const target = {
+      stream,
+      inbox: thread.inboxId,
+      contactId: thread.contactId,
+      sourceId: thread.sourceId,
+      labels: subject?.labels ?? thread.labels ?? [],
+    };
+    let replaced;
+    try {
+      replaced = await openConversation(target, subject);
+    } catch (error) {
+      if (!notFound(error) || !subject) throw error;
+      // The contact was deleted (or merged) as well. Chatwoot may still hold the old source id
+      // for the previous contact, so the new one gets its own.
+      const contact = await findOrCreateContact(subject);
+      const sourceId = `rf-${stream.replace(':', '-')}-${contact.id}`;
+      replaced = await openConversation({ ...target, contactId: contact.id, sourceId }, subject);
+    }
+    log.info?.(
+      `[chatwoot] conversation ${thread.conversationId} was deleted; ${stream} continues in ${replaced.conversationId}`,
+    );
+    return replaced;
   }
 
   // ---- delivery ----------------------------------------------------------------------------------
@@ -160,6 +218,21 @@ export function createChatwootBridge({ env, client = createChatwootClient(env), 
 
   async function deliver(item) {
     const thread = await ensureThread(item.stream, item.subject);
+    try {
+      return await post(item, thread);
+    } catch (error) {
+      if (!notFound(error)) throw error;
+      // The message went with its conversation: there is no state left to show.
+      if (item.op === 'message_status') return { skipped: 'MESSAGE_DELETED' };
+      if (!(await conversationDeleted(thread.conversationId))) throw error;
+      // Only a message is worth a new conversation.
+      if (item.op !== 'message') return { skipped: 'CONVERSATION_DELETED' };
+      return post(item, await replaceThread(thread, item.subject));
+    }
+  }
+
+  /** Performs one item's Chatwoot call in the given thread. */
+  async function post(item, thread) {
     const cid = thread.conversationId;
     const d = item.data ?? {};
     switch (item.op) {
@@ -322,7 +395,11 @@ export function createChatwootBridge({ env, client = createChatwootClient(env), 
       const result = await run(item, onDelivered);
       if (!result) break; // failed: the handoff below still tries to create the thread
     }
-    return ensureThread(stream, subject);
+    const thread = await ensureThread(stream, subject);
+    // With nothing queued, nobody has noticed yet that the conversation was deleted.
+    return (await conversationDeleted(thread.conversationId))
+      ? replaceThread(thread, subject)
+      : thread;
   }
 
   return {
