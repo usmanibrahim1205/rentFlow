@@ -85,8 +85,15 @@ function fakeChatwoot() {
     async createContactInbox() {
       guard();
     },
+    async getConversation(id) {
+      guard();
+      return conv(id);
+    },
     async createConversation(fields) {
       guard();
+      if (!state.contacts.some((c) => c.id === fields.contact_id)) {
+        throw new ChatwootError(404, 'HTTP_ERROR', 'not found');
+      }
       const c = { id: state.nextId++, ...fields, labels: [], assignee: null, custom: {} };
       state.conversations.set(c.id, c);
       return c;
@@ -100,7 +107,10 @@ function fakeChatwoot() {
     },
     async updateMessageStatus(id, messageId, status) {
       guard();
-      const m = state.messages.find((x) => x.id === messageId);
+      conv(id);
+      const m = state.messages.find((x) => x.id === messageId && x.conversationId === Number(id));
+      // Ids from agentMessage() exist only in the webhook, not in this fake.
+      if (!m && messageId < 100_000) throw new ChatwootError(404, 'HTTP_ERROR', 'not found');
       if (m) m.status = status;
     },
     async addLabels(id, labels) {
@@ -598,6 +608,155 @@ describe('WhatsApp inbox', () => {
     await drain();
     const thread = await threadOf(`wa:${contact._id}`);
     expect(messagesIn(thread.conversationId).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+// ---- conversations deleted in Chatwoot ----------------------------------------------------------
+
+describe('a conversation deleted in Chatwoot', () => {
+  const remove = (conversationId) => fake.state.conversations.delete(conversationId);
+  const itemsOf = (stream, status) => ChatwootOutbox.find({ stream, status }).lean();
+
+  async function chat() {
+    const phone = newPhone();
+    await whatsapp(phone, 'What is the daily price of a tripod?');
+    await drain();
+    const contact = await contactOf(phone);
+    const stream = `wa:${contact._id}`;
+    return { phone, contact, stream, thread: await threadOf(stream) };
+  }
+
+  it('continues in one new conversation, with the same contact and labels', async () => {
+    const { phone, stream, thread } = await chat();
+    remove(thread.conversationId);
+    const { reply } = await whatsapp(phone, 'And the Sony A7?');
+    await drain();
+    const after = await threadOf(stream);
+    expect(after.conversationId).not.toBe(thread.conversationId);
+    expect(after).toMatchObject({ contactId: thread.contactId, sourceId: thread.sourceId });
+    // Only what was written after the deletion, once and in order.
+    expect(messagesIn(after.conversationId).map((m) => m.content)).toEqual([
+      'And the Sony A7?',
+      reply,
+    ]);
+    const conversation = fake.state.conversations.get(after.conversationId);
+    expect(conversation).toMatchObject({ status: 'pending', source_id: thread.sourceId });
+    expect(conversation.labels).toEqual(['flo-ai', 'whatsapp']);
+    expect(await itemsOf(stream, 'failed')).toEqual([]);
+
+    // Later messages stay there, and a person's reply in it reaches the customer.
+    await whatsapp(phone, 'Thanks');
+    await drain();
+    expect((await threadOf(stream)).conversationId).toBe(after.conversationId);
+    const answered = await expectStatus(
+      webhook('whatsapp', agentMessage(1, after.conversationId, 'You are welcome.')),
+      200,
+    );
+    expect(answered.body.outcome).not.toBe('ignored');
+  });
+
+  it('creates the contact again when that was deleted too', async () => {
+    const { phone, contact, stream, thread } = await chat();
+    remove(thread.conversationId);
+    fake.state.contacts.splice(
+      fake.state.contacts.findIndex((c) => c.id === thread.contactId),
+      1,
+    );
+    await whatsapp(phone, 'Are you open today?');
+    await drain();
+    const after = await threadOf(stream);
+    expect(after.contactId).not.toBe(thread.contactId);
+    expect(after.sourceId).not.toBe(thread.sourceId);
+    expect(fake.state.contacts.find((c) => c.id === after.contactId).identifier).toBe(
+      `rf-wa:${contact._id}`,
+    );
+    expect(messagesIn(after.conversationId)[0].content).toBe('Are you open today?');
+  });
+
+  it('is not brought back by a note, a status change or a delivery state', async () => {
+    const { stream, thread } = await chat();
+    const [message] = messagesIn(thread.conversationId);
+    remove(thread.conversationId);
+    const before = fake.state.conversations.size;
+    const queue = (key, op, extra) =>
+      chatwoot.bridge.enqueue({ key: `${key}:${stream}`, stream, op, ...extra });
+    await queue('t-note', 'note', { text: 'Flo is answering again.' });
+    await queue('t-status', 'status', { data: { status: 'pending' } });
+    await queue('t-read', 'message_status', { data: { messageId: message.id, status: 'read' } });
+    await drain();
+    await drain();
+    expect(fake.state.conversations.size).toBe(before);
+    expect((await threadOf(stream)).conversationId).toBe(thread.conversationId);
+    expect((await itemsOf(stream, 'skipped')).map((i) => i.result.skipped).sort()).toEqual([
+      'CONVERSATION_DELETED',
+      'CONVERSATION_DELETED',
+      'MESSAGE_DELETED',
+    ]);
+  });
+
+  it('opens the new conversation for a person while a handoff is active', async () => {
+    const { phone, stream } = await chat();
+    await whatsapp(phone, 'I want to talk to a human');
+    await drain();
+    const thread = await threadOf(stream);
+    remove(thread.conversationId);
+    await whatsapp(phone, 'Hello, is anyone there?');
+    await drain();
+    const conversation = fake.state.conversations.get((await threadOf(stream)).conversationId);
+    expect(conversation.status).toBe('open');
+    expect(conversation.labels).toContain('human-support');
+  });
+
+  it('waits when Chatwoot cannot confirm the deletion', async () => {
+    const { phone, stream, thread } = await chat();
+    remove(thread.conversationId);
+    const confirm = fake.client.getConversation;
+    fake.client.getConversation = async () => {
+      throw new ChatwootError(503, 'HTTP_ERROR');
+    };
+    try {
+      await whatsapp(phone, 'Still there?');
+      await drain();
+    } finally {
+      fake.client.getConversation = confirm;
+    }
+    expect((await threadOf(stream)).conversationId).toBe(thread.conversationId);
+    expect(await itemsOf(stream, 'failed')).toEqual([]);
+    await ChatwootOutbox.updateMany({ stream }, { $set: { nextAttemptAt: new Date(0) } });
+    await drain();
+    const after = await threadOf(stream);
+    expect(messagesIn(after.conversationId)[0].content).toBe('Still there?');
+  });
+
+  it('does not break the website’s “Talk to a person” button', async () => {
+    const customer = await signInAs(app, 'customer', 'Deleted Chat Customer');
+    const created = await expectStatus(customer.api.post('/customer/ai/conversations', {}), 201);
+    const id = created.body.conversation.id;
+    await expectStatus(
+      customer.api.post(`/customer/ai/conversations/${id}/messages`, {
+        text: 'Which tripods do you have?',
+      }),
+      200,
+    );
+    await drain();
+    const thread = await threadOf(`web:${id}`);
+    remove(thread.conversationId);
+    const outcome = await chatwoot.requestHandoff({
+      stream: `web:${id}`,
+      subject: {
+        localId: id,
+        identifier: `rf-user:${customer.user._id}`,
+        labels: ['flo-ai', 'web'],
+      },
+      trigger: 'customer_request',
+      reason: 'Customer pressed “Talk to a person”',
+    });
+    expect(outcome.ok).toBe(true);
+    const after = await threadOf(`web:${id}`);
+    expect(after.conversationId).not.toBe(thread.conversationId);
+    const conversation = fake.state.conversations.get(after.conversationId);
+    expect(conversation).toMatchObject({ status: 'open', assignee: 1 });
+    expect(conversation.labels).toContain('human-support');
   });
 });
 

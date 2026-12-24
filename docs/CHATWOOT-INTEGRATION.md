@@ -43,6 +43,9 @@ Code: `backend/src/modules/chatwoot/`
   - Message text is sealed at rest.
   - Keys are idempotent. Exponential backoff, up to 25 attempts.
   - A retry first looks for the message it may already have posted (`source_id rf:<key>`).
+  - A conversation deleted in Chatwoot is replaced: the next message (or a handoff) opens a new
+    one, with the same contact and labels. Earlier messages are not copied again. Notes, status
+    changes and delivery states for the deleted one are skipped.
 - `chatwoot.service.js`:
   - Webhook verification: HMAC-SHA256 over `timestamp.body`, a 5-minute window, a per-inbox secret.
   - Deduplication of webhook deliveries (`ChatwootWebhookEvent`).
